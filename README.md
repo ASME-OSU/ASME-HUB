@@ -83,6 +83,26 @@ feed should return aggregate counts only. If officers eventually need
 member-level records inside this hub, move that view behind Microsoft or Google
 authentication on a platform that performs authorization on a server.
 
+### Browser Content Security Policy
+
+The CSP in `index.html` allows the Hub and these Google and chapter services.
+
+| Origin or source | Used for |
+| --- | --- |
+| Hub origin (`'self'`) | App scripts, styles, fonts, icons, manifest, service worker, and published data. |
+| `https://docs.google.com` | Sheets GViz JSONP for shared settings, readback, resources, and public aggregate data. |
+| `https://accounts.google.com` | Google Identity Services (GIS) client, endpoints, frames, and external stylesheet at the permitted `/gsi/` paths. |
+| GIS inline stylesheet hash | Permits the exact stylesheet inserted by the GIS client. The hash covers its UTF-8 `textContent` and matched Chromium's CSP report across four loads in two profiles. |
+| `https://script.googleapis.com` | Authorized Apps Script API calls for annual setup and readiness. |
+| `https://script.google.com` | Embedded annual controls and optional aggregate JSON web apps. |
+| `https://script.googleusercontent.com` | Apps Script web content and Content Service redirects. |
+| `https://asme-osu.github.io` | Social Hub posting health, hosted calendar snapshot, and chapter-hosted aggregate feeds. |
+
+If Google changes that inline stylesheet, the old hash will block the changed
+styles and Chromium can report the same `style-src-elem` violation. Confirm
+the source and exact bytes again, and verify sign-in in Practice before
+updating the hash. See [Google's GIS CSP guidance](https://developers.google.com/identity/gsi/web/guides/get-google-api-clientid#content_security_policy).
+
 ## Local preview
 
 From the repository root:
