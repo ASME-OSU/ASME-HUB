@@ -1,4 +1,4 @@
-const SHELL_CACHE = "asme-hub-shell-v160";
+const SHELL_CACHE = "asme-hub-shell-v161";
 const SHELL_ASSETS = [
   "./assets/css/dark-readability.css?v=20261103b",
   "./assets/css/transition.css?v=20261128a",
