@@ -15,6 +15,8 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
+    outputs:
+      publish: ${{ github.event_name != 'schedule' || steps.calendar.outputs.changed == 'true' }}
     permissions:
       contents: read
     steps:
@@ -25,32 +27,40 @@ jobs:
         with:
           node-version: 22
           cache: npm
-      - name: Install quality dependencies
-        run: npm ci
+      - name: Install dependencies
+        run: npm ci ${{ github.event_name == 'schedule' && '--omit=dev' || '' }}
       - name: Validate the static site
+        if: github.event_name != 'schedule'
         run: npm run check
       - name: Run behavior tests
+        if: github.event_name != 'schedule'
         run: npm test
       - name: Synchronize the public calendar
-        run: node scripts/sync-calendar.mjs
+        id: calendar
+        run: node scripts/sync-calendar.mjs ${{ github.event_name == 'schedule' && '--compare-live' || '' }}
       - name: Check Social Hub automation
+        if: github.event_name != 'schedule' || steps.calendar.outputs.changed == 'true'
         run: node scripts/sync-social-automation.mjs
         env:
           GITHUB_TOKEN: ${{ github.token }}
       - name: Build the Pages artifact
+        if: github.event_name != 'schedule' || steps.calendar.outputs.changed == 'true'
         run: |
           mkdir _site
           cp index.html manifest.webmanifest sw.js _site/
           cp -R assets data _site/
       - name: Configure GitHub Pages
+        if: github.event_name != 'schedule' || steps.calendar.outputs.changed == 'true'
         uses: actions/configure-pages@v6
       - name: Upload the Pages artifact
+        if: github.event_name != 'schedule' || steps.calendar.outputs.changed == 'true'
         uses: actions/upload-pages-artifact@v5
         with:
           path: _site
 
   deploy:
     needs: build
+    if: needs.build.outputs.publish == 'true'
     runs-on: ubuntu-latest
     permissions:
       pages: write
