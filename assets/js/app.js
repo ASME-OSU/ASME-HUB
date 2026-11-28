@@ -3,6 +3,7 @@
 
   const config = window.ASME_HUB_CONFIG;
   const unlockStorageKey = "asmeHubUnlockedUntil";
+  const accessAttemptsKey = "asmeHubAccessAttempts";
   const themeStorageKey = "asmeHubTheme";
   const sidebarStorageKey = "asmeHubSidebarCollapsed";
   const roleStorageKey = "asmeHubOfficerRoleV1";
@@ -381,7 +382,7 @@
         title: String(item.title).trim().slice(0, 100),
         dueDate: /^\d{4}-\d{2}-\d{2}$/.test(String(item.dueDate || "")) ? item.dueDate : "",
         role: officerRoles[item.role] ? item.role : "all",
-        resourceUrl: String(item.resourceUrl || ""),
+        resourceUrl: safeLinkUrl(item.resourceUrl),
         resourceTitle: String(item.resourceTitle || ""),
         completed: Boolean(item.completed),
         createdAt: String(item.createdAt || new Date().toISOString()),
@@ -499,7 +500,7 @@
         row.append(check, copy);
         if (item.resourceUrl) {
           const link = document.createElement("a");
-          link.href = item.resourceUrl;
+          if (!setSafeHref(link, item.resourceUrl)) return row;
           link.target = "_blank";
           link.rel = "noopener";
           link.setAttribute("aria-label", `Open ${item.resourceTitle || "related tool"}`);
@@ -667,11 +668,10 @@
     const show = Boolean(officerRole().showEventReadiness);
     elements.eventReadinessCard.hidden = !show;
     const tracker = activeResources.find((resource) => resource.id === "event-operations");
-    if (tracker?.url) {
-      elements.eventReadinessLink.href = tracker.url;
-      elements.eventReadinessLink.target = "_blank";
-      elements.eventReadinessLink.rel = "noopener";
-    }
+    const hasTracker = setSafeHref(elements.eventReadinessLink, tracker?.url);
+    if (!hasTracker) setSafeHref(elements.eventReadinessLink, "#resources");
+    elements.eventReadinessLink.target = hasTracker ? "_blank" : "_self";
+    elements.eventReadinessLink.rel = hasTracker ? "noopener" : "";
   }
 
   function setMeetingMode(enabled) {
@@ -1014,9 +1014,8 @@
         detail.textContent = item.detail || "Review this item with the officer team.";
         copy.append(title, detail);
         article.append(marker, copy);
-        if (item.actionLabel && item.actionUrl) {
-          const action = document.createElement("a");
-          action.href = item.actionUrl;
+        const action = document.createElement("a");
+        if (item.actionLabel && setSafeHref(action, item.actionUrl)) {
           action.setAttribute("aria-label", item.actionLabel);
           action.append(createHubIcon("arrow-right"));
           if (!item.actionUrl.startsWith("#")) {
@@ -1143,16 +1142,59 @@
     renderRoleExperience();
   }
 
-  async function sha256(value) {
-    if (!window.crypto || !window.crypto.subtle) {
-      throw new Error("Secure password checking is unavailable in this browser.");
-    }
+  async function verifyAccessPhrase(value, access) {
+    const subtle = window.crypto?.subtle;
+    if (!subtle) throw new Error("Secure password checking is unavailable in this browser.");
 
     const bytes = new TextEncoder().encode(value);
-    const digest = await window.crypto.subtle.digest("SHA-256", bytes);
-    return Array.from(new Uint8Array(digest))
-      .map((byte) => byte.toString(16).padStart(2, "0"))
-      .join("");
+    if (access.kdf === undefined) {
+      const digest = await subtle.digest("SHA-256", bytes);
+      return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("") === access.passwordSha256;
+    }
+
+    if (access.kdf !== "PBKDF2-SHA256" || !Number.isSafeInteger(access.iterations) || access.iterations < 1) {
+      throw new Error("The access phrase configuration is invalid.");
+    }
+    const decode = (value) => Uint8Array.from(atob(value), (character) => character.charCodeAt(0));
+    let salt, expected;
+    try {
+      salt = decode(access.salt);
+      expected = decode(access.hash);
+    } catch {
+      throw new Error("The access phrase configuration is invalid.");
+    }
+    if (salt.length < 16 || expected.length !== 32) {
+      throw new Error("The access phrase configuration is invalid.");
+    }
+
+    const key = await subtle.importKey("raw", bytes, "PBKDF2", false, ["deriveBits"]);
+    const actual = new Uint8Array(await subtle.deriveBits({
+      name: "PBKDF2", hash: "SHA-256", salt, iterations: access.iterations,
+    }, key, 256));
+    let difference = 0;
+    for (let index = 0; index < expected.length; index += 1) {
+      difference |= actual[index] ^ expected[index];
+    }
+    return difference === 0;
+  }
+
+  function readAccessAttempts() {
+    try {
+      const { failures, retryAt } = JSON.parse(sessionStorage.getItem(accessAttemptsKey) || "{}");
+      if (Number.isSafeInteger(failures) && failures >= 0 && Number.isFinite(retryAt)) {
+        return { failures, retryAt };
+      }
+    } catch {
+      // A malformed tab record can be reset.
+    }
+    return { failures: 0, retryAt: 0 };
+  }
+
+  function recordAccessFailure(previousFailures) {
+    const failures = previousFailures + 1;
+    const delay = failures < 5 ? 0 : Math.min(30, 2 ** (failures - 5));
+    sessionStorage.setItem(accessAttemptsKey, JSON.stringify({ failures, retryAt: Date.now() + delay * 1000 }));
+    return delay;
   }
 
   function cloneConfiguredSources() {
@@ -1229,17 +1271,33 @@
     return `${Number(match[1]) + 1}-${Number(match[2]) + 1}`;
   }
 
-  function isUsableUrl(value, options = {}) {
-    const clean = String(value || "").trim();
-    if (!clean) return true;
-    if (options.allowSheetId && /^[\w-]{20,}$/.test(clean)) return true;
+  function normalizeRemoteUrl(value, { allowSheetId = false } = {}) {
+    const clean = String(value ?? "").trim();
+    if (!clean) return "";
+    if (allowSheetId && (
+      /^[\w-]{20,}$/.test(clean) ||
+      /^(?:\/\/)?docs\.google\.com\/spreadsheets\/d\/[\w-]+(?:[/?#]|$)/i.test(clean)
+    )) return clean;
+    return window.ASME_SHARED_RESOURCES.safeUrl(clean) ? clean : "";
+  }
 
-    try {
-      const parsed = new URL(clean, window.location.href);
-      return ["http:", "https:"].includes(parsed.protocol);
-    } catch {
+  function safeLinkUrl(value) {
+    const clean = String(value ?? "").trim();
+    return /^#[a-z][\w-]*$/i.test(clean) ? clean : normalizeRemoteUrl(clean);
+  }
+
+  function setSafeHref(anchor, url) {
+    const safe = safeLinkUrl(url);
+    if (!safe) {
+      anchor.removeAttribute("href");
       return false;
     }
+    anchor.href = safe;
+    return true;
+  }
+
+  function isUsableUrl(value, options = {}) {
+    return !String(value ?? "").trim() || Boolean(normalizeRemoteUrl(value, options));
   }
 
   let annualSaveHandoff = null;
@@ -1571,10 +1629,15 @@
   }
 
   function spreadsheetIdFrom(value) {
-    const clean = String(value || "").trim();
+    const clean = String(value ?? "").trim();
     const urlMatch = clean.match(/\/spreadsheets\/d\/([\w-]+)/i);
     if (urlMatch) return urlMatch[1];
     return /^[\w-]{20,}$/.test(clean) ? clean : "";
+  }
+
+  function publicSheetLink(value) {
+    const id = spreadsheetIdFrom(value);
+    return id ? `https://docs.google.com/spreadsheets/d/${id}/edit` : normalizeRemoteUrl(value);
   }
 
   function queryPublicSheet(spreadsheetId, sheet, query, { signal } = {}) {
@@ -1905,18 +1968,21 @@
         if (!isActive) { inactiveYears.add(yearKey); return; }
         const isCurrent = sheetBoolean(sheetCell(row, 11), false);
         if (isCurrent) currentYear = yearKey;
+        const rawAttendanceSheetUrl = String(sheetCell(row, 3) ?? "").trim();
+        const attendanceSheetUrl = normalizeRemoteUrl(rawAttendanceSheetUrl, { allowSheetId: true });
         remoteSources[yearKey] = {
           ...(sharedYearSources[yearKey] || {}),
           label: String(sheetCell(row, 1) || displayLabelForYear(yearKey)),
           engagementGoal: Number(sheetCell(row, 2)) || 250,
-          attendanceSheetUrl: String(sheetCell(row, 3) || "").trim(),
+          attendanceSheetUrl,
+          invalidAttendanceSheetUrl: Boolean(rawAttendanceSheetUrl && !attendanceSheetUrl),
           attendanceSheetTab:
             String(sheetCell(row, 4) || "").trim() || "Leaderboard_Public",
-          dashboardUrl: String(sheetCell(row, 5) || "").trim(),
-          attendanceFormUrl: String(sheetCell(row, 6) || "").trim(),
-          pointsMasterUrl: String(sheetCell(row, 7) || "").trim(),
-          calendarUrl: String(sheetCell(row, 8) || "").trim(),
-          calendarIcalUrl: String(sheetCell(row, 9) || "").trim(),
+          dashboardUrl: normalizeRemoteUrl(sheetCell(row, 5)),
+          attendanceFormUrl: normalizeRemoteUrl(sheetCell(row, 6)),
+          pointsMasterUrl: normalizeRemoteUrl(sheetCell(row, 7)),
+          calendarUrl: normalizeRemoteUrl(sheetCell(row, 8)),
+          calendarIcalUrl: normalizeRemoteUrl(sheetCell(row, 9)),
           isActive,
           isCurrent,
           settingsUpdated: sheetTimestamp(
@@ -1926,12 +1992,12 @@
           eventMetricsSheetTab:
             String(sheetCell(row, 14) || "").trim() ||
             "Event_Metrics_Public",
-          budgetTrackerUrl: String(sheetCell(row, 15) || "").trim(),
-          budgetExportSheetUrl: String(sheetCell(row, 16) || "").trim(),
+          budgetTrackerUrl: normalizeRemoteUrl(sheetCell(row, 15), { allowSheetId: true }),
+          budgetExportSheetUrl: normalizeRemoteUrl(sheetCell(row, 16), { allowSheetId: true }),
           budgetExportSheetTab:
             String(sheetCell(row, 17) || "").trim() || "Budget_Public",
-          bankingUrl: String(sheetCell(row, 18) || "").trim(),
-          fundraisingUrl: String(sheetCell(row, 19) || "").trim(),
+          bankingUrl: normalizeRemoteUrl(sheetCell(row, 18)),
+          fundraisingUrl: normalizeRemoteUrl(sheetCell(row, 19)),
           settingsProvenance: "shared settings",
         };
       });
@@ -2205,7 +2271,7 @@
         detail:
           "Review duplicate, unmatched, or otherwise flagged submissions before the next website refresh.",
         actionLabel: "Open review queue",
-        actionUrl: `${source.pointsMasterUrl || ""}#gid=635067478`,
+        actionUrl: source.pointsMasterUrl ? `${source.pointsMasterUrl}#gid=635067478` : "",
       });
     }
     if (pastFormsOpen > 0) {
@@ -2217,7 +2283,7 @@
         detail:
           "Close attendance choices for completed events so members cannot select an old event.",
         actionLabel: "Open events sheet",
-        actionUrl: `${source.pointsMasterUrl || ""}#gid=1941217076`,
+        actionUrl: source.pointsMasterUrl ? `${source.pointsMasterUrl}#gid=1941217076` : "",
       });
     }
     if (!metricsAvailable) {
@@ -2227,7 +2293,7 @@
         detail:
           `The ${eventMetricsTab} feed is unavailable: ${metricsResult.error?.message || "unexpected response"} Check export sharing, headers and import authorization, then Retry.`,
         actionLabel: "Open public export",
-        actionUrl: source.attendanceSheetUrl,
+        actionUrl: publicSheetLink(source.attendanceSheetUrl),
       });
     }
     operations.push({
@@ -2238,7 +2304,7 @@
           : `Point system status: ${systemStatus.toLowerCase()}`,
       detail: "Member totals and event aggregates are loading from the privacy-safe website export.",
       actionLabel: "Open public export",
-      actionUrl: source.attendanceSheetUrl,
+      actionUrl: publicSheetLink(source.attendanceSheetUrl),
     });
 
     return {
@@ -2527,7 +2593,9 @@
   }
 
   async function loadSocialSnapshot({ signal } = {}) {
-    const url = new URL(config.socialPosting?.feedUrl || "https://asme-osu.github.io/ASME-Social-Hub/data/posting-health.json");
+    const feedUrl = normalizeRemoteUrl(config.socialPosting?.feedUrl || "https://asme-osu.github.io/ASME-Social-Hub/data/posting-health.json");
+    if (!feedUrl) throw new Error("Posting monitor URL is invalid.");
+    const url = new URL(feedUrl);
     url.searchParams.set("refresh", String(Date.now()));
     const [posting, automation] = await Promise.allSettled([
       fetchJsonWithTimeout(url.href, { signal, timeoutMs: 6000 }),
@@ -2541,7 +2609,11 @@
     const monitor = window.ASME_SOCIAL_HEALTH;
     if (!monitor) return { health: { label: "Social posting", status: "ACTION", detail: "Posting monitor could not initialize. Reload the Hub." }, operations: [] };
     if (outcome.status !== "fulfilled") return monitor.unavailable("Social Hub posting monitor could not refresh; publication is unverified");
-    return monitor.evaluate(outcome.value, { year, calendarEvents: calendar.events, calendarHealthy: calendar.health.status === "LIVE", calendarUrl: source.calendarIcalUrl });
+    const feed = outcome.value;
+    const normalizedFeed = feed.calendar ? {
+      ...feed, calendar: { ...feed.calendar, feedUrl: normalizeRemoteUrl(feed.calendar.feedUrl) },
+    } : feed;
+    return monitor.evaluate(normalizedFeed, { year, calendarEvents: calendar.events, calendarHealthy: calendar.health.status === "LIVE", calendarUrl: normalizeRemoteUrl(source.calendarIcalUrl) });
   }
 
   function calendarSnapshotRequestUrl() {
@@ -2552,13 +2624,15 @@
     return url.href;
   }
 
-  async function fetchJsonWithTimeout(url, { signal, timeoutMs = 15000 } = {}) {
+  async function fetchJsonWithTimeout(url, { signal, timeoutMs = 15000, allowRelative = false } = {}) {
+    const safeUrl = normalizeRemoteUrl(allowRelative ? new URL(url, window.location.href).href : url);
+    if (!safeUrl) throw new Error("Data source URL is invalid.");
     const controller = new AbortController();
     const timer = window.setTimeout(() => controller.abort(), timeoutMs);
     const abort = () => controller.abort();
     signal?.addEventListener("abort", abort, { once: true });
     try {
-      const response = await fetch(url, { cache: "no-store", signal: controller.signal });
+      const response = await fetch(safeUrl, { cache: "no-store", signal: controller.signal });
       if (!response.ok) throw new Error(`Data request failed with status ${response.status}.`);
       const data = await response.json();
       if (!data || typeof data !== "object" || Array.isArray(data)) throw new Error("Dashboard returned an invalid response.");
@@ -2600,7 +2674,7 @@
   }
 
   async function loadCalendarEvents(source, year, { signal } = {}) {
-    const feed = String(source.calendarIcalUrl || "").trim();
+    const feed = normalizeRemoteUrl(source.calendarIcalUrl);
     if (!feed) {
       return {
         events: [],
@@ -2633,7 +2707,7 @@
       if (!entry || entry.occurrenceSchemaVersion !== 1) {
         throw new Error("The hourly calendar snapshot does not include this year.");
       }
-      if (String(entry.feedUrl || "").trim() !== feed) {
+      if (normalizeRemoteUrl(entry.feedUrl) !== feed) {
         throw new Error("The calendar feed is waiting for the next hourly sync.");
       }
 
@@ -2745,9 +2819,8 @@
       [emptyCheckInLink, attendanceCheckIn?.url],
     ].forEach(([link, url]) => {
       if (!link) return;
-      if (!url) { link.removeAttribute("href"); link.removeAttribute("target"); link.setAttribute("aria-disabled", "true"); return; }
+      if (!setSafeHref(link, url)) { link.removeAttribute("target"); link.setAttribute("aria-disabled", "true"); return; }
       link.removeAttribute("aria-disabled");
-      link.href = url;
       link.target = url.startsWith("#") ? "_self" : "_blank";
       link.rel = url.startsWith("#") ? "" : "noopener";
     });
@@ -2756,7 +2829,8 @@
   function resolveYearResources(source) {
     const year = elements.academicYear?.value || config.currentAcademicYear;
     const label = source?.label || displayLabelForYear(year);
-    return window.ASME_SHARED_RESOURCES.resolve(config.resources || [], sharedResourceRecords, year, source)
+    const resourceSource = { ...source, budgetTrackerUrl: publicSheetLink(source?.budgetTrackerUrl) };
+    return window.ASME_SHARED_RESOURCES.resolve(config.resources || [], sharedResourceRecords, year, resourceSource)
       .map((item) => {
         if (!["attendanceFormUrl", "pointsMasterUrl", "budgetTrackerUrl"].includes(item.settingKey)) return item;
         // Shared labels remain descriptive; the selected year is always explicit.
@@ -2775,8 +2849,7 @@
     const button = document.getElementById("shared-resources-refresh");
     const spreadsheetId = spreadsheetIdFrom(settings.spreadsheetUrl);
     const connected = !!spreadsheetId && !!settings.sheetTab;
-    editLink.hidden = !connected || !window.ASME_SHARED_RESOURCES.safeUrl(settings.editUrl);
-    if (!editLink.hidden) editLink.href = settings.editUrl;
+    editLink.hidden = !setSafeHref(editLink, connected ? settings.editUrl : "");
     button.disabled = !connected;
     if (!connected) {
       sharedResourceRecords = [];
@@ -2923,15 +2996,16 @@
 
     elements.searchResults.replaceChildren(
       ...matches.map((item) => {
-        const result = item.type === "resource" && item.url
+        const url = item.type === "resource" ? safeLinkUrl(item.url) : "";
+        const result = url
           ? document.createElement("a")
           : document.createElement("button");
         result.className = "hub-search-result";
         if (result.tagName === "BUTTON") result.type = "button";
-        if (item.type === "resource" && item.url) {
-          result.href = item.url;
-          result.target = item.url.startsWith("#") ? "_self" : "_blank";
-          result.rel = item.url.startsWith("#") ? "" : "noopener";
+        if (url) {
+          setSafeHref(result, url);
+          result.target = url.startsWith("#") ? "_self" : "_blank";
+          result.rel = url.startsWith("#") ? "" : "noopener";
           result.addEventListener("click", closeHubSearch);
         } else if (item.sectionId) {
           result.addEventListener("click", () => {
@@ -2993,19 +3067,19 @@
     renderEventReadiness();
     updateResourceActions(resources);
     const calendarLink = document.querySelector(".upcoming-panel .text-link");
-    if (calendarLink && source.calendarUrl) {
-      calendarLink.href = source.calendarUrl;
-    }
+    if (calendarLink) calendarLink.hidden = !setSafeHref(calendarLink, source.calendarUrl);
     showLoading(true);
 
     try {
-      const attendanceTask = source.dashboardUrl
-        ? loadDashboardJson(source, { signal: controller.signal })
-        : source.attendanceSheetUrl
-          ? loadLeaderboardDashboard(source, { signal: controller.signal })
-          : source.url
-            ? fetchJsonWithTimeout(source.url, { signal: controller.signal })
-            : Promise.reject(new Error("No attendance data source is configured."));
+      const attendanceTask = source.invalidAttendanceSheetUrl
+        ? Promise.reject(new Error("The public leaderboard Google Sheet link is not valid."))
+        : source.dashboardUrl
+          ? loadDashboardJson(source, { signal: controller.signal })
+          : source.attendanceSheetUrl
+            ? loadLeaderboardDashboard(source, { signal: controller.signal })
+            : source.url
+              ? fetchJsonWithTimeout(source.url, { signal: controller.signal, allowRelative: true })
+              : Promise.reject(new Error("No attendance data source is configured."));
       // These sources deliberately begin together.  Attendance failures must
       // not suppress the current year's calendar or aggregate budget display.
       const [attendanceResult, calendarOutcome, budgetResult, socialOutcome] = await Promise.allSettled([
@@ -3046,7 +3120,7 @@
           detail: budgetHealthDetail,
         }]);
         activeRolePriorities = social.priorities || [];
-        renderOperations([{ severity: "warning", title: "Attendance data unavailable", detail: `${message} Try again. If the problem continues, check export sharing, System_Status and import authorization.`, actionLabel: "Open public export", actionUrl: source.attendanceSheetUrl, retryDashboard: true }, ...calendar.operations, ...social.operations]);
+        renderOperations([{ severity: "warning", title: "Attendance data unavailable", detail: `${message} Try again. If the problem continues, check export sharing, System_Status and import authorization.`, actionLabel: "Open public export", actionUrl: publicSheetLink(source.attendanceSheetUrl), retryDashboard: true }, ...calendar.operations, ...social.operations]);
         renderRoleExperience();
         return;
       }
@@ -3065,13 +3139,16 @@
         },
       ];
       data.operations = [
-        ...(data.operations || []),
+        ...(data.operations || []).map((item) => ({
+          ...item,
+          actionUrl: safeLinkUrl(item.actionUrl),
+        })),
         ...social.operations,
         ...calendar.operations.map((item) => ({
           ...item,
           actionUrl:
             item.actionUrl === "#calendar"
-              ? source.calendarUrl || source.calendarIcalUrl
+              ? source.calendarUrl || source.calendarIcalUrl || item.actionUrl
               : item.actionUrl,
         })),
       ];
@@ -3083,7 +3160,7 @@
             budgetHealthDetail ||
             "The Hub could not read the aggregate-only budget export. The private transaction workbook remains unaffected.",
           actionLabel: "Open budget tracker",
-          actionUrl: source.budgetTrackerUrl || "#resources",
+          actionUrl: publicSheetLink(source.budgetTrackerUrl) || "#resources",
         });
       }
       renderDashboard(data, source);
@@ -3529,8 +3606,8 @@
   function renderBudget(budget, source = {}) {
     const trackerLink = document.getElementById("budget-tracker-link");
     if (trackerLink) {
-      const url = source.budgetTrackerUrl || "#resources";
-      trackerLink.href = url;
+      const url = publicSheetLink(source.budgetTrackerUrl) || "#resources";
+      setSafeHref(trackerLink, url);
       trackerLink.target = url.startsWith("#") ? "_self" : "_blank";
       trackerLink.rel = url.startsWith("#") ? "" : "noopener";
     }
@@ -4498,9 +4575,8 @@
         detail.textContent = item.detail;
         article.append(title, detail);
 
-        if (item.actionLabel && item.actionUrl) {
-          const action = document.createElement("a");
-          action.href = item.actionUrl;
+        const action = document.createElement("a");
+        if (item.actionLabel && setSafeHref(action, item.actionUrl)) {
           action.append(
             document.createTextNode(item.actionLabel),
             createHubIcon(
@@ -4611,22 +4687,24 @@
     return resource.icon || categoryIcons[resource.category] || "link";
   }
 
+  function createResourceAction(url) {
+    const action = document.createElement("a");
+    if (!setSafeHref(action, url)) return document.createElement("span");
+    const samePage = String(url).trim().startsWith("#");
+    action.target = samePage ? "_self" : "_blank";
+    if (!samePage) action.rel = "noopener";
+    return action;
+  }
+
   function renderFrequentResources(resources) {
     if (!elements.frequentResourceGrid) return;
     const featured = resourcesForRole(resources).slice(0, 4);
     elements.frequentResourceGrid.replaceChildren(
       ...featured.map((resource) => {
-        const action = resource.url
-          ? document.createElement("a")
-          : document.createElement("span");
+        const action = createResourceAction(resource.url);
         action.className = `frequent-resource is-${resourceCategoryKey(resource.category)}${
-          resource.url ? "" : " is-disabled"
+          action.tagName === "A" ? "" : " is-disabled"
         }`;
-        if (resource.url) {
-          action.href = resource.url;
-          action.target = resource.url.startsWith("#") ? "_self" : "_blank";
-          action.rel = resource.url.startsWith("#") ? "" : "noopener";
-        }
         const icon = document.createElement("span");
         icon.className = "frequent-resource-icon";
         icon.setAttribute("aria-hidden", "true");
@@ -4735,19 +4813,12 @@
         const description = document.createElement("p");
         description.textContent = resource.description;
 
-        let action;
-        if (resource.url) {
-          action = document.createElement("a");
-          action.href = resource.url;
-          action.target = resource.url.startsWith("#") ? "_self" : "_blank";
-          if (action.target === "_blank") {
-            action.rel = "noopener";
-          }
+        const action = createResourceAction(resource.url);
+        if (action.tagName === "A") {
           const label = document.createElement("span");
           label.textContent = resource.label;
           action.append(label, createLinkChainIcon());
         } else {
-          action = document.createElement("span");
           action.classList.add("is-disabled");
           action.innerHTML =
             '<span>Setup needed</span><span aria-hidden="true">—</span>';
@@ -4767,16 +4838,9 @@
 
     container.replaceChildren(
       ...actions.map((resource) => {
-        const action = resource.url
-          ? document.createElement("a")
-          : document.createElement("span");
-        action.className =
-          `quick-action${resource.url ? "" : " is-disabled"}`;
-        if (resource.url) {
-          action.href = resource.url;
-          action.target = resource.url.startsWith("#") ? "_self" : "_blank";
-          if (action.target === "_blank") action.rel = "noopener";
-        }
+        const action = createResourceAction(resource.url);
+        const linked = action.tagName === "A";
+        action.className = `quick-action${linked ? "" : " is-disabled"}`;
 
         const icon = document.createElement("span");
         icon.className = "quick-action-icon";
@@ -4791,7 +4855,7 @@
         const title = document.createElement("strong");
         title.textContent = resource.quickAction?.label || resource.label;
         const detail = document.createElement("small");
-        detail.textContent = resource.url
+        detail.textContent = linked
           ? resource.custom ? "Personal browser link" : resource.browserOnly
             ? "Browser-only shortcut"
             : resource.access === "m365"
@@ -5101,7 +5165,7 @@
       const service = document.getElementById("settings-annual-service");
       const serviceUrl = config.annualSettingsSave?.url || "";
       if (/^https:\/\/script\.google\.com\/macros\/s\/[A-Za-z0-9_-]+\/exec$/.test(serviceUrl)) {
-        service.href = serviceUrl;
+        setSafeHref(service, serviceUrl);
         service.hidden = false;
         document.getElementById("settings-annual-connection").textContent = "The authorized annual save service is connected. Google will independently verify this draft against the chapter’s configured annual rules.";
       } else {
@@ -5135,7 +5199,8 @@
   }
   document.getElementById("settings-annual-service").addEventListener("click", (event) => {
     try {
-      event.currentTarget.href = buildAnnualTransferUrl(config.annualSettingsSave?.url || "", reviewedAnnualSettingsInput());
+      const url = buildAnnualTransferUrl(config.annualSettingsSave?.url || "", reviewedAnnualSettingsInput());
+      if (!setSafeHref(event.currentTarget, url)) throw new Error("The annual save URL is invalid.");
       elements.settingsStatus.textContent = "Draft sent to the Google save page for review. Choose Verify with Google, then confirm the inactive save there.";
     } catch (error) { event.preventDefault(); elements.settingsStatus.textContent = error.message; }
   });
@@ -5245,19 +5310,29 @@
 
   elements.accessForm.addEventListener("submit", async (event) => {
     event.preventDefault();
-    elements.accessError.textContent = "";
     const submitButton = elements.accessForm.querySelector('[type="submit"]');
+    if (submitButton.disabled) return;
+    const waitMessage = (seconds) => ` Wait ${seconds} second${seconds === 1 ? "" : "s"} before trying again.`;
+    const { failures, retryAt } = readAccessAttempts();
+    const remaining = Math.ceil((retryAt - Date.now()) / 1000);
+    if (remaining > 0) {
+      elements.accessError.textContent = `Too many incorrect attempts.${waitMessage(remaining)}`;
+      return;
+    }
+
+    elements.accessError.textContent = "";
     submitButton.disabled = true;
     submitButton.firstChild.textContent = "Checking access ";
 
     try {
-      const digest = await sha256(elements.password.value.trim());
-      if (digest !== config.access.passwordSha256) {
+      if (!(await verifyAccessPhrase(elements.password.value.trim(), config.access))) {
+        const delay = recordAccessFailure(failures);
         elements.accessError.textContent =
-          "That password does not match. Check capitalization and try again.";
+          "That password does not match. Check capitalization and try again." + (delay ? waitMessage(delay) : "");
         elements.password.select();
         return;
       }
+      sessionStorage.removeItem(accessAttemptsKey);
       await unlockDashboard();
       elements.password.value = "";
     } catch (error) {
@@ -5583,7 +5658,7 @@
       config.sharedSettings && config.sharedSettings.editUrl;
     [elements.settingsSharedLink, elements.settingsSharedAction].forEach(
       (link) => {
-        if (link && sharedSettingsUrl) link.href = sharedSettingsUrl;
+        if (link) setSafeHref(link, sharedSettingsUrl);
       },
     );
 

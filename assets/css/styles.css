@@ -1867,14 +1867,14 @@ main {
   transition: border-color var(--duration-fast) var(--ease-standard), color var(--duration-fast) var(--ease-standard), transform var(--duration-fast) var(--ease-standard);
 }
 
-.quick-action:hover {
+a.quick-action:hover {
   border-color: rgba(186, 12, 47, 0.35);
   color: var(--scarlet);
   transform: translateY(-1px);
 }
 
 .quick-action.is-disabled {
-  opacity: 0.58;
+  color: var(--muted);
 }
 
 .quick-action-icon {

@@ -20,7 +20,7 @@ window.ASME_HUB_CONFIG = {
   calendarSnapshotUrl:
     "https://asme-osu.github.io/ASME-HUB/data/calendar.json",
   access: {
-    // SHA-256 digest of the current access phrase. See README.md to rotate it.
+    // Legacy SHA-256 verifier. See README.md to rotate to PBKDF2-SHA256.
     passwordSha256:
       "d65fec5d48028b790a9bb8b1210179cba85fc1416076f9a11cb816cca6da0a20",
     sessionHours: 12,

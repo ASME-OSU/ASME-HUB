@@ -18,6 +18,7 @@ function fixture(status, { failStatus = false } = {}) {
   let jsonFetches = 0;
   const context = {
     spreadsheetIdFrom: () => 'synthetic-public-sheet',
+    publicSheetLink: (value) => value,
     sheetCell: (row, index) => row.c[index]?.v ?? '',
     sheetTimestamp: () => null,
     eventTypeColumns: [],

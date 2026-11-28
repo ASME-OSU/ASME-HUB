@@ -95,8 +95,8 @@ Then open `http://localhost:8080`.
 
 The officer access phrase is distributed outside this repository. It is
 case-sensitive, and successful access lasts for the current browser tab for 12
-hours. Changing the SHA-256 digest in `assets/js/config.js` changes the phrase,
-but does not turn the static access screen into secure authentication.
+hours. See [Rotate the access phrase](#rotate-the-access-phrase) for the current
+rotation procedure.
 
 ## Repository map
 
@@ -193,6 +193,12 @@ The public-token writer has been removed from the client and its example disable
 The **Events calendar page** is the human-facing web page. The **Google Calendar
 iCal URL** is the public `basic.ics` subscription feed used by Google Calendar,
 Apple Calendar, Outlook, and other compatible apps.
+
+The browser's Content Security Policy permits optional aggregate JSON feeds on
+the Hub's own origin, chapter GitHub Pages, and Google Apps Script Content
+Service. For a feed on another host, review that endpoint and its redirects,
+then add their HTTPS origins to `connect-src` in `index.html` before
+configuring the URL in Year Settings.
 
 The full dashboard JSON still takes priority when both sources are present.
 When an attendance Sheet is configured, the Hub first reads its
@@ -500,19 +506,25 @@ The selected year changes browser preparation, not the current Hub year. Old gui
 
 For private practice, choose **Practice** and T02’s **Private mock Control Center** field. Enter the seven actual annual links and optional maintainer-reviewed Apps Script project editor link. **Check saved bundle against receipt** saves this checklist's local draft and offers its private Center for comparison against the setup receipt. Record V07 only after fresh direct readback. The chapter's normal **Compare with Google** still targets its production Center. Mock context is excluded from progress exports and printing.
 
-## Change the dashboard password
+## Rotate the access phrase
 
-Generate a SHA-256 digest locally:
+Choose a unique passphrase with at least four randomly chosen words. From an
+interactive terminal in the repository, run:
 
 ```bash
-printf %s 'NEW ACCESS PHRASE' | shasum -a 256
+node scripts/hash-access-phrase.mjs
 ```
 
-Copy the digest into `access.passwordSha256` in `assets/js/config.js`. This phrase
-is not Google write authorization. Do not write the plain access phrase into the
-repository or commit message.
+Enter the phrase at the hidden prompt. Replace the entire `access` block in
+`assets/js/config.js` with the generated block. The script uses PBKDF2-SHA256
+with a fresh 16-byte salt and 600,000 iterations. Keep the phrase out of
+command-line arguments, repository files, and commit messages. Share it with
+officers through the chapter's existing private process.
 
-Again, this deters casual access only; it does not make GitHub Pages private.
+Bump the `config.js` asset version in the HTML and service worker, and increment
+`SHELL_CACHE`. Verify the new phrase in a fresh browser tab after deployment.
+The Hub continues to accept the legacy SHA-256 configuration until the next
+rotation. The access screen is a convenience gate, not authentication.
 
 ## Install as an app
 

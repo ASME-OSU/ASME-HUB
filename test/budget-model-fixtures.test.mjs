@@ -167,6 +167,9 @@ function createHubRuntime(rows) {
     queueMicrotask,
   };
   sandbox.globalThis = sandbox;
+  const sharedResources = readFileSync(resolve(import.meta.dirname, "../assets/js/shared-resources.js"), "utf8");
+  vm.runInNewContext(sharedResources, sandbox, { filename: "shared-resources.js" });
+  window.ASME_SHARED_RESOURCES = sandbox.ASME_SHARED_RESOURCES;
   const source = readFileSync(resolve(import.meta.dirname, "../assets/js/app.js"), "utf8")
     .replace(
       /\n  initialize\(\);\n\}\)\(\);\s*$/,
