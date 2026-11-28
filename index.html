@@ -2,6 +2,17 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="
+    default-src 'self';
+    base-uri 'none';
+    object-src 'none';
+    form-action 'self';
+    script-src 'self' https://docs.google.com/spreadsheets/d/ https://accounts.google.com/gsi/client;
+    style-src 'self' https://accounts.google.com/gsi/style;
+    connect-src 'self' https://asme-osu.github.io https://accounts.google.com/gsi/ https://script.googleapis.com/v1/scripts/ https://script.google.com/macros/s/ https://script.googleusercontent.com/macros/echo;
+    frame-src https://accounts.google.com/gsi/ https://script.google.com/macros/s/ https://script.googleusercontent.com;
+    worker-src 'self';
+  ">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#07182d">
   <meta name="description" content="The internal operations dashboard for ASME at The Ohio State University.">
@@ -14,9 +25,9 @@
   <link rel="icon" href="assets/hub-mark.svg?v=20260801b" type="image/svg+xml" sizes="any">
   <link rel="alternate icon" href="assets/icons/icon-192.png?v=20260919b" type="image/png">
   <link rel="apple-touch-icon" sizes="180x180" href="assets/icons/apple-touch-icon.png?v=20260919b">
-  <link rel="stylesheet" href="assets/css/styles.css?v=20261116b">
+  <link rel="stylesheet" href="assets/css/styles.css?v=20261128a">
   <link rel="stylesheet" href="assets/css/meeting.css?v=20261107d">
-  <link rel="stylesheet" href="assets/css/transition.css?v=20261029c">
+  <link rel="stylesheet" href="assets/css/transition.css?v=20261128a">
   <link rel="stylesheet" href="assets/css/dark-readability.css?v=20261103b">
 </head>
 <body>
@@ -1150,11 +1161,11 @@
     </div>
   </dialog>
 
-  <script src="assets/js/config.js?v=20261116a"></script>
+  <script src="assets/js/config.js?v=20261127a"></script>
   <script src="assets/js/shared-resources.js?v=20260928b"></script>
   <script src="assets/js/settings-readback.js?v=20261002a"></script>
   <script src="assets/js/social-health.js?v=20261019b"></script>
-  <script src="assets/js/app.js?v=20261107d"></script>
+  <script src="assets/js/app.js?v=20261128a"></script>
   <script type="module" src="assets/js/transition.js?v=20261029d"></script>
   <script src="assets/js/pwa.js?v=20261027a"></script>
 </body>

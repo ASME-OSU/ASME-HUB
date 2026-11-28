@@ -35,7 +35,8 @@ function pointFeeds(year, events = [], status = 'LIVE') {
   };
 }
 const sourceFor = year => ({ label: year.replace('-', '–'), attendanceSheetUrl: `https://docs.google.com/spreadsheets/d/points-${year}-123456789012345/edit`, pointsMasterUrl: `https://docs.google.com/spreadsheets/d/master-${year}-123456789012345/edit`, budgetTrackerUrl: `https://docs.google.com/spreadsheets/d/budget-${year}-123456789012345/edit`, engagementGoal: 100 });
-function runtime(feeds = {}, socialFeed = null, Clock = Date) {
+function runtime(feeds = {}, socialFeed = null, Clock = Date, dashboardFeed = null) {
+  const fetches = [];
   const nodes = new Map();
   const requests = [];
   const failures = [];
@@ -46,13 +47,13 @@ function runtime(feeds = {}, socialFeed = null, Clock = Date) {
     tagName: tag.toUpperCase(), children: [], get options() { return this.children; }, attributes: {}, dataset: {}, classList: classes(), hidden: false, textContent: '', value: '', style: { setProperty(name, value) { this[name] = value; } },
     append(...items) { this.children.push(...items); }, appendChild(item) { this.children.push(item); return item; },
     replaceChildren(...items) { this.children = items; },
-    setAttribute(name, value) { this.attributes[name] = String(value); }, removeAttribute(name) { delete this.attributes[name]; }, getAttribute(name) { return this.attributes[name] ?? null; },
+    setAttribute(name, value) { this.attributes[name] = String(value); }, removeAttribute(name) { delete this.attributes[name]; if (name === "href") delete this.href; }, getAttribute(name) { return this.attributes[name] ?? null; },
     events: {}, addEventListener(name, callback) { this.events[name] = callback; }, removeEventListener() {}, setCustomValidity(message) { this.validationMessage = message; }, reportValidity() { this.validityReports = (this.validityReports || 0) + 1; return !this.validationMessage; }, querySelector(selector) { return selector === '.hub-search-result' ? this.children.find(child => child.className === 'hub-search-result') || null : null; }, querySelectorAll() { return []; }, closest() { return null; }, contains() { return false; }, remove() {}, focus() { document.activeElement = this; },
     getBoundingClientRect() { return { width: 760, height: 285 }; },
     parentElement: { setAttribute() {}, hidden: false, querySelector() { return null; }, append() {} },
   });
   const node = id => { if (!nodes.has(id)) nodes.set(id, element(id === 'period-filter' ? 'select' : 'div')); return nodes.get(id); };
-  const document = { title: 'Fixture', body: element(), getElementById: node, createElement: element, createTextNode(text) { return { textContent: text }; }, createElementNS: (_ns, tag) => element(tag), querySelector() { return null; }, querySelectorAll() { return []; }, addEventListener() {}, dispatchEvent(event) { dispatched.push(event); return true; } };
+  const document = { title: 'Fixture', body: element(), getElementById: node, createElement: element, createTextNode(text) { return { textContent: text }; }, createElementNS: (_ns, tag) => element(tag), querySelector(selector) { return selector === ".upcoming-panel .text-link" ? node("calendar-page-link") : null; }, querySelectorAll() { return []; }, addEventListener() {}, dispatchEvent(event) { dispatched.push(event); return true; } };
   const config = { currentAcademicYear: '2026-2027', access: {}, dataSources: { '2026-2027': sourceFor('2026-2027'), '2027-2028': sourceFor('2027-2028') }, resources: [{ id: 'budget-tracker', title: '2026–2027 Budget Tracker', label: 'Open budget', category: 'Finance', settingKey: 'budgetTrackerUrl', quickAction: { label: 'Budget tracker', detail: '2026–2027 workbook' } }] };
   const storage = { getItem() { return null; }, setItem() {}, removeItem() {} };
   const window = { ASME_HUB_CONFIG: config, location: { protocol: 'https:', hash: '', href:'https://example.test/' }, setTimeout, clearTimeout, matchMedia() { return { matches: false, addEventListener() {} }; }, addEventListener(name, callback) { listeners[name] = callback; }, removeEventListener() {}, requestAnimationFrame(callback) { callback(); }, scrollTo() {} };
@@ -62,7 +63,7 @@ function runtime(feeds = {}, socialFeed = null, Clock = Date) {
     const year = url.pathname.includes('2027-2028') ? '2027-2028' : '2026-2027';
     const entry = feeds[year]?.[sheet];
     const callback = window[callbackName];
-    const request = { year, sheet, respond(value) { callback(value); } };
+    const request = { year, sheet, path: url.pathname, respond(value) { callback(value); } };
     requests.push(request);
     if (entry === 'delayed') return script;
     queueMicrotask(() => { if (entry instanceof Error) script.onerror(); else callback(entry?.status === 'error' ? entry : { table: entry ?? table([]) }); });
@@ -70,16 +71,16 @@ function runtime(feeds = {}, socialFeed = null, Clock = Date) {
   } };
   function Option(text, value) { const option = element("option"); option.textContent = text; option.value = value; return option; }
   class CustomEvent extends Event { constructor(type, options) { super(type); this.detail = options.detail; } }
-  const fetch = async url => { if (String(url).includes("social-automation.json") && socialFeed?.automation) return {ok:true,json:async()=>socialFeed.automation}; if (String(url).includes("posting-health.json") && socialFeed) return {ok:true,json:async()=>socialFeed}; throw new Error("Fixture feed unavailable"); };
+  const fetch = async url => { fetches.push(String(url)); if (dashboardFeed && String(url) === "https://public.example/dashboard.json") return {ok:true,json:async()=>dashboardFeed}; if (String(url).includes("social-automation.json") && socialFeed?.automation) return {ok:true,json:async()=>socialFeed.automation}; if (String(url).includes("posting-health.json") && socialFeed) return {ok:true,json:async()=>socialFeed}; throw new Error("Fixture feed unavailable"); };
   const sandbox = { fetch, CustomEvent, Option, window, document, sessionStorage: storage, localStorage: storage, AbortController, DOMException, URL, URLSearchParams, Date: Clock, Intl, Math, Promise, Event, setTimeout, clearTimeout, queueMicrotask, console: { warn(...items) { failures.push(items); }, error(...items) { failures.push(items); }, log() {} } };
   sandbox.globalThis = sandbox;
   vm.runInNewContext(readFileSync(new URL("../assets/js/social-health.js", import.meta.url), "utf8"), sandbox);
   window.ASME_SOCIAL_HEALTH = sandbox.ASME_SOCIAL_HEALTH;
   vm.runInNewContext(sharedSource, sandbox);
   window.ASME_SHARED_RESOURCES = sandbox.ASME_SHARED_RESOURCES;
-  const source = appSource.replace(/\n  initialize\(\);\n\}\)\(\);\s*$/, `\n  globalThis.testApi = { setActionItems(operations, rolePriorities = [], role = "president") { activeOperations = operations; activeRolePriorities = rolePriorities; selectedOfficerRole = role; activeDashboardData = { kpis: {} }; renderOperations(operations); renderRoleExperience(); }, normalizedCalendarEvents, parseIcalEvents, calendarResult, renderUpcomingEvents, setUpcomingEvents(events, role = "vice_president") { activeUpcomingEvents = events; selectedOfficerRole = role; renderOfficerCommandCenter(); renderRoleBriefing(); }, renderAttendanceChart, renderEventMetricsUnavailable, configureHubSearch, renderHubSearchResults, loadDashboard, loadLeaderboardDashboard, selectedYearPeriods, populatePeriodFilter, renderSelectedPeriod, renderBudget, loadBudgetSummary, resolveYearResources, renderResources, sheetTimestamp, reviewedAnnualSettingsInput, setAnnualBuilders(builder, transfer) { buildAnnualSettingsInput = builder; buildAnnualTransferUrl = transfer; }, queryPublicSheet, setPeriod(value) { selectedPeriod = value; }, setResources(records) { sharedResourceRecords = records; }, state() { return { activeDashboardData, attendanceChartItems, activeBudget }; } };\n})();`);
+  const source = appSource.replace(/\n  initialize\(\);\n\}\)\(\);\s*$/, `\n  globalThis.testApi = { setActionItems(operations, rolePriorities = [], role = "president") { activeOperations = operations; activeRolePriorities = rolePriorities; selectedOfficerRole = role; activeDashboardData = { kpis: {} }; renderOperations(operations); renderRoleExperience(); }, normalizedCalendarEvents, parseIcalEvents, calendarResult, renderUpcomingEvents, setUpcomingEvents(events, role = "vice_president") { activeUpcomingEvents = events; selectedOfficerRole = role; renderOfficerCommandCenter(); renderRoleBriefing(); }, renderAttendanceChart, renderEventMetricsUnavailable, configureHubSearch, renderHubSearchResults, loadDashboard, loadLeaderboardDashboard, loadSharedYearSources, getYearSource, loadSocialSnapshot, selectedYearPeriods, populatePeriodFilter, renderSelectedPeriod, renderBudget, loadBudgetSummary, resolveYearResources, renderResources, renderQuickActions, isUsableUrl, sheetTimestamp, reviewedAnnualSettingsInput, setAnnualBuilders(builder, transfer) { buildAnnualSettingsInput = builder; buildAnnualTransferUrl = transfer; }, queryPublicSheet, setPeriod(value) { selectedPeriod = value; }, setResources(records) { sharedResourceRecords = records; }, state() { return { activeDashboardData, attendanceChartItems, activeBudget }; } };\n})();`);
   vm.runInNewContext(source, sandbox, { filename: 'app.js' });
-  return { api: sandbox.testApi, node, nodes, requests, feeds, failures, config, listeners, window, document, dispatched };
+  return { api: sandbox.testApi, node, nodes, fetches, requests, feeds, failures, config, listeners, window, document, dispatched };
 }
 const allOptions = target => target.children.flatMap(child => child.tagName === 'OPTGROUP' ? child.children : [child]);
 const flush = async () => { for (let index = 0; index < 10; index++) await Promise.resolve(); };
@@ -661,4 +662,165 @@ test('dense turnout charts keep every event inspectable while spacing axis numbe
   picker.value = '41'; picker.onchange();
   assert.equal(run.node('attendance-event-name').textContent, 'Workshop 42');
   assert.equal(run.node('attendance-event-count').textContent, '42');
+});
+
+function settingsYear(url, { sheet = url, dashboard = url, budgetTracker = url, budgetSheet = url } = {}) {
+  return ['2026-2027', '2026–2027', 100, sheet, 'Leaderboard_Public',
+    dashboard, url, url, url, url, true, true, '', '', 'Event_Metrics_Public',
+    budgetTracker, budgetSheet, 'Budget_Public', url, url];
+}
+
+function sharedUrlRuntime(settings, dashboard) {
+  const run = runtime({ '2026-2027': { Hub_Settings_Public: table([], [row(settings)]) } }, null, Date, dashboard);
+  run.config.sharedSettings = {
+    spreadsheetUrl: 'control-center-123456789012345',
+    sheetTab: 'Hub_Settings_Public',
+  };
+  run.node('academic-year').value = '2026-2027';
+  return run;
+}
+
+function actionHrefs(node) {
+  const hrefs = node.tagName === 'A' && node.href ? [node.href] : [];
+  return hrefs.concat(...(node.children || []).map(actionHrefs));
+}
+
+const unsafeUrls = [
+  'javascript:alert(1)', 'data:text/html,test', 'https://user:pass@public.example/calendar',
+];
+const yearUrlFields = [
+  'attendanceSheetUrl', 'dashboardUrl', 'attendanceFormUrl', 'pointsMasterUrl', 'calendarUrl',
+  'calendarIcalUrl', 'budgetTrackerUrl', 'budgetExportSheetUrl', 'bankingUrl', 'fundraisingUrl',
+];
+
+for (const unsafe of unsafeUrls) {
+  test(`shared settings and operation links reject ${new URL(unsafe).protocol} destinations`, async () => {
+    const run = sharedUrlRuntime(settingsYear('https://public.example/calendar'));
+    await run.api.loadSharedYearSources();
+    await run.api.loadDashboard('2026-2027');
+    assert.equal(run.node('calendar-page-link').href, 'https://public.example/calendar');
+
+    run.feeds['2026-2027'].Hub_Settings_Public.rows = [row(settingsYear(unsafe))];
+    await run.api.loadSharedYearSources();
+    const source = run.api.getYearSource();
+    for (const field of yearUrlFields) assert.equal(source[field], '', field);
+    await run.api.loadDashboard('2026-2027');
+    assert.equal(run.node('calendar-page-link').href, undefined);
+    assert.equal(run.node('calendar-page-link').hidden, true);
+    assert.equal(run.node('budget-tracker-link').href, '#resources');
+
+    const action = (url) => ({ severity: 'warning', title: 'Review', detail: 'Fixture', actionUrl: url, actionLabel: 'Open it' });
+    run.api.setActionItems([action(unsafe), action('#calendar'), action('https://public.example/approved')]);
+    assert.deepEqual(actionHrefs(run.node('operations-list')), ['#calendar', 'https://public.example/approved']);
+  });
+}
+
+const sheetId = 'public-sheet-123456789012345';
+const sheetHref = `https://docs.google.com/spreadsheets/d/${sheetId}/edit`;
+const dashboardUrl = 'https://public.example/dashboard.json';
+
+for (const [format, sheet] of [
+  ['bare ID', sheetId],
+  ['scheme-less Google URL', `docs.google.com/spreadsheets/d/${sheetId}/edit#gid=42`],
+  ['protocol-relative Google URL', `//docs.google.com/spreadsheets/d/${sheetId}/edit`],
+  ['absolute Google URL', `${sheetHref}?usp=sharing#gid=42`],
+]) {
+  test(`a Sheet ${format} supports settings, GViz reads, and canonical links`, async () => {
+    const run = sharedUrlRuntime(settingsYear('https://public.example/calendar', {
+      sheet, budgetTracker: sheet, budgetSheet: sheet, dashboard: dashboardUrl,
+    }), { meta: { systemStatus: 'LIVE' }, kpis: {} });
+    run.feeds['2026-2027'].System_Status = table([], [row(['system_status', 'LIVE'])]);
+
+    assert.equal(run.api.isUsableUrl(`  ${sheet}  `, { allowSheetId: true }), true);
+    await run.api.loadSharedYearSources();
+    const source = run.api.getYearSource();
+    assert.equal(source.attendanceSheetUrl, sheet);
+    assert.equal(source.budgetTrackerUrl, sheet);
+    assert.equal(source.budgetExportSheetUrl, sheet);
+    assert.equal(run.api.resolveYearResources(source)[0].url, sheetHref);
+
+    await run.api.loadDashboard('2026-2027');
+    for (const tab of ['System_Status', 'Budget_Public']) {
+      assert.equal(run.requests.find(({ sheet }) => sheet === tab)?.path, `/spreadsheets/d/${sheetId}/gviz/tq`);
+    }
+    assert.ok(run.fetches.includes(dashboardUrl));
+
+    run.feeds['2026-2027'].System_Status = table([], [row(['system_status', 'PAUSED'])]);
+    await run.api.loadDashboard('2026-2027');
+    assert.ok(actionHrefs(run.node('operations-list')).includes(sheetHref));
+  });
+}
+
+test('a rejected Sheet URL blocks an otherwise LIVE dashboard feed even with a Sheet path', async () => {
+  const run = sharedUrlRuntime(settingsYear('https://public.example/calendar', {
+    sheet: `javascript:/spreadsheets/d/${sheetId}/edit`, dashboard: dashboardUrl,
+  }), { meta: { systemStatus: 'LIVE' }, kpis: {} });
+  await run.api.loadSharedYearSources();
+  await run.api.loadDashboard('2026-2027');
+
+  assert.equal(run.api.getYearSource().attendanceSheetUrl, '');
+  assert.equal(run.fetches.includes(dashboardUrl), false);
+  assert.equal(actionHrefs(run.node('operations-list')).includes(sheetHref), false);
+});
+
+test('resource rows, featured cards, and quick actions are disabled when the URL is rejected', () => {
+  const run = runtime();
+  const resources = [
+    { id: 'invalid', title: 'Invalid', url: 'data:text/html,fixture' },
+    { id: 'external', title: 'External', url: 'https://public.example/tool' },
+    { id: 'internal', title: 'Internal', url: '#calendar' },
+  ].map(resource => ({ ...resource, label: resource.title, category: 'Public' }));
+
+  run.api.renderResources(resources);
+  run.api.renderQuickActions(resources);
+  const rows = run.node('resource-grid').children.map(card => card.children.at(-1));
+  const featured = run.node('frequent-resource-grid').children;
+  const quick = run.node('quick-action-grid').children;
+
+  for (const [rejected, external, internal] of [rows, featured, quick]) {
+    assert.equal(rejected.tagName, 'SPAN');
+    assert.equal(rejected.href, undefined);
+    assert.equal(rejected.target, undefined);
+    assert.equal(rejected.rel, undefined);
+    assert.equal(external.tagName, 'A');
+    assert.equal(external.href, 'https://public.example/tool');
+    assert.equal(external.target, '_blank');
+    assert.equal(external.rel, 'noopener');
+    assert.equal(internal.tagName, 'A');
+    assert.equal(internal.href, '#calendar');
+    assert.equal(internal.target, '_self');
+    assert.equal(internal.rel, undefined);
+  }
+  assert.equal(rows[0].classList.contains('is-disabled'), true);
+  assert.match(rows[0].innerHTML, /Setup needed/);
+  assert.match(featured[0].className, /is-disabled/);
+  assert.match(quick[0].className, /is-disabled/);
+  assert.equal(quick[0].children[1].children[1].textContent, 'Setup needed');
+});
+
+test('dashboard JSON action URLs go through the same DOM safety check', async () => {
+  const approved = 'https://public.example/approved';
+  const operations = [...unsafeUrls, approved, '#calendar'].map(url => ({
+    severity: 'warning', title: 'Review fixture', detail: 'Fixture', actionLabel: 'Review', actionUrl: url,
+  }));
+  const run = sharedUrlRuntime(settingsYear('', { dashboard: 'https://public.example/dashboard.json' }), {
+    meta: { systemStatus: 'LIVE' }, kpis: {}, operations,
+  });
+  await run.api.loadSharedYearSources();
+  await run.api.loadDashboard('2026-2027');
+  const hrefs = actionHrefs(run.node('operations-list'));
+  assert.ok(hrefs.includes(approved));
+  for (const unsafe of unsafeUrls) assert.equal(hrefs.includes(unsafe), false);
+});
+
+test('a social-health endpoint is validated before any network request', async () => {
+  const run = runtime({}, { schemaVersion: 1 });
+  for (const feedUrl of unsafeUrls) {
+    run.config.socialPosting = { feedUrl };
+    await assert.rejects(run.api.loadSocialSnapshot(), /invalid/);
+  }
+  assert.deepEqual(run.fetches, []);
+  run.config.socialPosting = { feedUrl: 'https://public.example/posting-health.json' };
+  await run.api.loadSocialSnapshot();
+  assert.match(run.fetches[0], /^https:\/\/public\.example\/posting-health\.json\?refresh=/);
 });
