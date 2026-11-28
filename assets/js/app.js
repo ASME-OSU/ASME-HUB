@@ -18,6 +18,7 @@
       ? config.calendarSnapshotUrl
       : "./data/calendar.json";
   const calendarLiveMaxAgeMs = 6 * 60 * 60 * 1000;
+  const calendarNoticeMaxAgeMs = 26 * 60 * 60 * 1000;
   const calendarFallbackMaxAgeMs = 24 * 60 * 60 * 1000;
   const calendarLocationReviewLimit = 6;
   const defaultDocumentTitle = document.title;
@@ -2703,33 +2704,53 @@
       if (snapshot?.schemaVersion !== 1) {
         throw new Error("The hourly calendar snapshot version is not supported.");
       }
+      const checkedAt = new Date(snapshot.checkedAt ?? snapshot.generatedAt);
+      const ageMs = Date.now() - checkedAt.getTime();
+      if (Number.isNaN(ageMs) || ageMs < 0) {
+        throw new Error("The hourly calendar snapshot has an invalid check timestamp.");
+      }
+      const overdueDetail = ageMs > calendarNoticeMaxAgeMs
+        ? `Calendar sync has not run since ${formatCompactDate(checkedAt)}`
+        : "";
       const entry = snapshot?.calendars?.[normalizeYearKey(year)];
-      if (!entry || entry.occurrenceSchemaVersion !== 1) {
+      const hasOccurrences = entry?.occurrenceSchemaVersion === 1;
+      const matchesFeed = normalizeRemoteUrl(entry?.feedUrl) === feed;
+      if ((!hasOccurrences || !matchesFeed) && (snapshot.stale === true || overdueDetail)) {
+        return calendarResult(
+          [],
+          overdueDetail ? "ACTION" : "STALE",
+          overdueDetail || "Calendar refresh failed. The last published snapshot does not contain this year's configured feed",
+        );
+      }
+      if (!hasOccurrences) {
         throw new Error("The hourly calendar snapshot does not include this year.");
       }
-      if (normalizeRemoteUrl(entry.feedUrl) !== feed) {
+      if (!matchesFeed) {
         throw new Error("The calendar feed is waiting for the next hourly sync.");
       }
 
       const generatedAt = new Date(entry.generatedAt || snapshot.generatedAt);
-      const ageMs = Date.now() - generatedAt.getTime();
-      if (Number.isNaN(ageMs) || ageMs < 0) {
-        throw new Error("The hourly calendar snapshot has an invalid timestamp.");
+      if (Number.isNaN(generatedAt.getTime()) || generatedAt.getTime() > Date.now()) {
+        throw new Error("The hourly calendar snapshot has an invalid generation timestamp.");
       }
-      if (ageMs > calendarFallbackMaxAgeMs) {
-        throw new Error("The hourly calendar snapshot is more than 24 hours old.");
-      }
-
       // Preserve the complete normalized window in browser storage; the UI
       // intentionally presents only the next five cards.
       const events = normalizedCalendarEvents(entry.occurrences);
       try { localStorage.setItem(cacheKey, JSON.stringify({ savedAt: generatedAt.getTime(), events })); } catch (error) { console.warn("Calendar cache could not be saved.", error); }
+      if (overdueDetail) return calendarResult(events, "ACTION", overdueDetail);
+      if (snapshot.stale === true) {
+        return calendarResult(
+          events,
+          "STALE",
+          `Calendar refresh failed. Showing the last published schedule from ${formatCompactDate(generatedAt)}`,
+        );
+      }
       return calendarResult(
         events,
         ageMs <= calendarLiveMaxAgeMs ? "LIVE" : "NOTICE",
         ageMs <= calendarLiveMaxAgeMs
           ? "Hourly calendar sync connected"
-          : `Last hourly sync ${formatCompactDate(generatedAt)}`,
+          : `Last calendar sync ${formatCompactDate(checkedAt)}`,
       );
     } catch (error) {
       console.warn("Generated calendar snapshot could not be loaded.", error);
@@ -2754,7 +2775,7 @@
     } catch (error) {
       console.warn("Calendar cache could not be read.", error);
     }
-    return calendarResult([], "ACTION", "iCal feed unavailable");
+    return calendarResult([], "ACTION", "The public iCal feed and cached events are unavailable");
   }
 
   function calendarResult(events, status, detail) {
@@ -2792,8 +2813,7 @@
       operations.push({
         severity: "warning",
         title: "Upcoming calendar could not refresh",
-        detail:
-          "The dashboard could not reach the public iCal feed and no usable cached events were available.",
+        detail,
         actionLabel: "Open calendar",
         actionUrl: "#calendar",
       });
@@ -4609,7 +4629,7 @@
     const createHealthItem = (item) => {
       const article = document.createElement("article");
       const status = String(item.status || "NOTICE").toLowerCase();
-      article.className = `health-item is-${status}`;
+      article.className = `health-item is-${status === "stale" ? "notice" : status}`;
       const header = document.createElement("div");
       const title = document.createElement("strong");
       title.textContent = item.label;

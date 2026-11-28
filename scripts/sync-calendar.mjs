@@ -1,6 +1,7 @@
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 import vm from "node:vm";
+import { isDeepStrictEqual } from "node:util";
 import { normalizeCalendar } from "./lib/calendar-normalize.mjs";
 
 const root = resolve(import.meta.dirname, "..");
@@ -147,50 +148,106 @@ async function fetchCalendar(year, source, generatedAt) {
   };
 }
 
+async function readPublishedSnapshot(config) {
+  const response = await fetchWithTimeout(config.calendarSnapshotUrl);
+  const snapshot = await response.json();
+  if (
+    snapshot?.schemaVersion !== 1 ||
+    typeof snapshot.generatedAt !== "string" ||
+    !Number.isFinite(Date.parse(snapshot.generatedAt)) ||
+    snapshot.calendars?.[snapshot.currentAcademicYear]?.occurrenceSchemaVersion !== 1 ||
+    !Array.isArray(snapshot.calendars[snapshot.currentAcademicYear].occurrences)
+  ) {
+    throw new Error("The published calendar snapshot is missing or invalid.");
+  }
+  return snapshot;
+}
+
+function calendarContents(snapshot) {
+  const { generatedAt, checkedAt, calendars, ...metadata } = snapshot;
+  return {
+    ...metadata,
+    calendars: Object.fromEntries(Object.entries(calendars).map(([year, entry]) => {
+      const { generatedAt, windowStart, windowEnd, ical, ...contents } = entry;
+      // Keep event dates and other iCal content in the comparison. Providers
+      // can update these bookkeeping timestamps without changing any events.
+      const stableIcal = typeof ical === "string" ? ical.replace(/^(?:DTSTAMP|CREATED|LAST-MODIFIED)(?:;[^:\r\n]*)?:[^\r\n]*(?:\r?\n[ \t][^\r\n]*)*\r?\n/gmi, "") : ical;
+      return [year, { ...contents, ical: stableIcal }];
+    })),
+  };
+}
+
+function warning(message) {
+  console.warn(`::warning::${message.replaceAll("%", "%25").replaceAll("\r", "%0D").replaceAll("\n", "%0A")}`);
+}
+
 const config = await readConfig();
 let sharedSettings = null;
 try {
   sharedSettings = await readSharedCalendarSettings(config);
 } catch (error) {
-  console.warn(
-    `Shared calendar settings were unavailable; using deployed defaults. ${error.message}`,
-  );
+  warning(`Shared calendar settings were unavailable. Using deployed defaults. ${error.message}`);
 }
 
 const { calendars: sources, currentAcademicYear } = mergeCalendarSources(
   config,
   sharedSettings,
 );
-const generatedAt = new Date().toISOString();
-const entries = await Promise.all(
-  Object.entries(sources).map(async ([year, source]) => {
-    try {
-      return [year, await fetchCalendar(year, source, generatedAt)];
-    } catch (error) {
-      if (year === currentAcademicYear) throw error;
-      console.warn(`Skipping calendar ${year}. ${error.message}`);
-      return [year, null];
-    }
-  }),
-);
-const calendars = Object.fromEntries(entries.filter(([, entry]) => entry));
-
-if (!calendars[currentAcademicYear]) {
-  throw new Error(
-    `No generated calendar is available for current year ${currentAcademicYear || "unknown"}.`,
+const checkedAt = new Date().toISOString();
+let publishedSnapshot;
+let snapshot;
+try {
+  const entries = await Promise.all(
+    Object.entries(sources).map(async ([year, source]) => {
+      try {
+        return [year, await fetchCalendar(year, source, checkedAt)];
+      } catch (error) {
+        if (year === currentAcademicYear) throw error;
+        warning(`Skipping calendar ${year}. ${error.message}`);
+        return [year, null];
+      }
+    }),
   );
+  const calendars = Object.fromEntries(entries.filter(([, entry]) => entry));
+  if (!calendars[currentAcademicYear]) {
+    throw new Error("No current-year calendar feed is configured.");
+  }
+  snapshot = { schemaVersion: 1, generatedAt: checkedAt, checkedAt, currentAcademicYear, calendars };
+} catch (error) {
+  const note = `Current-year calendar sync failed for ${currentAcademicYear || "unknown"}.`;
+  try {
+    publishedSnapshot = await readPublishedSnapshot(config);
+  } catch (fallbackError) {
+    throw new Error(`${note} ${error.message} No usable published snapshot. ${fallbackError.message}`);
+  }
+  warning(`${note} ${error.message} Using the last published snapshot from ${publishedSnapshot.generatedAt}.`);
+  snapshot = { ...publishedSnapshot, checkedAt, stale: true, error: note };
 }
 
-const snapshot = {
-  schemaVersion: 1,
-  generatedAt,
-  currentAcademicYear,
-  calendars,
-};
 await mkdir(dirname(outputPath), { recursive: true });
 await writeFile(outputPath, `${JSON.stringify(snapshot, null, 2)}\n`, "utf8");
-console.log(
-  `Generated ${Object.keys(calendars).length} calendar snapshot${
-    Object.keys(calendars).length === 1 ? "" : "s"
-  } at ${outputPath}.`,
-);
+const count = Object.keys(snapshot.calendars).length;
+console.log(`Wrote ${count} calendar snapshot${count === 1 ? "" : "s"} at ${outputPath}.`);
+
+if (process.argv.includes("--compare-live")) {
+  if (!publishedSnapshot) {
+    try {
+      publishedSnapshot = await readPublishedSnapshot(config);
+    } catch (error) {
+      warning(`Could not compare against the published calendar. Deploying a fresh snapshot. ${error.message}`);
+    }
+  }
+  const changed = !publishedSnapshot || !isDeepStrictEqual(
+    calendarContents(snapshot),
+    calendarContents(publishedSnapshot),
+  );
+  const lastCheck = Date.parse(publishedSnapshot?.checkedAt);
+  const liveCheckedAt = Number.isFinite(lastCheck) ? lastCheck : Date.parse(publishedSnapshot?.generatedAt);
+  const heartbeatDue = Date.parse(checkedAt) - liveCheckedAt > 4 * 60 * 60 * 1000;
+  if (changed) console.log("The published calendar needs updating.");
+  else if (heartbeatDue) console.log("The calendar is unchanged. Publishing a fresh sync heartbeat.");
+  else console.log("The published calendar is unchanged and its sync heartbeat is current.");
+  if (process.env.GITHUB_OUTPUT) {
+    await writeFile(process.env.GITHUB_OUTPUT, `changed=${changed || heartbeatDue}\n`, { flag: "a" });
+  }
+}

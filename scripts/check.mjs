@@ -1,6 +1,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { resolve } from "node:path";
+import { checkAssetReferences } from "./lib/asset-references.mjs";
 
 const root = resolve(import.meta.dirname, "..");
 const errors = [];
@@ -113,6 +114,10 @@ const localReferences = [...html.matchAll(/\b(?:src|href)="([^"]+)"/g)]
 for (const path of new Set(localReferences)) {
   if (!existsSync(resolve(root, path))) errors.push(`Missing local asset: ${path}`);
 }
+
+const assetReferences = checkAssetReferences(root);
+errors.push(...assetReferences.errors);
+for (const warning of assetReferences.warnings) console.warn(`Warning: ${warning}`);
 
 const config = read("assets/js/config.js");
 const app = read("assets/js/app.js");

@@ -35,7 +35,7 @@ function pointFeeds(year, events = [], status = 'LIVE') {
   };
 }
 const sourceFor = year => ({ label: year.replace('-', '–'), attendanceSheetUrl: `https://docs.google.com/spreadsheets/d/points-${year}-123456789012345/edit`, pointsMasterUrl: `https://docs.google.com/spreadsheets/d/master-${year}-123456789012345/edit`, budgetTrackerUrl: `https://docs.google.com/spreadsheets/d/budget-${year}-123456789012345/edit`, engagementGoal: 100 });
-function runtime(feeds = {}, socialFeed = null, Clock = Date, dashboardFeed = null) {
+function runtime(feeds = {}, socialFeed = null, Clock = Date, { dashboardFeed, calendarSnapshot } = {}) {
   const fetches = [];
   const nodes = new Map();
   const requests = [];
@@ -55,6 +55,7 @@ function runtime(feeds = {}, socialFeed = null, Clock = Date, dashboardFeed = nu
   const node = id => { if (!nodes.has(id)) nodes.set(id, element(id === 'period-filter' ? 'select' : 'div')); return nodes.get(id); };
   const document = { title: 'Fixture', body: element(), getElementById: node, createElement: element, createTextNode(text) { return { textContent: text }; }, createElementNS: (_ns, tag) => element(tag), querySelector(selector) { return selector === ".upcoming-panel .text-link" ? node("calendar-page-link") : null; }, querySelectorAll() { return []; }, addEventListener() {}, dispatchEvent(event) { dispatched.push(event); return true; } };
   const config = { currentAcademicYear: '2026-2027', access: {}, dataSources: { '2026-2027': sourceFor('2026-2027'), '2027-2028': sourceFor('2027-2028') }, resources: [{ id: 'budget-tracker', title: '2026–2027 Budget Tracker', label: 'Open budget', category: 'Finance', settingKey: 'budgetTrackerUrl', quickAction: { label: 'Budget tracker', detail: '2026–2027 workbook' } }] };
+  if (calendarSnapshot) config.dataSources[config.currentAcademicYear].calendarIcalUrl = calendarSnapshot.calendars[config.currentAcademicYear].feedUrl;
   const storage = { getItem() { return null; }, setItem() {}, removeItem() {} };
   const window = { ASME_HUB_CONFIG: config, location: { protocol: 'https:', hash: '', href:'https://example.test/' }, setTimeout, clearTimeout, matchMedia() { return { matches: false, addEventListener() {} }; }, addEventListener(name, callback) { listeners[name] = callback; }, removeEventListener() {}, requestAnimationFrame(callback) { callback(); }, scrollTo() {} };
   document.head = { appendChild(script) {
@@ -71,7 +72,23 @@ function runtime(feeds = {}, socialFeed = null, Clock = Date, dashboardFeed = nu
   } };
   function Option(text, value) { const option = element("option"); option.textContent = text; option.value = value; return option; }
   class CustomEvent extends Event { constructor(type, options) { super(type); this.detail = options.detail; } }
-  const fetch = async url => { fetches.push(String(url)); if (dashboardFeed && String(url) === "https://public.example/dashboard.json") return {ok:true,json:async()=>dashboardFeed}; if (String(url).includes("social-automation.json") && socialFeed?.automation) return {ok:true,json:async()=>socialFeed.automation}; if (String(url).includes("posting-health.json") && socialFeed) return {ok:true,json:async()=>socialFeed}; throw new Error("Fixture feed unavailable"); };
+  const fetch = async (url) => {
+    const href = String(url);
+    fetches.push(href);
+    if (href === "https://public.example/dashboard.json" && dashboardFeed) {
+      return { ok: true, json: async () => dashboardFeed };
+    }
+    if (href.includes("social-automation.json") && socialFeed?.automation) {
+      return { ok: true, json: async () => socialFeed.automation };
+    }
+    if (href.includes("posting-health.json") && socialFeed) {
+      return { ok: true, json: async () => socialFeed };
+    }
+    if (href.includes("calendar.json") && calendarSnapshot) {
+      return { ok: true, text: async () => JSON.stringify(calendarSnapshot) };
+    }
+    throw new Error("Fixture feed unavailable");
+  };
   const sandbox = { fetch, CustomEvent, Option, window, document, sessionStorage: storage, localStorage: storage, AbortController, DOMException, URL, URLSearchParams, Date: Clock, Intl, Math, Promise, Event, setTimeout, clearTimeout, queueMicrotask, console: { warn(...items) { failures.push(items); }, error(...items) { failures.push(items); }, log() {} } };
   sandbox.globalThis = sandbox;
   vm.runInNewContext(readFileSync(new URL("../assets/js/social-health.js", import.meta.url), "utf8"), sandbox);
@@ -671,7 +688,7 @@ function settingsYear(url, { sheet = url, dashboard = url, budgetTracker = url, 
 }
 
 function sharedUrlRuntime(settings, dashboard) {
-  const run = runtime({ '2026-2027': { Hub_Settings_Public: table([], [row(settings)]) } }, null, Date, dashboard);
+  const run = runtime({ '2026-2027': { Hub_Settings_Public: table([], [row(settings)]) } }, null, Date, { dashboardFeed: dashboard });
   run.config.sharedSettings = {
     spreadsheetUrl: 'control-center-123456789012345',
     sheetTab: 'Hub_Settings_Public',
@@ -824,3 +841,84 @@ test('a social-health endpoint is validated before any network request', async (
   await run.api.loadSocialSnapshot();
   assert.match(run.fetches[0], /^https:\/\/public\.example\/posting-health\.json\?refresh=/);
 });
+
+test('published calendar fallback shows STALE and retains upcoming events', async () => {
+  const year = '2026-2027';
+  const feedUrl = 'https://calendar.example/basic.ics';
+  const generatedAt = '2026-11-20T16:00:00.000Z';
+  const calendar = {
+    schemaVersion: 1, generatedAt, checkedAt: '2026-11-27T07:00:00Z', stale: true,
+    calendars: {
+      [year]: {
+        occurrenceSchemaVersion: 1, generatedAt, feedUrl,
+        occurrences: [{ id: 'fixture-event', title: 'Fixture workshop', allDay: true, startDate: '2026-12-04', endDate: '2026-12-05' }],
+      },
+    },
+  };
+  const clock = class extends Date {
+    constructor(...args) { super(...(args.length ? args : ['2026-11-27T17:00:00Z'])); }
+    static now() { return Date.parse('2026-11-27T17:00:00Z'); }
+  };
+  const run = runtime({ [year]: pointFeeds(year) }, null, clock, { calendarSnapshot: calendar });
+  await run.api.loadDashboard(year);
+  const health = run.api.state().activeDashboardData.health.find(item => item.label === 'Calendar');
+  assert.equal(health.status, 'STALE');
+  assert.match(health.detail, /last published schedule/);
+  const card = run.node('health-attention-grid').children.find(item => item.children[0].children[0].textContent === 'Calendar');
+  assert.equal(card.children[0].children[1].textContent, 'STALE');
+  assert.match(JSON.stringify(run.node('upcoming-events').children), /Fixture workshop/);
+
+  calendar.stale = false;
+  await run.api.loadDashboard(year);
+  const unchanged = run.api.state().activeDashboardData.health.find(item => item.label === 'Calendar');
+  assert.equal(unchanged.status, 'NOTICE');
+  assert.match(unchanged.detail, /Last calendar sync/);
+  assert.match(JSON.stringify(run.node('upcoming-events').children), /Fixture workshop/);
+
+  calendar.stale = true;
+  calendar.calendars[year].feedUrl = 'https://calendar.example/previous.ics';
+  await run.api.loadDashboard(year);
+  const mismatched = run.api.state().activeDashboardData.health.find(item => item.label === 'Calendar');
+  assert.equal(mismatched.status, 'STALE');
+  assert.match(mismatched.detail, /does not contain this year's configured feed/);
+  assert.doesNotMatch(JSON.stringify(run.node('upcoming-events').children), /Fixture workshop/);
+});
+
+for (const [hours, stale, expectedStatus, expectedDetail] of [
+  [1, false, 'LIVE', /Hourly calendar sync connected/],
+  [10, false, 'NOTICE', /Last calendar sync/],
+  [30, false, 'ACTION', /Calendar sync has not run since/],
+  [1, true, 'STALE', /Calendar refresh failed/],
+  [30, true, 'ACTION', /Calendar sync has not run since/],
+]) {
+  test(`calendar check ${hours}h ago with stale=${stale} reports ${expectedStatus}`, async () => {
+    const year = '2026-2027';
+    const now = Date.parse('2026-11-27T17:00:00Z');
+    const checkedAt = new Date(now - hours * 60 * 60 * 1000).toISOString();
+    const generatedAt = '2026-11-20T16:00:00Z';
+    const calendar = {
+      schemaVersion: 1, generatedAt, checkedAt, stale,
+      calendars: {
+        [year]: {
+          occurrenceSchemaVersion: 1,
+          feedUrl: 'https://calendar.example/basic.ics',
+          generatedAt,
+          occurrences: [{ id: 'fixture', title: 'Fixture workshop', allDay: true, startDate: '2026-12-04', endDate: '2026-12-05' }],
+        },
+      },
+    };
+    const clock = class extends Date {
+      constructor(...args) { super(...(args.length ? args : [now])); }
+      static now() { return now; }
+    };
+    const run = runtime({ [year]: pointFeeds(year) }, null, clock, { calendarSnapshot: calendar });
+    await run.api.loadDashboard(year);
+    const health = run.api.state().activeDashboardData.health.find(item => item.label === 'Calendar');
+    assert.equal(health.status, expectedStatus);
+    assert.match(health.detail, expectedDetail);
+    assert.match(JSON.stringify(run.node('upcoming-events').children), /Fixture workshop/);
+    if (expectedStatus === 'ACTION') {
+      assert.match(JSON.stringify(run.node('operations-list').children), /Calendar sync has not run since/);
+    }
+  });
+}
