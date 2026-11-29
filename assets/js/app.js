@@ -684,6 +684,7 @@
     if (enabled) roleBeforeMeeting = selectedOfficerRole;
     document.body.classList.toggle("meeting-mode", enabled);
     elements.meetingModeToolbar.hidden = !enabled;
+    if (enabled) syncMeetingDataTime();
     elements.meetingModeButton?.setAttribute("aria-pressed", String(enabled));
     const topbarMeetingButton = document.getElementById("topbar-meeting-button");
     if (topbarMeetingButton) {
@@ -702,6 +703,25 @@
       applyOfficerRole(roleBeforeMeeting, { persist: false });
       roleBeforeMeeting = null;
     }
+  }
+
+  // The meeting toolbar repeats the hero's "Data refreshed …" line, which meeting view hides.
+  function syncMeetingDataTime() {
+    const value = document.getElementById("last-updated");
+    const label = document.getElementById("freshness-label");
+    const target = document.getElementById("meeting-data-time");
+    if (!value || !target) return;
+    const time = String(value.textContent || "").trim();
+    target.textContent = !time || /^Loading/i.test(time)
+      ? "Your chapter, at a glance"
+      : `${String(label?.textContent || "").trim() || "Data refreshed"}: ${time}`;
+  }
+  if (typeof MutationObserver !== "undefined") {
+    const observer = new MutationObserver(syncMeetingDataTime);
+    ["last-updated", "freshness-label"].forEach((id) => {
+      const node = document.getElementById(id);
+      if (node) observer.observe(node, { childList: true, characterData: true, subtree: true });
+    });
   }
 
   function getUnlockedUntil() {
@@ -1015,7 +1035,7 @@
     const priorities = prioritizedOperations(actionableOperations(activeOperations)).slice(0, 3);
     if (elements.heroRoleLabel) {
       elements.heroRoleLabel.textContent = document.body.classList.contains("meeting-mode")
-        ? "All leaders"
+        ? "All officers"
         : role.label;
     }
     if (elements.heroBriefingTitle) elements.heroBriefingTitle.textContent = "Chapter briefing";
@@ -1037,7 +1057,7 @@
     }
     if (elements.commandCenterRole) {
       elements.commandCenterRole.textContent = document.body.classList.contains("meeting-mode")
-        ? "All leaders view"
+        ? "All-officer view"
         : role.viewLabel;
     }
     if (elements.frequentResourcesTitle) {
@@ -3983,6 +4003,9 @@
     const margin = { top: 27, right: 31, bottom: 36, left: 38 };
     const innerWidth = width - margin.left - margin.right;
     const innerHeight = height - margin.top - margin.bottom;
+    // Layout switches (e.g. entering meeting view) can report a near-zero size for a frame.
+    // Drawing then produces negative geometry; the resize observer redraws once it settles.
+    if (innerWidth < 80 || innerHeight < 40) return;
     const values = items.map((item) => Number(item.attendance) || 0);
     const rawMax = Math.max(...values, average ?? 0, 10);
     const yMax = Math.ceil(rawMax / 10) * 10;
@@ -4610,10 +4633,14 @@
     );
     const meetingStatus = document.getElementById("meeting-health-status");
     if (meetingStatus) {
-      const overall = items.length === 0 ? "Unavailable" : attention.length ? "Unhealthy" : "Healthy";
-      meetingStatus.textContent = `Overall: ${overall}`;
+      const overall = items.length === 0 ? "Unavailable" : attention.length ? "Attention" : "Healthy";
+      meetingStatus.textContent = overall === "Unavailable"
+        ? "Status unavailable"
+        : attention.length
+          ? `${attention.length} ${attention.length === 1 ? "needs" : "need"} attention`
+          : "All healthy";
       meetingStatus.classList.toggle("is-healthy", overall === "Healthy");
-      meetingStatus.classList.toggle("is-unhealthy", overall === "Unhealthy");
+      meetingStatus.classList.toggle("is-attention", overall === "Attention");
       meetingStatus.title = attention.length
         ? `${attention.length} system${attention.length === 1 ? " needs" : "s need"} attention; see details below.`
         : overall === "Healthy" ? "All connected systems are reporting normally." : "System status is not available yet.";

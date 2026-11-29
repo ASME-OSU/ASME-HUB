@@ -6103,7 +6103,7 @@ body[data-theme="dark"] .command-center-actions > span {
     padding: 0;
   }
 
-  main > :not(.dashboard-footer) {
+  main > :not(.dashboard-footer, dialog) {
     display: block !important;
   }
 
@@ -6612,6 +6612,34 @@ body[data-theme="dark"] .command-center-actions > span {
   body.meeting-mode main > .hero-panel,
   body.meeting-mode .officer-command-center {
     display: block !important;
+  }
+
+  /* Meeting summary: a light, compact header instead of a large navy block, and no on-screen-only controls. */
+  body.meeting-mode main > .hero-panel {
+    min-height: 0;
+    border: 1px solid #cfd6df;
+    color: #15253a !important;
+    background: #fff !important;
+  }
+
+  body.meeting-mode main > .hero-panel :is(h1, h2, h3, p, strong, span, small, li, a) {
+    color: #15253a !important;
+  }
+
+  body.meeting-mode main > .hero-panel .eyebrow {
+    color: #ba0c2f !important;
+  }
+
+  body.meeting-mode main > .hero-panel :is(.freshness-card, .hero-status-grid > *) {
+    border-color: #cfd6df !important;
+    background: transparent !important;
+    box-shadow: none !important;
+  }
+
+  .technical-details,
+  .command-card-personal.is-empty,
+  .meeting-jump-links {
+    display: none !important;
   }
 
   body.meeting-mode .dashboard-band-analytics,
