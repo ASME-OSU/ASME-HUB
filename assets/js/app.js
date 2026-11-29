@@ -804,26 +804,31 @@
   function renderRoleSnapshot() {
     const { briefingRoleCard, briefingRoleTitle, briefingRoleMetrics } = elements;
     if (!briefingRoleCard || !briefingRoleMetrics) return;
-    briefingRoleCard.hidden = selectedOfficerRole === "all";
+    const budget = activeBudget;
+    const eventMissingLocation = activeUpcomingEvents.find((event) => !event.allDay && !event.location);
+    const openItems = actionableOperations(activeOperations);
+    const pendingApproval = hasMetric(budget.pendingApproval) ? currencyFormatter.format(Number(budget.pendingApproval)) : null;
+    const now = new Date();
+    const semester = activeDashboardData?.semesterMetrics?.find((item) => {
+      const start = new Date(item.start);
+      const end = new Date(start.getFullYear() + (item.semesterKey === "fall" ? 1 : 0), item.semesterKey === "fall" ? 0 : 7, 1);
+      return !item.unavailable && now >= start && now < end;
+    });
+    const metricByRole = {
+      president: ["Leadership", "Awaiting budget approval", pendingApproval],
+      vice_president: ["Event planning", "Next event missing a location", eventMissingLocation?.title],
+      treasurer: ["Chapter budget", budgetFundingIsConfirmed(budget) ? "Left to spend" : "Planned balance", hasMetric(budget.remainingBudget) ? currencyFormatter.format(Number(budget.remainingBudget)) : null],
+      social_chair: ["Social posting", "Posting items to review", activeHealth.some((item) => item.label === "Social posting") ? openItems.filter((item) => item.system === "Social posting").length : null],
+      webmaster: ["Website and tools", "Systems to check", activeHealth.length ? activeHealth.filter((item) => item.status !== "LIVE").length : null],
+      ecouncil: ["Council coordination", "Awaiting budget approval", pendingApproval],
+      advisor: ["Participation reporting", "Unique attendees this semester", metricNumber(semester?.uniqueAttendees)],
+    };
+    const [title, label, value] = metricByRole[selectedOfficerRole] || [];
+    briefingRoleCard.hidden = value == null;
     if (briefingRoleCard.hidden) {
       briefingRoleMetrics.replaceChildren();
       return;
     }
-
-    const budget = activeBudget;
-    const eventMissingLocation = activeUpcomingEvents.find((event) => !event.allDay && !event.location);
-    const openItems = actionableOperations(activeOperations);
-    const metricByRole = {
-      president: ["Leadership", "Items about approvals or deadlines", openItems.filter((item) => /approval|deadline/i.test(item.title)).length],
-      vice_president: ["Event planning", "Next event missing a location", eventMissingLocation?.title || (activeHealth.some((item) => item.label === "Calendar" && item.status === "LIVE") ? "None listed" : "—")],
-      treasurer: ["Chapter budget", budgetFundingIsConfirmed(budget) ? "Left to spend" : "Planned balance", hasMetric(budget.remainingBudget) ? currencyFormatter.format(Number(budget.remainingBudget)) : "—"],
-      secretary: ["Chapter paperwork", "Open attendance items", openItems.filter((item) => /attendance|check-in/i.test(item.title)).length],
-      social_chair: ["Social posting", "Posting items to review", prioritizedOperations().filter((item) => /^social posting/i.test(item.title)).length],
-      webmaster: ["Website and tools", "Systems to check", activeHealth.filter((item) => item.status !== "LIVE").length],
-      ecouncil: ["Council coordination", "Awaiting budget approval", hasMetric(budget.pendingApproval) ? currencyFormatter.format(Number(budget.pendingApproval)) : "—"],
-      advisor: ["Participation reporting", "Months with attendance totals", (activeDashboardData?.monthlyMetrics || []).filter((month) => !month.unavailable).length],
-    };
-    const [title, label, value] = metricByRole[selectedOfficerRole];
     if (briefingRoleTitle) briefingRoleTitle.textContent = title;
     const tile = document.createElement("span");
     const caption = document.createElement("small");
@@ -888,12 +893,14 @@
     const priorities = prioritizedOperations();
     const count = priorities.length;
     if (elements.briefingPriorityCount) {
+      const openCount = actionableOperations(activeOperations).length;
+      const noteCount = actionableOperations(activeRolePriorities).length;
       elements.briefingPriorityCount.textContent = count
-        ? countLabel(count, "priority", "priorities")
+        ? [`${openCount} open`, noteCount ? countLabel(noteCount, "note") : ""].filter(Boolean).join(" · ")
         : "All clear";
       elements.briefingPriorityCount.classList.toggle(
         "panel-chip-alert",
-        count > 0,
+        openCount > 0,
       );
     }
     if (!count) {

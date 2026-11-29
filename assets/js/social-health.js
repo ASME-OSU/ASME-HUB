@@ -27,8 +27,8 @@
       : "Check what was published in Social Hub before retrying a post.";
     return {
       health: { label: "Social posting", status: issues.length ? "ACTION" : "LIVE", detail: issues.length ? "Check the Social Hub." : "Social posting is running." },
-      operations: issues.length ? [{ severity: "warning", system: "Social posting", title: "Social posting needs attention", detail: message, technicalDetail: issues.join("; "), actionLabel: "Open Social Hub", actionUrl }] : [],
-      priorities: feedback.length ? [{ severity: "info", title: "Social posting follow-up", detail: "Review the upcoming posts and account connections in Social Hub.", technicalDetail: feedback.join("; "), actionLabel: "Open Social Hub", actionUrl }] : [],
+      operations: issues.length ? [{ severity: "warning", system: "Social posting", title: "Social posting needs attention", detail: message, technicalDetail: [...issues, ...feedback].join("; "), actionLabel: "Open Social Hub", actionUrl }] : [],
+      priorities: !issues.length && feedback.length ? [{ severity: "info", system: "Social posting", title: "Social posting follow-up", detail: "Review the upcoming posts and account connections in Social Hub.", technicalDetail: feedback.join("; "), actionLabel: "Open Social Hub", actionUrl }] : [],
       issues,
       feedback,
     };

@@ -95,7 +95,7 @@ function runtime(feeds = {}, socialFeed = null, Clock = Date, { dashboardFeed, c
   window.ASME_SOCIAL_HEALTH = sandbox.ASME_SOCIAL_HEALTH;
   vm.runInNewContext(sharedSource, sandbox);
   window.ASME_SHARED_RESOURCES = sandbox.ASME_SHARED_RESOURCES;
-  const source = appSource.replace(/\n  initialize\(\);\n\}\)\(\);\s*$/, `\n  globalThis.testApi = { setActionItems(operations, rolePriorities = [], role = "president") { activeOperations = operations; activeRolePriorities = rolePriorities; selectedOfficerRole = role; activeDashboardData = { kpis: {} }; renderOperations(operations); renderRoleExperience(); }, normalizedCalendarEvents, parseIcalEvents, calendarResult, renderUpcomingEvents, setUpcomingEvents(events, role = "vice_president") { activeUpcomingEvents = events; selectedOfficerRole = role; renderOfficerCommandCenter(); renderRoleBriefing(); }, renderAttendanceChart, renderEventMetricsUnavailable, configureHubSearch, renderHubSearchResults, loadDashboard, loadLeaderboardDashboard, loadSharedYearSources, getYearSource, loadSocialSnapshot, selectedYearPeriods, populatePeriodFilter, renderSelectedPeriod, renderBudget, loadBudgetSummary, resolveYearResources, renderResources, renderQuickActions, isUsableUrl, sheetTimestamp, reviewedAnnualSettingsInput, setAnnualBuilders(builder, transfer) { buildAnnualSettingsInput = builder; buildAnnualTransferUrl = transfer; }, queryPublicSheet, setPeriod(value) { selectedPeriod = value; }, setResources(records) { sharedResourceRecords = records; }, state() { return { activeDashboardData, attendanceChartItems, activeBudget }; } };\n})();`);
+  const source = appSource.replace(/\n  initialize\(\);\n\}\)\(\);\s*$/, `\n  globalThis.testApi = { setActionItems(operations, rolePriorities = [], role = "president") { activeOperations = operations; activeRolePriorities = rolePriorities; selectedOfficerRole = role; activeDashboardData = { kpis: {} }; renderOperations(operations); renderRoleExperience(); }, normalizedCalendarEvents, parseIcalEvents, calendarResult, renderUpcomingEvents, setRole(role) { selectedOfficerRole = role; renderOfficerCommandCenter(); }, setUpcomingEvents(events, role = "vice_president") { activeUpcomingEvents = events; selectedOfficerRole = role; renderOfficerCommandCenter(); renderRoleBriefing(); }, renderAttendanceChart, renderEventMetricsUnavailable, configureHubSearch, renderHubSearchResults, loadDashboard, loadLeaderboardDashboard, loadSharedYearSources, getYearSource, loadSocialSnapshot, selectedYearPeriods, populatePeriodFilter, renderSelectedPeriod, renderBudget, loadBudgetSummary, resolveYearResources, renderResources, renderQuickActions, isUsableUrl, sheetTimestamp, reviewedAnnualSettingsInput, setAnnualBuilders(builder, transfer) { buildAnnualSettingsInput = builder; buildAnnualTransferUrl = transfer; }, queryPublicSheet, setPeriod(value) { selectedPeriod = value; }, setResources(records) { sharedResourceRecords = records; }, state() { return { activeDashboardData, attendanceChartItems, activeBudget }; } };\n})();`);
   vm.runInNewContext(source, sandbox, { filename: 'app.js' });
   return { api: sandbox.testApi, node, nodes, fetches, requests, feeds, failures, config, listeners, window, document, dispatched };
 }
@@ -653,22 +653,42 @@ test('the hero shows up to three action links while the role panel lists every p
   assert.equal(r.node('briefing-role-card').hidden, true);
   assert.equal(r.node('operations-count').textContent, '4 open items');
   assert.equal(r.node('nav-alert-count').textContent, '4');
-  assert.equal(r.node('briefing-priority-count').textContent, '5 priorities');
+  assert.equal(r.node('briefing-priority-count').textContent, '4 open · 1 note');
   assert.deepEqual(actionHrefs(r.node('hero-action-list')), ['https://public.example/review', '#calendar', '#role-priorities']);
   assert.equal(r.node('briefing-priorities').children.length, 5);
   assert.doesNotMatch(JSON.stringify(r.node('hero-action-list').children), /Social posting follow-up|Resolved item/);
 
   r.api.setActionItems(actions.slice(0, 1), reminders);
-  assert.equal(r.node('briefing-role-card').hidden, false);
+  assert.equal(r.node('briefing-role-card').hidden, true);
   assert.equal(r.node('operations-count').textContent, '1 open item');
   assert.equal(r.node('hero-action-list').children.length, 1);
 
   r.api.setActionItems([], reminders);
   assert.equal(r.node('health-priorities-link').hidden, true);
   assert.equal(r.node('hero-action-list').hidden, true);
-  assert.equal(r.node('briefing-priority-count').textContent, '1 priority');
+  assert.equal(r.node('briefing-priority-count').textContent, '0 open · 1 note');
 });
 
+
+test('advisor sees the current semester’s distinct participants and roles without data hide the metric', async () => {
+  class OctoberClock extends Date {
+    constructor(...args) { super(...(args.length ? args : ['2026-10-22T14:00:00Z'])); }
+    static now() { return Date.parse('2026-10-22T14:00:00Z'); }
+  }
+  const feeds = pointFeeds('2026-2027');
+  feeds.Semester_Metrics_Public.rows[0].c[3].v = 42;
+  feeds.Semester_Metrics_Public.rows[1].c[3].v = 17;
+  const r = runtime({ '2026-2027': feeds }, null, OctoberClock);
+  await r.api.loadDashboard('2026-2027');
+  r.api.setRole('advisor');
+  assert.equal(r.node('briefing-role-card').hidden, false);
+  const [label, metric] = r.node('briefing-role-metrics').children[0].children;
+  assert.equal(label.textContent, 'Unique attendees this semester');
+  assert.equal(metric.textContent, '42');
+  r.api.setRole('secretary');
+  assert.equal(r.node('briefing-role-card').hidden, true);
+  assert.equal(r.node('briefing-role-metrics').children.length, 0);
+});
 
 test('dense turnout charts keep every event inspectable while spacing axis numbers', () => {
   const run = runtime();

@@ -1858,6 +1858,11 @@ a.quick-action:hover {
   font-weight: 700;
 }
 
+.kpi-topline > span:first-child {
+  overflow-wrap: normal;
+  hyphens: none;
+}
+
 .metric-icon {
   display: grid;
   width: 28px;
@@ -1982,6 +1987,7 @@ a.quick-action:hover {
 
 .budget-insights-grid {
   display: grid;
+  align-items: start;
   grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
   gap: 14px;
   margin-top: 16px;
@@ -2108,8 +2114,6 @@ a.quick-action:hover {
 
 .budget-category-bars {
   display: grid;
-  flex: 1;
-  align-content: space-between;
   gap: var(--space-3);
 }
 
@@ -4833,11 +4837,13 @@ body[data-theme="dark"] .hub-search-result-copy strong {
   }
 
   .period-control {
-    justify-content: space-between;
+    flex-direction: column;
+    align-items: stretch;
+    gap: var(--space-2);
   }
 
   .period-select {
-    width: min(62%, 220px);
+    width: 100%;
     min-width: 0;
   }
 
@@ -6328,11 +6334,6 @@ body[data-theme="dark"] .command-center-actions > span {
 
   .budget-category-donut strong {
     font-size: 1.1rem;
-  }
-
-  .budget-category-bars {
-    flex: initial;
-    align-content: start;
   }
 
   .type-row,

@@ -15,3 +15,14 @@ test('pending post before deadline plus grace stays healthy',()=>{const f=fixtur
 test('actual calendar ID formats bridge renamed imports and preserve recurring occurrence identity',()=>{const f=fixture(),c=campaign();c.source={uid:'weekly@google.com::2026-10-22T21:30:00.000Z',calendarUid:'weekly@google.com'};f.campaigns=[c];const e={id:'weekly@google.com:2026-10-22T17:30:00',title:'Renamed',startAt:c.start,allDay:false};assert.equal(feedback(evaluate(f,{...options,calendarEvents:[e]})),'');e.id='weekly@google.com:2026-10-29T17:30:00';e.startAt='2026-10-29T21:30:00Z';assert.match(feedback(evaluate(f,{...options,calendarEvents:[e]})),/missing from Social Hub/);});
 test('another UID cannot borrow an imported campaign; ambiguous manual campaign requires review',()=>{const f=fixture(),c=campaign();c.source={uid:'one@google.com::2026-10-22T21:30:00.000Z'};f.campaigns=[c];const e={id:'two@google.com:2026-10-22T17:30:00',title:c.title,startAt:c.start,allDay:false};f.calendar.candidates=[{id:'two@google.com::2026-10-22T21:30:00.000Z',title:'Old name',start:c.start,dueAt:{feed:'2026-10-15T16:00:00Z'}}];assert.match(feedback(evaluate(f,{...options,calendarEvents:[e]})),/no real campaign/);delete c.source;assert.match(feedback(evaluate(f,{...options,calendarEvents:[e,{...e,id:'three'}]})),/manual campaign matches multiple/);});
 test('native GroupMe event receipt cannot hide an uncertain announcement',()=>{const f=fixture(),c=campaign();f.config.groupme.mode='native';c.channels.groupme={enabled:true,immediate:true,status:'pending',eventId:'native',syncedRevision:1,schedule:{announce:true},botAttemptedAt:stamp};f.campaigns=[c];assert.equal(evaluate(f,options).health.status,'ACTION');c.channels.groupme.botSentAt=stamp;assert.equal(evaluate(f,options).health.status,'LIVE');});
+
+test('posting failures and follow-up diagnostics share one officer priority', () => {
+  const feed = fixture();
+  feed.automation.workflows[0].completed.conclusion = 'failure';
+  feed.tokenWarning.status = 'unknown';
+  const result = evaluate(feed, options);
+  assert.equal(result.operations.length, 1);
+  assert.equal(result.priorities.length, 0);
+  assert.match(result.operations[0].technicalDetail, /latest completed Action/);
+  assert.match(result.operations[0].technicalDetail, /token expiry/);
+});

@@ -252,6 +252,11 @@ test("the agenda links to actions, and mobile System health jumps to the only de
   await expect(priority.getByText(/Posting dispatcher/)).toBeHidden();
   await priority.getByText("Technical details", { exact: true }).click();
   await expect(priority.getByText(/Posting dispatcher/)).toBeVisible();
+  await expect(page.locator("#role-priorities .briefing-priority").filter({ hasText: "Social posting" })).toHaveCount(1);
+  await expect(priority.locator("details")).toHaveCount(1);
+  const open = await page.locator("#nav-alert-count").textContent();
+  await expect(page.locator("#operations-count")).toHaveText(new RegExp(`^${open} open items?$`));
+  await expect(page.locator("#briefing-priority-count")).toHaveText(new RegExp(`^${open} open`));
 });
 
 test("a role switch reveals its own metric and the links status keeps diagnostics collapsed", async ({ page }) => {
@@ -262,7 +267,9 @@ test("a role switch reveals its own metric and the links status keeps diagnostic
   const snapshot = page.locator("#briefing-role-card");
   await expect(snapshot).toBeHidden();
   await page.locator("#officer-role").selectOption("treasurer");
-  await expect(snapshot.getByText("Planned balance", { exact: true })).toBeVisible();
+  await expect(snapshot).toBeHidden();
+  await page.locator("#officer-role").selectOption("webmaster");
+  await expect(snapshot.getByText("Systems to check", { exact: true })).toBeVisible();
   await expect(snapshot.getByText("Participants", { exact: true })).toHaveCount(0);
   await expect(page.locator("#shared-resources-status")).toHaveText(/^Links updated /);
   await expect(page.locator("#shared-resources-technical")).toBeHidden();
