@@ -28,7 +28,7 @@
   <link rel="icon" href="assets/hub-mark.svg?v=20260801b" type="image/svg+xml" sizes="any">
   <link rel="alternate icon" href="assets/icons/icon-192.png?v=20260919b" type="image/png">
   <link rel="apple-touch-icon" sizes="180x180" href="assets/icons/apple-touch-icon.png?v=20260919b">
-  <link rel="stylesheet" href="assets/css/styles.css?v=20261129p2a">
+  <link rel="stylesheet" href="assets/css/styles.css?v=20261129p2b">
   <link rel="stylesheet" href="assets/css/meeting.css?v=20261128p1">
   <link rel="stylesheet" href="assets/css/transition.css?v=20261128p1">
   <link rel="stylesheet" href="assets/css/dark-readability.css?v=20261128p1">
@@ -277,6 +277,11 @@
             <h1 id="hero-briefing-title">Chapter briefing</h1>
             <p class="hero-copy" id="hero-briefing-copy">Checking for open items…</p>
             <ul class="hero-action-list" id="hero-action-list" aria-label="Top action items" hidden></ul>
+            <div class="hero-next-event" id="hero-next-event" hidden>
+              <p>Next chapter event</p>
+              <strong id="hero-next-event-title"></strong>
+              <span id="hero-next-event-meta"></span>
+            </div>
           </div>
           <div class="hero-status-grid">
             <div class="freshness-card">
@@ -510,6 +515,7 @@
               <span>of <span id="goal-target">—</span> unique attendees</span>
             </div>
             <p class="goal-note" id="goal-note">Loading goal progress…</p>
+            <p class="goal-note goal-early-prompt" id="goal-early-prompt" hidden>Goal reached early. Consider raising it in Year settings.</p>
           </section>
         </div>
 
@@ -536,7 +542,7 @@
             <div class="panel-heading">
               <div>
                 <p class="eyebrow">Coming up</p>
-                <h2>Next five events</h2>
+                <h2>Upcoming chapter events</h2>
               </div>
               <a class="text-link" href="https://org.osu.edu/asme/calendar/" target="_blank" rel="noopener">Calendar <svg class="ui-icon" aria-hidden="true"><use href="#icon-external"></use></svg></a>
             </div>
@@ -564,14 +570,14 @@
               <div class="funnel-row">
                 <div class="funnel-label">
                   <span>Returned</span>
-                  <strong id="funnel-returned">—</strong>
+                  <span class="funnel-result"><strong id="funnel-returned">—</strong><span id="funnel-returned-share"></span></span>
                 </div>
                 <div class="funnel-track"><span id="funnel-returned-bar"></span></div>
               </div>
               <div class="funnel-row">
                 <div class="funnel-label">
                   <span>Highly engaged</span>
-                  <strong id="funnel-engaged">—</strong>
+                  <span class="funnel-result"><strong id="funnel-engaged">—</strong><span id="funnel-engaged-share"></span></span>
                 </div>
                 <div class="funnel-track"><span id="funnel-engaged-bar"></span></div>
               </div>
@@ -601,6 +607,7 @@
                 <tbody id="event-performance-body"></tbody>
               </table>
             </div>
+            <button class="text-button performance-toggle" id="event-performance-toggle" type="button" aria-expanded="false" aria-controls="event-performance-body" hidden>Show all events</button>
           </section>
         </div>
 
@@ -688,6 +695,7 @@
               <div class="budget-category-bars" id="budget-category-bars">
                 <p class="budget-empty-state">Add category budgets to see pacing.</p>
               </div>
+              <p class="budget-pace-key" id="budget-pace-key" hidden></p>
               <p class="panel-footnote" id="budget-category-plan-source">Planned amounts come from the budget tracker. A dash means no data, not $0.</p>
               <details class="technical-details">
                 <summary>Technical details</summary>
@@ -1149,11 +1157,11 @@
     </div>
   </dialog>
 
-  <script src="assets/js/config.js?v=20261129p2a"></script>
+  <script src="assets/js/config.js?v=20261129p2b"></script>
   <script src="assets/js/shared-resources.js?v=20260928b"></script>
   <script src="assets/js/settings-readback.js?v=20261002a"></script>
   <script src="assets/js/social-health.js?v=20261129p2a"></script>
-  <script src="assets/js/app.js?v=20261129p2a"></script>
+  <script src="assets/js/app.js?v=20261129p2b"></script>
   <script type="module" src="assets/js/transition.js?v=20261128p1"></script>
   <script src="assets/js/pwa.js?v=20261027a"></script>
 </body>

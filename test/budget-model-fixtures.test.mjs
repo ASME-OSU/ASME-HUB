@@ -397,7 +397,8 @@ test("category pacing identifies confirmed versus legacy plans and distinguishes
   const rows = runtime.byId.get("budget-category-bars").children;
   assert.match(rows[0].children[0].children[1].textContent, /no reported category allocation/);
   assert.match(rows[1].children[0].children[1].textContent, /category plan/);
-  assert.match(rows[0].children[1].attributes?.["aria-label"] || "", /confirmed category plan/);
+  assert.equal(rows[0].children[1].attributes?.["aria-hidden"], "true");
+  assert.match(rows[1].children[1].attributes?.["aria-label"] || "", /confirmed category plan/);
   const legacyRuntime = createHubRuntime([]);
   legacyRuntime.api.renderBudget({ available: true, fundingModelStatus: "Needs confirmation", categories: [{ label: "General Meetings", actual: 20, planned: 100 }] });
   assert.match(legacyRuntime.byId.get("budget-category-bars").children[1].children[1].attributes?.["aria-label"] || "", /legacy\/reference category plan/);

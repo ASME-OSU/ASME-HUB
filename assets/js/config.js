@@ -19,6 +19,19 @@ window.ASME_HUB_CONFIG = {
   // Used by file:// previews, which cannot read the generated local placeholder.
   calendarSnapshotUrl:
     "https://asme-osu.github.io/ASME-HUB/data/calendar.json",
+  // Exact titles in the public feed, matched only on all-day events.
+  academicCalendarTitles: {
+    "Classes begin": ["Semester and first-session classes begin", "Second-session classes begin", "First day of classes"],
+    "Last day of classes": ["Last day of regularly scheduled semester and second-session classes", "Last day of regularly scheduled first-session classes"],
+    "Finals": ["Final exams for semester and second-session classes", "Final exams for first-session classes", "Final exams"],
+    "Commencement": ["Autumn Commencement", "Spring Commencement", "Summer Commencement"],
+    "Thanksgiving break": ["Thanksgiving Break begins - no classes"],
+    "Winter recess": ["Academic Winter Recess"],
+    "Spring break": ["Spring Break"],
+    "Indigenous Peoples’ Day": ["Indigenous People's Day/ Columbus Day observed no classes, offices closed"],
+    "Martin Luther King Jr. Day": ["Martin Luther King Jr. Day - no classes, offices closed"],
+    "Enrollment census": ["Enrollment Census Date (semester, first-session)"],
+  },
   access: {
     // Legacy SHA-256 verifier. See README.md to rotate to PBKDF2-SHA256.
     passwordSha256:

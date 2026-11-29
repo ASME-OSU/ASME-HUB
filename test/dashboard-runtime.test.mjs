@@ -54,7 +54,9 @@ function runtime(feeds = {}, socialFeed = null, Clock = Date, { dashboardFeed, c
   });
   const node = id => { if (!nodes.has(id)) nodes.set(id, element(id === 'period-filter' ? 'select' : 'div')); return nodes.get(id); };
   const document = { title: 'Fixture', body: element(), getElementById: node, createElement: element, createTextNode(text) { return { textContent: text }; }, createElementNS: (_ns, tag) => element(tag), querySelector(selector) { return selector === ".upcoming-panel .text-link" ? node("calendar-page-link") : null; }, querySelectorAll() { return []; }, addEventListener() {}, dispatchEvent(event) { dispatched.push(event); return true; } };
-  const config = { currentAcademicYear: '2026-2027', access: {}, dataSources: { '2026-2027': sourceFor('2026-2027'), '2027-2028': sourceFor('2027-2028') }, resources: [{ id: 'budget-tracker', title: '2026–2027 Budget Tracker', label: 'Open budget', category: 'Finance', settingKey: 'budgetTrackerUrl', quickAction: { label: 'Budget tracker', detail: '2026–2027 workbook' } }] };
+  const productionConfig = {};
+  vm.runInNewContext(readFileSync(new URL('../assets/js/config.js', import.meta.url), 'utf8'), { window: productionConfig });
+  const config = { academicCalendarTitles: productionConfig.ASME_HUB_CONFIG.academicCalendarTitles, currentAcademicYear: '2026-2027', access: {}, dataSources: { '2026-2027': sourceFor('2026-2027'), '2027-2028': sourceFor('2027-2028') }, resources: [{ id: 'budget-tracker', title: '2026–2027 Budget Tracker', label: 'Open budget', category: 'Finance', settingKey: 'budgetTrackerUrl', quickAction: { label: 'Budget tracker', detail: '2026–2027 workbook' } }] };
   if (calendarSnapshot) config.dataSources[config.currentAcademicYear].calendarIcalUrl = calendarSnapshot.calendars[config.currentAcademicYear].feedUrl;
   const storage = { getItem() { return null; }, setItem() {}, removeItem() {} };
   const window = { ASME_HUB_CONFIG: config, location: { protocol: 'https:', hash: '', href:'https://example.test/' }, setTimeout, clearTimeout, matchMedia() { return { matches: false, addEventListener() {} }; }, addEventListener(name, callback) { listeners[name] = callback; }, removeEventListener() {}, requestAnimationFrame(callback) { callback(); }, scrollTo() {} };
@@ -95,7 +97,7 @@ function runtime(feeds = {}, socialFeed = null, Clock = Date, { dashboardFeed, c
   window.ASME_SOCIAL_HEALTH = sandbox.ASME_SOCIAL_HEALTH;
   vm.runInNewContext(sharedSource, sandbox);
   window.ASME_SHARED_RESOURCES = sandbox.ASME_SHARED_RESOURCES;
-  const source = appSource.replace(/\n  initialize\(\);\n\}\)\(\);\s*$/, `\n  globalThis.testApi = { setActionItems(operations, rolePriorities = [], role = "president") { activeOperations = operations; activeRolePriorities = rolePriorities; selectedOfficerRole = role; activeDashboardData = { kpis: {} }; renderOperations(operations); renderRoleExperience(); }, normalizedCalendarEvents, parseIcalEvents, calendarResult, renderUpcomingEvents, setRole(role) { selectedOfficerRole = role; renderOfficerCommandCenter(); }, setUpcomingEvents(events, role = "vice_president") { activeUpcomingEvents = events; selectedOfficerRole = role; renderOfficerCommandCenter(); renderRoleBriefing(); }, renderAttendanceChart, renderEventMetricsUnavailable, configureHubSearch, renderHubSearchResults, loadDashboard, loadLeaderboardDashboard, loadSharedYearSources, getYearSource, loadSocialSnapshot, selectedYearPeriods, populatePeriodFilter, renderSelectedPeriod, renderBudget, loadBudgetSummary, resolveYearResources, renderResources, renderQuickActions, isUsableUrl, sheetTimestamp, reviewedAnnualSettingsInput, setAnnualBuilders(builder, transfer) { buildAnnualSettingsInput = builder; buildAnnualTransferUrl = transfer; }, queryPublicSheet, setPeriod(value) { selectedPeriod = value; }, setResources(records) { sharedResourceRecords = records; }, state() { return { activeDashboardData, attendanceChartItems, activeBudget }; } };\n})();`);
+  const source = appSource.replace(/\n  initialize\(\);\n\}\)\(\);\s*$/, `\n  globalThis.testApi = { setActionItems(operations, rolePriorities = [], role = "president") { activeOperations = operations; activeRolePriorities = rolePriorities; selectedOfficerRole = role; activeDashboardData = { kpis: {} }; renderOperations(operations); renderRoleExperience(); }, normalizedCalendarEvents, parseIcalEvents, calendarResult, renderUpcomingEvents, setRole(role) { selectedOfficerRole = role; renderOfficerCommandCenter(); }, setUpcomingEvents(events, role = "vice_president") { activeUpcomingEvents = events; selectedOfficerRole = role; renderOfficerCommandCenter(); renderRoleBriefing(); }, renderAttendanceChart, renderEventTypes, renderParticipationFunnel, renderEventPerformance, renderGoal, renderEventMetricsUnavailable, configureHubSearch, renderHubSearchResults, loadDashboard, loadLeaderboardDashboard, loadSharedYearSources, getYearSource, loadSocialSnapshot, selectedYearPeriods, populatePeriodFilter, renderSelectedPeriod, renderBudget, loadBudgetSummary, resolveYearResources, renderResources, renderQuickActions, isUsableUrl, sheetTimestamp, reviewedAnnualSettingsInput, setAnnualBuilders(builder, transfer) { buildAnnualSettingsInput = builder; buildAnnualTransferUrl = transfer; }, queryPublicSheet, setPeriod(value) { selectedPeriod = value; }, setResources(records) { sharedResourceRecords = records; }, state() { return { activeDashboardData, attendanceChartItems, activeBudget }; } };\n})();`);
   vm.runInNewContext(source, sandbox, { filename: 'app.js' });
   return { api: sandbox.testApi, node, nodes, fetches, requests, feeds, failures, config, listeners, window, document, dispatched };
 }
@@ -690,21 +692,114 @@ test('advisor sees the current semester’s distinct participants and roles with
   assert.equal(r.node('briefing-role-metrics').children.length, 0);
 });
 
-test('dense turnout charts keep every event inspectable while spacing axis numbers', () => {
+test('dense turnout charts keep every event inspectable while spacing date labels', () => {
   const run = runtime();
-  const items = Array.from({ length: 100 }, (_, index) => ({ label: `Workshop ${index + 1}`, attendance: index + 1 }));
-  run.api.renderAttendanceChart(items);
+  const items = Array.from({ length: 100 }, (_, index) => ({ label: `Workshop ${index + 1}`, date: new Date(Date.UTC(2026, 8, index + 1, 12)).toISOString(), attendance: index + 1 }));
+  run.api.renderAttendanceChart(items, "Fall 2026", 12.6);
   const chart = run.node('attendance-chart');
   assert.equal(chart.children.filter(child => child.attributes.role === 'button').length, 100);
   const picker = run.node('attendance-event-picker');
   assert.equal(picker.children.length, 100);
   const labels = chart.children.filter(child => child.attributes.class === 'chart-axis-label' && Number(child.attributes.y) === 273);
-  assert.equal(labels[0].textContent, '1');
-  assert.equal(labels.at(-1).textContent, '100');
-  assert.ok(labels.length < 50, 'Axis numbers must leave room for readable labels');
+  assert.equal(labels[0].textContent, 'Sep 1');
+  assert.equal(labels.at(-1).textContent, 'Dec 9');
+  assert.ok(labels.length < 50, 'Axis date labels must leave room to be read');
+  assert.equal(chart.children.filter(child => child.attributes.class === 'chart-average-line').length, 1);
+  assert.match(run.node('attendance-chart-desc').textContent, /Average turnout · 12.6/);
   picker.value = '41'; picker.onchange();
   assert.equal(run.node('attendance-event-name').textContent, 'Workshop 42');
   assert.equal(run.node('attendance-event-count').textContent, '42');
+});
+
+test('goal ring displays completed percentage points above 100 and suggests a higher goal only in fall', () => {
+  class FixedClock extends Date {
+    static time = '2026-11-06T12:00:00Z';
+    constructor(...args) { super(...(args.length ? args : [FixedClock.time])); }
+    static now() { return Date.parse(FixedClock.time); }
+  }
+  const r = runtime({}, null, FixedClock);
+  const kpis = { uniqueAttendees: 131, engagementGoal: 65 };
+  const meta = { academicYear: '2026–2027' };
+  r.api.renderGoal(kpis, meta);
+  assert.equal(r.node('goal-percent').textContent, '201%');
+  assert.equal(r.node('goal-ring').style['--goal-progress'], '100%');
+  assert.equal(r.node('goal-ring').classList.contains('is-over-goal'), true);
+  assert.equal(r.node('goal-early-prompt').hidden, false);
+  FixedClock.time = '2027-01-15T12:00:00Z';
+  r.api.renderGoal(kpis, meta);
+  assert.equal(r.node('goal-early-prompt').hidden, true);
+  assert.equal(r.node('goal-percent').textContent, '201%');
+});
+
+test('both ranked donuts preserve true totals and give a tiny positive slice at least two degrees', () => {
+  const r = runtime();
+  r.api.renderEventTypes([{ name: 'Small', count: 1 }, { name: 'Large', count: 9999 }]);
+  assert.equal(r.node('event-type-list').children[0].children[1].textContent, 'Large');
+  assert.equal(r.node('donut-total').textContent, '10,000');
+  assert.match(r.node('event-type-donut').style.background, /series-2\) 358deg 360deg/);
+  r.api.renderBudget({
+    available: true, fundingModelStatus: 'Confirmed', academicYear: '2026–2027',
+    categories: [{ label: 'Small', planned: 100, actual: 1 }, { label: 'Large', planned: 10000, actual: 9999 }],
+  });
+  assert.equal(r.node('budget-category-legend').children[0].children[1].textContent, 'Large');
+  assert.equal(r.node('budget-category-legend').children[1].children[2].textContent, '$1');
+  assert.match(r.node('budget-category-donut').style.background, /series-2\) 358deg 360deg/);
+});
+
+test('funnel shares use unique participants and omit percentages when conversion is unknown', () => {
+  const r = runtime();
+  r.api.renderParticipationFunnel({ uniqueAttendees: 131, repeatAttendees: 41, highlyEngagedAttendees: 10 }, 'Fall');
+  assert.equal(r.node('funnel-returned-share').textContent, '31% of participants');
+  assert.equal(r.node('funnel-engaged-share').textContent, '8% of participants');
+  r.api.renderParticipationFunnel({ uniqueAttendees: 1, repeatAttendees: 0 }, 'Spring');
+  assert.equal(r.node('funnel-returned-share').textContent, '0% of participants');
+  assert.equal(r.node('funnel-returned-bar').style.width, '0%');
+  assert.equal(r.node('funnel-engaged').textContent, '—');
+  assert.equal(r.node('funnel-engaged-share').textContent, '');
+});
+
+test('pacing warns at 90% and goes red only above 100%, with fiscal year markers clamped to the year', () => {
+  const r = runtime();
+  const budget = {
+    available: true, fundingModelStatus: 'Confirmed', academicYear: '2026–2027',
+    categories: [89, 90, 100, 101].map(actual => ({ label: String(actual), planned: 100, actual })),
+  };
+  r.api.renderBudget(budget, { academicYearKey: '2000-2001' });
+  const [over, full, near, normal] = r.node('budget-category-bars').children;
+  assert.equal(over.classList.contains('is-over'), true);
+  assert.equal(full.classList.contains('is-near'), true);
+  assert.equal(full.classList.contains('is-over'), false);
+  assert.equal(near.classList.contains('is-near'), true);
+  assert.equal(normal.classList.contains('is-near'), false);
+  assert.equal(normal.children[1].children[1].style.left, '100%');
+  assert.match(over.children[1].attributes['aria-valuetext'], /^101%.*100% through/);
+  r.api.renderBudget(budget, { academicYearKey: '2050-2051' });
+  assert.match(r.node('budget-pace-key').textContent, /0% through/);
+  r.api.renderBudget({ ...budget, fundingModelStatus: 'Needs confirmation' });
+  assert.equal(r.node('budget-pace-key').hidden, true);
+  assert.equal(r.node('budget-category-bars').children[1].classList.contains('is-over'), false);
+});
+
+test('calendar folds adjacent academic dates but preserves all-day and similarly named chapter events', () => {
+  const r = runtime({}, null, calendarPolicyClock);
+  const events = [
+    { title: 'Final exams for first-session classes', allDay: true, startDate: '2026-10-20', endDate: '2026-10-21', date: '2026-10-20' },
+    { title: 'Final exams for first-session classes', allDay: true, startDate: '2026-10-21', endDate: '2026-10-23', date: '2026-10-21' },
+    { title: 'Finals Study Break', allDay: true, date: '2026-11-04' },
+    { title: 'Final exams', allDay: false, date: '2026-11-05', location: 'Chapter room' },
+  ];
+  r.api.renderUpcomingEvents(events);
+  r.api.setUpcomingEvents(events);
+  for (const id of ['upcoming-events', 'briefing-upcoming-events']) {
+    const cards = r.node(id).children;
+    assert.equal(cards.length, 3);
+    assert.equal(cards[0].children[1].children[0].textContent, 'Finals Study Break');
+    assert.equal(cards[1].children[1].children[0].textContent, 'Final exams');
+    assert.match(cards[2].textContent, /^Also: Finals Oct 20.*22$/);
+  }
+  assert.equal(r.node('hero-next-event-title').textContent, 'Finals Study Break');
+  r.api.setUpcomingEvents(events.slice(0, 2));
+  assert.equal(r.node('hero-next-event').hidden, true);
 });
 
 function settingsYear(url, { sheet = url, dashboard = url, budgetTracker = url, budgetSheet = url } = {}) {
