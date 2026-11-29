@@ -80,7 +80,8 @@
   body.meeting-mode .panel-heading { margin-bottom: 14px; gap: 10px; }
   body.meeting-mode .panel-heading h2 { font-size: clamp(1rem, 1.5vw, 1.4rem); }
   body.meeting-mode .chart-wrap { min-height: 0; margin-top: 0; }
-  body.meeting-mode .attendance-chart { max-height: 160px; }
+  /* Tall enough to read from across a room on a projector, still compact on a laptop. */
+  body.meeting-mode .attendance-chart { max-height: clamp(160px, 26vh, 280px); }
   body.meeting-mode .attendance-chart-controls {
     margin-top: 10px;
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
@@ -99,13 +100,14 @@
     margin-top: 4px;
   }
   body.meeting-mode .donut-chart { width: 132px; height: 132px; flex-shrink: 0; }
+  /* The normal page uses a two-column legend under a large donut; meeting view's card is narrower. */
+  body.meeting-mode .event-type-layout .type-list { grid-template-columns: minmax(0, 1fr); }
   body.meeting-mode .event-types-panel,
   body.meeting-mode .funnel-panel,
   body.meeting-mode .upcoming-panel { order: 1; }
 
   body.meeting-mode .performance-panel { display: block !important; grid-column: 1 / -1; order: 2; }
-  body.meeting-mode .performance-table-wrap { max-height: 360px; overflow: auto; }
-  body.meeting-mode .performance-table thead { position: sticky; top: 0; background: var(--surface); }
+  /* No inner scroll box: it cut rows in half on screen. The table's own "Show all" handles length. */
   body.meeting-mode .meeting-jump-links {
     display: flex;
     grid-column: 1 / -1;
@@ -138,13 +140,17 @@
     padding: 0;
   }
   body.meeting-mode .dashboard-band-finance > .dashboard-band-heading { order: 3; }
-  body.meeting-mode .dashboard-band-operations > .dashboard-band-heading { order: 4; }
+  /* Priorities and System health move up beside each other, so the Operations heading has nothing to label. */
+  body.meeting-mode .dashboard-band-operations > .dashboard-band-heading { display: none !important; }
   body.meeting-mode .officer-command-center,
   body.meeting-mode .command-center-grid { display: contents !important; }
   body.meeting-mode .command-center-heading,
   body.meeting-mode .command-center-grid > :not(.command-card-priorities) { display: none !important; }
-  body.meeting-mode .command-card-priorities { grid-column: span 10; order: 4; }
-  body.meeting-mode .health-panel { grid-column: span 5; order: 4; align-self: start; }
+  /* What needs action comes straight after the headline numbers; charts follow. */
+  body.meeting-mode .command-card-priorities { grid-column: span 10; order: 0; }
+  body.meeting-mode .health-panel { grid-column: span 5; order: 0; align-self: stretch; }
+  body.meeting-mode .trend-panel,
+  body.meeting-mode .goal-panel { order: 1; }
   body.meeting-mode .health-attention-grid,
   body.meeting-mode .healthy-systems,
   body.meeting-mode .global-quick-actions,
@@ -165,9 +171,9 @@
     color: var(--status-good);
     background: var(--status-good-surface);
   }
-  body.meeting-mode .meeting-health-status.is-unhealthy {
-    color: var(--status-danger);
-    background: var(--status-danger-surface);
+  body.meeting-mode .meeting-health-status.is-attention {
+    color: var(--status-warn);
+    background: var(--status-warn-surface);
   }
   .meeting-system-row {
     display: grid;
@@ -183,6 +189,10 @@
   .meeting-system-row span { color: var(--status-good); }
   .meeting-system-row.is-issue span { color: var(--status-warn); }
   body.meeting-mode main [id] { scroll-margin-top: 90px; }
+
+  /* Footnotes and chart labels are 10–11px on the normal page; too small to read on a projector. */
+  body.meeting-mode :is(.panel-footnote, .budget-pace-key) { font-size: 0.85rem; }
+  body.meeting-mode .budget-category-row-head :is(strong, span) { font-size: 0.82rem; }
 
 }
 @media screen and (max-width: 1100px) {
