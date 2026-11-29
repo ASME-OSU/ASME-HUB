@@ -175,6 +175,9 @@ test.afterEach(async ({ page, cspViolations }) => {
 });
 
 async function expectNoSeriousAccessibilityViolations(page, theme) {
+  // Theme switches fade colors; sampling mid-fade reports the outgoing theme's
+  // colors against the incoming background, which made this check flaky.
+  await page.waitForFunction(() => document.getAnimations().every((animation) => animation.playState !== "running"));
   const { violations } = await new AxeBuilder({ page }).analyze();
   const failures = violations
     .filter(({ impact }) => impact === "serious" || impact === "critical")
