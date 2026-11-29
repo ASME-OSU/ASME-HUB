@@ -675,6 +675,7 @@
     if (!hasTracker) setSafeHref(elements.eventReadinessLink, "#resources");
     elements.eventReadinessLink.target = hasTracker ? "_blank" : "_self";
     elements.eventReadinessLink.rel = hasTracker ? "noopener" : "";
+    renderUpcomingPlanLink();
   }
 
   function setMeetingMode(enabled) {
@@ -4535,6 +4536,24 @@
     }
     if (academic) cards.push(academic);
     container.replaceChildren(...cards);
+
+    const chapterCount = chapterCalendarEvents(items).length;
+    setText(
+      "upcoming-summary",
+      chapterCount ? `${countLabel(chapterCount, "chapter event")} on the calendar` : "Nothing scheduled yet",
+    );
+    renderUpcomingPlanLink();
+  }
+
+  // Bottom of the upcoming-events panel: a direct path to planning the next event.
+  function renderUpcomingPlanLink() {
+    const link = document.getElementById("upcoming-plan-link");
+    if (!link) return;
+    const tracker = activeResources.find((resource) => resource.id === "event-operations");
+    link.hidden = !setSafeHref(link, tracker?.url);
+    if (link.hidden) return;
+    link.target = "_blank";
+    link.rel = "noopener";
   }
 
   function renderOperations(items) {
