@@ -152,6 +152,8 @@ async function stubFeeds(context, baseURL) {
   });
 }
 
+test.use({ timezoneId: "America/New_York" });
+
 test.beforeEach(async ({ page, context, baseURL }) => {
   await stubFeeds(context, baseURL);
   await page.clock.setFixedTime(fixtureTime);
@@ -365,13 +367,15 @@ test("charts show the whole-period average, real goal progress, and same-type co
   await expect(page.locator("#attendance-event-name")).toHaveText("Employer Q&A");
   await expect(page.locator("#goal-percent")).toHaveText("201%");
   await expect(page.locator("#goal-ring")).toHaveClass(/is-over-goal/);
+  await expect(page.locator("#goal-ring")).toHaveAccessibleName(/201% of goal/);
   await expect(page.locator("#goal-early-prompt")).toBeVisible();
-  await expect(page.locator("#funnel-returned-share")).toHaveText("31% of participants");
-  await expect(page.locator("#funnel-engaged-share")).toHaveText("8% of participants");
+  await expect(page.locator("#funnel-returned-share")).toHaveText("31%");
+  await expect(page.locator("#funnel-engaged-share")).toHaveText("8%");
   await expect(page.locator("#event-type-list .type-name").first()).toHaveText("Social");
 
   const rows = page.locator("#event-performance-body tr:visible");
   await expect(rows).toHaveCount(8);
+  await expect(rows.filter({ has: page.getByText("Prototype review", { exact: true }) }).locator('[data-label="Date"]')).toHaveText("Oct 12");
   await expect(rows.filter({ has: page.getByText("Info session", { exact: true }) })).toContainText("Above type average");
   const expand = page.getByRole("button", { name: "Show all 11" });
   await expand.click();
@@ -402,6 +406,7 @@ test("the mobile briefing, review filter, calendar and pacing fit the phone view
   await expect(page.getByText("Total check‑ins", { exact: true })).toBeVisible();
 
   await page.goto("/#events");
+  await expect(page.locator("#attendance-event-picker option:checked")).toHaveText("8. Prototype review · Oct 12");
   await expect(page.locator("#upcoming-events .upcoming-item")).toHaveCount(1);
   await expect(page.locator("#upcoming-events")).toContainText(/Also: Finals Oct 22.*24/);
 

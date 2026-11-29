@@ -2053,6 +2053,13 @@ a.quick-action:hover {
   margin-bottom: 18px;
 }
 
+.budget-category-scope {
+  margin-top: 4px;
+  color: var(--muted);
+  font-size: var(--text-sm);
+  font-weight: 700;
+}
+
 .budget-insight-heading .eyebrow {
   margin-bottom: 4px;
   font-size: 0.56rem;
@@ -2547,6 +2554,8 @@ a.quick-action:hover {
 }
 
 .goal-ring {
+  --goal-track-width: 17px;
+  --goal-overflow-width: 9px;
   position: relative;
   display: grid;
   width: 174px;
@@ -2558,20 +2567,18 @@ a.quick-action:hover {
 
 .goal-ring::before {
   position: absolute;
-  width: 132px;
-  height: 132px;
-  border-radius: var(--radius-round);
+  inset: var(--goal-track-width);
+  border-radius: inherit;
   background: var(--surface);
   content: "";
 }
 
 .goal-ring.is-over-goal::after {
   position: absolute;
-  top: 4px;
-  width: 9px;
-  height: 13px;
-  border-radius: var(--radius-pill);
-  background: var(--goal-overflow);
+  inset: calc(var(--goal-track-width) + 4px);
+  border-radius: inherit;
+  background: conic-gradient(var(--goal-overflow) var(--goal-overflow-progress), var(--border) 0);
+  mask: radial-gradient(farthest-side, transparent calc(100% - var(--goal-overflow-width)), black 0);
   content: "";
 }
 
@@ -2742,6 +2749,10 @@ a.quick-action:hover {
   font-weight: 700;
 }
 
+.funnel-label > span:first-child {
+  white-space: nowrap;
+}
+
 .funnel-label strong {
   color: var(--navy-900);
   font: 1.3rem/1 var(--serif);
@@ -2749,10 +2760,10 @@ a.quick-action:hover {
 
 .funnel-result {
   display: flex;
-  flex-wrap: wrap;
   justify-content: flex-end;
   align-items: baseline;
-  gap: 4px 7px;
+  gap: 7px;
+  white-space: nowrap;
   text-align: right;
 }
 
@@ -6345,13 +6356,10 @@ body[data-theme="dark"] .command-center-actions > span {
   }
 
   .goal-ring {
+    --goal-track-width: 8px;
+    --goal-overflow-width: 4px;
     width: 82px;
     height: 82px;
-  }
-
-  .goal-ring::before {
-    width: 58px;
-    height: 58px;
   }
 
   .goal-ring strong {

@@ -806,7 +806,7 @@
     for (const event of events) {
       const label = event.allDay && academicCalendarTitles.get(event.title?.trim().toLowerCase());
       if (!label) continue;
-      const start = event.startDate || calendarDayKey(new Date(event.date));
+      const start = event.startDate || (typeof event.date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(event.date) ? event.date : calendarDayKey(new Date(event.date)));
       const end = event.endDate || new Date(Date.parse(start) + 86400000).toISOString().slice(0, 10);
       const adjacent = dates.findLast((item) => item.label === label && item.end >= start);
       if (adjacent) {
@@ -1498,6 +1498,7 @@
     const goalRing = document.getElementById("goal-ring");
     if (goalRing) {
       goalRing.style.setProperty("--goal-progress", "0%");
+      goalRing.style.setProperty("--goal-overflow-progress", "0%");
       goalRing.classList.remove("is-over-goal");
     }
     document.getElementById("goal-early-prompt").hidden = true;
@@ -3916,6 +3917,15 @@
     ["attendance-event-position", "attendance-event-name", "attendance-event-meta", "attendance-event-count"].forEach((id) => setText(id, ""));
   }
 
+  function formatEventDate(value, includeYear = false) {
+    const date = /^\d{4}-\d{2}-\d{2}$/.test(value) ? new Date(`${value}T12:00:00Z`) : new Date(value ?? NaN);
+    if (!Number.isFinite(date.getTime())) return "";
+    return new Intl.DateTimeFormat("en-US", {
+      month: "short", day: "numeric", ...(includeYear ? { year: "numeric" } : {}),
+      timeZone: calendarDisplayTimeZone,
+    }).format(date);
+  }
+
   function renderAttendanceChart(items, periodLabel = "", averageTurnout = null) {
     attendanceChartItems = items;
     attendanceChartPeriodLabel = periodLabel;
@@ -4065,20 +4075,13 @@
     const pointButtons = [];
     const valueLabels = [];
     const eventKey = (item) => JSON.stringify([item.label, item.date || ""]);
-    const dateLabel = (item, includeYear = true) => {
-      const value = item.date;
-      const date = /^\d{4}-\d{2}-\d{2}$/.test(value) ? new Date(`${value}T12:00:00Z`) : new Date(value || NaN);
-      return Number.isFinite(date.getTime())
-        ? new Intl.DateTimeFormat("en-US", {
-            month: "short", day: "numeric", ...(includeYear ? { year: "numeric" } : {}),
-            timeZone: calendarDisplayTimeZone,
-          }).format(date)
-        : "";
-    };
     picker?.replaceChildren(...items.map((item, index) => {
       const option = document.createElement("option");
       option.value = String(index);
-      option.textContent = `${index + 1}. ${item.label} · ${dateLabel(item) || "Date unavailable"}`;
+      const compact = width < 420;
+      const name = compact && item.label.length > 22 ? `${item.label.slice(0, 21).trimEnd()}…` : item.label;
+      const date = formatEventDate(item.date, !compact);
+      option.textContent = [`${index + 1}. ${name}`, date].filter(Boolean).join(" · ");
       return option;
     }));
 
@@ -4089,7 +4092,7 @@
       if (picker) picker.value = String(index);
       setText("attendance-event-position", `Event ${index + 1} of ${items.length}`);
       setText("attendance-event-name", item.label);
-      setText("attendance-event-meta", [dateLabel(item), item.type].filter(Boolean).join(" · "));
+      setText("attendance-event-meta", [formatEventDate(item.date, true), item.type].filter(Boolean).join(" · "));
       setText("attendance-event-count", formatNumber(values[index]));
       pointButtons.forEach((button, pointIndex) => {
         button.setAttribute("aria-pressed", String(pointIndex === index));
@@ -4119,13 +4122,13 @@
       });
       const item = items[index];
       const shortName = item.shortLabel || item.label;
-      xLabel.textContent = dateLabel(item, false) || (shortName.length > 9 ? `${shortName.slice(0, 8).trim()}…` : shortName);
+      xLabel.textContent = formatEventDate(item.date) || (shortName.length > 9 ? `${shortName.slice(0, 8).trim()}…` : shortName);
 
       const button = svgElement("g", {
         role: "button",
         tabindex: "0",
         class: "chart-event-point",
-        "aria-label": `Event ${index + 1}: ${items[index].label}, ${dateLabel(items[index])}, ${countLabel(values[index], "check-in")}`,
+        "aria-label": `Event ${index + 1}: ${items[index].label}, ${formatEventDate(items[index].date, true) || "Date unavailable"}, ${countLabel(values[index], "check-in")}`,
         "aria-pressed": "false",
       });
       const tooltip = svgElement("title");
@@ -4270,7 +4273,7 @@
       const share = participated > 0 && value !== null ? Math.round(value / participated * 100) : null;
       setText(`funnel-${key}`, formatNumber(value));
       if (key !== "participated") {
-        setText(`funnel-${key}-share`, share === null ? "" : `${share}% of participants`);
+        setText(`funnel-${key}-share`, share === null ? "" : `${share}%`);
       }
       document.getElementById(`funnel-${key}-bar`).style.width = `${Math.min(100, Math.max(0, share ?? 0))}%`;
     }
@@ -4322,9 +4325,7 @@
       type.textContent = typeOf(event);
       const date = document.createElement("td");
       date.dataset.label = "Date";
-      date.textContent = event.date
-        ? new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric" }).format(new Date(event.date))
-        : "TBD";
+      date.textContent = formatEventDate(event.date) || "TBD";
       const attendance = document.createElement("td");
       attendance.dataset.label = "Check-ins";
       attendance.className = "performance-number";
@@ -4409,10 +4410,11 @@
     const paceChip = document.getElementById("goal-status");
 
     ring.style.setProperty("--goal-progress", `${Math.min(100, percent)}%`);
+    ring.style.setProperty("--goal-overflow-progress", `${Math.min(100, Math.max(0, percent - 100))}%`);
     ring.classList.toggle("is-over-goal", ratio > 1);
     ring.setAttribute(
       "aria-label",
-      `${formatNumber(current)} of ${formatNumber(target)} unique attendees, ${percent} percent`,
+      `${formatNumber(current)} of ${formatNumber(target)} unique attendees, ${percent}% of goal`,
     );
     setText("goal-percent", `${percent}%`);
     setText("goal-current", formatNumber(current));

@@ -724,6 +724,15 @@ test('goal ring displays completed percentage points above 100 and suggests a hi
   assert.equal(r.node('goal-percent').textContent, '201%');
   assert.equal(r.node('goal-ring').style['--goal-progress'], '100%');
   assert.equal(r.node('goal-ring').classList.contains('is-over-goal'), true);
+  assert.equal(r.node('goal-ring').style['--goal-overflow-progress'], '100%');
+  assert.match(r.node('goal-ring').attributes['aria-label'], /201% of goal/);
+  r.api.renderGoal({ uniqueAttendees: 75, engagementGoal: 50 }, meta);
+  assert.equal(r.node('goal-ring').style['--goal-overflow-progress'], '50%');
+  assert.equal(r.node('goal-early-prompt').hidden, true);
+  r.api.renderGoal({ uniqueAttendees: 25, engagementGoal: 50 }, meta);
+  assert.equal(r.node('goal-ring').style['--goal-overflow-progress'], '0%');
+  assert.equal(r.node('goal-ring').classList.contains('is-over-goal'), false);
+  r.api.renderGoal(kpis, meta);
   assert.equal(r.node('goal-early-prompt').hidden, false);
   FixedClock.time = '2027-01-15T12:00:00Z';
   r.api.renderGoal(kpis, meta);
@@ -749,10 +758,10 @@ test('both ranked donuts preserve true totals and give a tiny positive slice at 
 test('funnel shares use unique participants and omit percentages when conversion is unknown', () => {
   const r = runtime();
   r.api.renderParticipationFunnel({ uniqueAttendees: 131, repeatAttendees: 41, highlyEngagedAttendees: 10 }, 'Fall');
-  assert.equal(r.node('funnel-returned-share').textContent, '31% of participants');
-  assert.equal(r.node('funnel-engaged-share').textContent, '8% of participants');
+  assert.equal(r.node('funnel-returned-share').textContent, '31%');
+  assert.equal(r.node('funnel-engaged-share').textContent, '8%');
   r.api.renderParticipationFunnel({ uniqueAttendees: 1, repeatAttendees: 0 }, 'Spring');
-  assert.equal(r.node('funnel-returned-share').textContent, '0% of participants');
+  assert.equal(r.node('funnel-returned-share').textContent, '0%');
   assert.equal(r.node('funnel-returned-bar').style.width, '0%');
   assert.equal(r.node('funnel-engaged').textContent, '—');
   assert.equal(r.node('funnel-engaged-share').textContent, '');
@@ -800,6 +809,24 @@ test('calendar folds adjacent academic dates but preserves all-day and similarly
   assert.equal(r.node('hero-next-event-title').textContent, 'Finals Study Break');
   r.api.setUpcomingEvents(events.slice(0, 2));
   assert.equal(r.node('hero-next-event').hidden, true);
+});
+
+test('the performance table keeps the calendar day of date-only values and converts timed events to Eastern time', () => {
+  const r = runtime();
+  r.api.renderEventPerformance([
+    { name: 'Prototype review', date: '2026-10-12', attendance: 12 },
+    { name: 'Evening meeting', date: '2026-10-13T01:00:00Z', attendance: 9 },
+  ], 'Year to date');
+  assert.deepEqual(r.node('event-performance-body').children.map(row => row.children[2].textContent), ['Oct 12', 'Oct 12']);
+});
+
+test('live university holiday and enrollment titles are grouped while an all-day volunteer event stays listed', () => {
+  const r = runtime({}, null, calendarPolicyClock);
+  const titles = ["Christmas - offices closed", "Enrollment Census Date (second-session)", "Bunny Volunteering"];
+  r.api.renderUpcomingEvents(titles.map((title, i) => ({ title, allDay: true, date: `2026-12-${25 + i}` })));
+  const [card, academic] = r.node('upcoming-events').children;
+  assert.equal(card.children[1].children[0].textContent, 'Bunny Volunteering');
+  assert.match(academic.textContent, /Christmas Dec 25 · Enrollment census Dec 26/);
 });
 
 function settingsYear(url, { sheet = url, dashboard = url, budgetTracker = url, budgetSheet = url } = {}) {
