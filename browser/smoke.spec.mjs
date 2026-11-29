@@ -280,7 +280,9 @@ test("opens and dismisses the navigation drawer at 375 pixels", async ({ page })
   await expect(menu).toHaveAttribute("aria-expanded", "false");
   await expect(page).toHaveURL(/#events$/);
   await expect(page.locator("#topbar-section-title")).toHaveText("Events and members");
-  await expect(page.locator("#topbar-section-title")).toBeVisible();
+  // On phones the section tabs show location, so the header title stays hidden.
+  await expect(page.locator("#topbar-section-title")).toBeHidden();
+  await expect(page.locator(".mobile-section-link.is-active")).toHaveText("Events");
   await expect(drawer).not.toBeInViewport();
 });
 

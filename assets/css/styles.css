@@ -2614,7 +2614,8 @@ a.quick-action:hover {
   --goal-overflow-width: 7px;
   position: relative;
   display: grid;
-  width: 120px;
+  /* Leaves room for three-digit percentages inside the over-goal inner arc. */
+  width: 136px;
   aspect-ratio: 1;
   place-items: center;
   border-radius: var(--radius-round);
@@ -2659,7 +2660,8 @@ a.quick-action:hover {
 
 .goal-ring strong {
   color: var(--navy-900);
-  font: 1.85rem/1 var(--serif);
+  font: 1.6rem/1 var(--serif);
+  letter-spacing: -0.01em;
 }
 
 .goal-ring span {
@@ -3235,7 +3237,7 @@ a.quick-action:hover {
 
 @media (max-width: 720px) {
   .command-card-priorities {
-    scroll-margin-top: 154px;
+    scroll-margin-top: 130px;
   }
 
   .technical-details summary {
@@ -3554,12 +3556,14 @@ a.resource-row:hover strong {
 }
 
 .resource-row-copy small {
+  display: -webkit-box;
   overflow: hidden;
   color: #b8c4d2;
   font-size: 0.73rem;
   line-height: 1.25;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
 }
 
 .resource-row-meta,
@@ -4873,20 +4877,14 @@ body[data-theme="dark"] .hub-search-result-copy strong {
   .dashboard-section,
   #events,
   #members {
-    scroll-margin-top: calc(154px + env(safe-area-inset-top));
+    scroll-margin-top: calc(128px + env(safe-area-inset-top));
   }
 
-  .topbar-title .eyebrow,
+  /* The section tabs already show location on phones; a second title row
+     only crowds the header and repeats the section heading below it. */
+  .topbar-title,
   .year-select-label {
     display: none;
-  }
-
-  .topbar-title {
-    grid-area: 2 / 1 / 3 / -1;
-  }
-
-  .topbar-title strong {
-    font-size: 1rem;
   }
 
   .role-picker {
