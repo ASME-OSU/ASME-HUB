@@ -24,7 +24,7 @@ body[data-theme="dark"] {
   font-size: 14px;
 }
 
-body[data-theme="dark"] :is(.panel-heading h2, .command-center-heading h3, .command-card-heading h4, .briefing-event strong, .briefing-priority strong, .quick-actions-heading strong, .budget-insight-heading h3, .resource-card h3) {
+body[data-theme="dark"] :is(.panel-heading h2, .command-center-heading h3, .command-card-heading h4, .briefing-event strong, .briefing-priority strong, .quick-actions-heading strong, .budget-insight-heading h3) {
   color: var(--ink);
 }
 body[data-theme="dark"] :is(small, .nav-count, .status-pill, .pace-chip, .performance-status, .panel-chip, .panel-chip-alert, .event-detail, .quick-action small, .install-hint) {

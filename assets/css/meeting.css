@@ -25,6 +25,7 @@
   body.meeting-mode .dashboard-band-finance,
   body.meeting-mode .dashboard-band-operations,
   body.meeting-mode .dashboard-grid,
+  body.meeting-mode .analytics-summary,
   body.meeting-mode .kpi-grid { display: contents !important; }
   body.meeting-mode .dashboard-band-overview > .dashboard-band-heading {
     display: flex;
@@ -91,8 +92,6 @@
   body.meeting-mode .attendance-event-detail .eyebrow { display: none; }
   body.meeting-mode .attendance-event-detail h3 { margin: 0 0 3px; }
   body.meeting-mode .goal-panel { min-height: 0; }
-  body.meeting-mode .goal-ring-wrap { padding: 8px 0; }
-  body.meeting-mode .goal-ring { width: 154px; height: 154px; }
   body.meeting-mode .event-type-layout {
     grid-template-columns: auto minmax(0, 1fr);
     grid-template-rows: auto;

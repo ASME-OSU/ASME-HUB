@@ -152,6 +152,8 @@ async function stubFeeds(context, baseURL) {
   });
 }
 
+test.use({ timezoneId: "America/New_York" });
+
 test.beforeEach(async ({ page, context, baseURL }) => {
   await stubFeeds(context, baseURL);
   await page.clock.setFixedTime(fixtureTime);
@@ -218,6 +220,9 @@ for (const [width, height] of [[1440, 900], [768, 1024], [375, 812]]) {
       await page.goto("/#finances");
       await expect(page.locator("#budget-pace-key")).toBeVisible();
       await expectNoSeriousAccessibilityViolations(page, "light finances");
+      await page.goto("/#resources");
+      await expect(page.locator(".resource-group").first()).toBeVisible();
+      await expectNoSeriousAccessibilityViolations(page, "light resources");
       await page.goto("/#overview");
     }
 
@@ -235,6 +240,9 @@ for (const [width, height] of [[1440, 900], [768, 1024], [375, 812]]) {
       await page.goto("/#finances");
       await expect(page.locator("#budget-pace-key")).toBeVisible();
       await expectNoSeriousAccessibilityViolations(page, "dark finances");
+      await page.goto("/#resources");
+      await expect(page.locator(".resource-group").first()).toBeVisible();
+      await expectNoSeriousAccessibilityViolations(page, "dark resources");
       await page.goto("/#overview");
     }
 
@@ -271,6 +279,8 @@ test("opens and dismisses the navigation drawer at 375 pixels", async ({ page })
   await drawer.getByRole("link", { name: "Events" }).click();
   await expect(menu).toHaveAttribute("aria-expanded", "false");
   await expect(page).toHaveURL(/#events$/);
+  await expect(page.locator("#topbar-section-title")).toHaveText("Events and members");
+  await expect(page.locator("#topbar-section-title")).toBeVisible();
   await expect(drawer).not.toBeInViewport();
 });
 
@@ -365,13 +375,15 @@ test("charts show the whole-period average, real goal progress, and same-type co
   await expect(page.locator("#attendance-event-name")).toHaveText("Employer Q&A");
   await expect(page.locator("#goal-percent")).toHaveText("201%");
   await expect(page.locator("#goal-ring")).toHaveClass(/is-over-goal/);
+  await expect(page.locator("#goal-ring")).toHaveAccessibleName(/201% of goal/);
   await expect(page.locator("#goal-early-prompt")).toBeVisible();
-  await expect(page.locator("#funnel-returned-share")).toHaveText("31% of participants");
-  await expect(page.locator("#funnel-engaged-share")).toHaveText("8% of participants");
+  await expect(page.locator("#funnel-returned-share")).toHaveText("31%");
+  await expect(page.locator("#funnel-engaged-share")).toHaveText("8%");
   await expect(page.locator("#event-type-list .type-name").first()).toHaveText("Social");
 
   const rows = page.locator("#event-performance-body tr:visible");
   await expect(rows).toHaveCount(8);
+  await expect(rows.filter({ has: page.getByText("Prototype review", { exact: true }) }).locator('[data-label="Date"]')).toHaveText("Oct 12");
   await expect(rows.filter({ has: page.getByText("Info session", { exact: true }) })).toContainText("Above type average");
   const expand = page.getByRole("button", { name: "Show all 11" });
   await expand.click();
@@ -402,6 +414,7 @@ test("the mobile briefing, review filter, calendar and pacing fit the phone view
   await expect(page.getByText("Total check‑ins", { exact: true })).toBeVisible();
 
   await page.goto("/#events");
+  await expect(page.locator("#attendance-event-picker option:checked")).toHaveText("8. Prototype review · Oct 12");
   await expect(page.locator("#upcoming-events .upcoming-item")).toHaveCount(1);
   await expect(page.locator("#upcoming-events")).toContainText(/Also: Finals Oct 22.*24/);
 
@@ -412,4 +425,71 @@ test("the mobile briefing, review filter, calendar and pacing fit the phone view
   await expect(category("General meetings")).toHaveClass(/is-near/);
   await expect(category("Outreach")).toHaveClass(/is-over/);
   await expect(page.locator(".budget-year-marker")).toHaveCount(4);
+});
+
+test("resources stay grouped and searchable with whole-row links and a separate private marker", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await unlockTab(page);
+  await page.goto("/#resources");
+  await expect(page.getByRole("main")).toHaveAttribute("aria-busy", "false");
+
+  const resources = page.locator("#resources");
+  const groups = resources.locator(".resource-group");
+  await expect(groups.getByRole("heading")).toHaveText(["Operations", "Attendance", "Finance", "Communications", "Members", "Technology"]);
+  await expect(resources.locator("#frequent-resource-grid a").first()).toBeVisible();
+  const sharePoint = resources.locator("a.resource-row").filter({ hasText: "Executive Board SharePoint" });
+  await expect(sharePoint).toHaveCount(1);
+  await expect(sharePoint).toHaveAttribute("href", /^https:\/\/buckeyemailosu\.sharepoint\.com\//);
+  await expect(sharePoint).toHaveAttribute("rel", "noopener");
+  await expect(sharePoint.locator(".resource-access")).toHaveText("Private");
+  await expect(sharePoint.locator(".resource-row-destination use")).toHaveAttribute("href", "#icon-external");
+  await expect(sharePoint.getByRole("link")).toHaveCount(0);
+
+  await resources.getByLabel("Filter resources").selectOption("Finance");
+  await expect(groups.getByRole("heading")).toHaveText(["Finance"]);
+  await expect(resources.locator("#frequent-resources")).toBeHidden();
+  const search = resources.locator("#resource-search");
+  await search.fill("fundraising");
+  await expect(resources.locator(".resource-row")).toHaveCount(1);
+  await expect(resources.locator(".resource-row")).toContainText(/fundraising/i);
+  await search.fill("no matching tool phrase");
+  await expect(resources.getByRole("heading", { name: "No matching resources" })).toBeVisible();
+  await search.clear();
+  await resources.getByLabel("Filter resources").selectOption("all");
+  await expect(groups).toHaveCount(6);
+  await expect(resources.locator("#frequent-resources")).toBeVisible();
+});
+
+test("the rail has distinct icons, keyboard tooltips, and a direct priorities badge", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await unlockTab(page);
+  await page.goto("/");
+  await expect(page.getByRole("main")).toHaveAttribute("aria-busy", "false");
+
+  const rail = page.getByRole("navigation", { name: "Dashboard navigation" });
+  const icons = await rail.locator(".nav-link use").evaluateAll(uses => uses.map(use => use.getAttribute("href")));
+  expect(new Set(icons).size).toBe(icons.length);
+  await page.getByRole("button", { name: "Collapse sidebar" }).click();
+  await expect(page.locator("body")).toHaveClass(/sidebar-collapsed/);
+  const finances = rail.getByRole("link", { name: "Finances" });
+  await rail.getByRole("link", { name: "Members" }).focus();
+  await page.keyboard.press("Tab");
+  await expect(finances).toBeFocused();
+  await expect.poll(() => finances.evaluate(link => getComputedStyle(link, "::after").content)).toBe('"Finances"');
+  const operations = rail.getByRole("link", { name: "Operations" });
+  await operations.hover();
+  await expect.poll(() => operations.evaluate(link => getComputedStyle(link, "::after").content)).toBe('"Operations"');
+  await operations.click();
+  await expect(page.locator("#topbar-section-title")).toHaveText("System health");
+  const badge = rail.getByRole("link", { name: /open items?\. Go to Role priorities/ });
+  await expect(badge).toHaveAttribute("href", "#role-priorities");
+  await badge.click();
+  await expect(page).toHaveURL(/#role-priorities$/);
+  await expect(page.locator("#role-priorities")).toBeInViewport();
+  await expect(page.locator("#topbar-section-title")).toHaveText("Chapter pulse");
+
+  await page.locator("#finances").evaluate(section => section.scrollIntoView({ block: "start", behavior: "instant" }));
+  await expect(page.locator("#topbar-section-title")).toHaveText("Finances");
+  await expect(finances).toHaveAttribute("aria-current", "location");
 });

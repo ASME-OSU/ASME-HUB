@@ -28,10 +28,10 @@
   <link rel="icon" href="assets/hub-mark.svg?v=20260801b" type="image/svg+xml" sizes="any">
   <link rel="alternate icon" href="assets/icons/icon-192.png?v=20260919b" type="image/png">
   <link rel="apple-touch-icon" sizes="180x180" href="assets/icons/apple-touch-icon.png?v=20260919b">
-  <link rel="stylesheet" href="assets/css/styles.css?v=20261129p2b">
-  <link rel="stylesheet" href="assets/css/meeting.css?v=20261128p1">
+  <link rel="stylesheet" href="assets/css/styles.css?v=20261129p3b">
+  <link rel="stylesheet" href="assets/css/meeting.css?v=20261129p3b">
   <link rel="stylesheet" href="assets/css/transition.css?v=20261128p1">
-  <link rel="stylesheet" href="assets/css/dark-readability.css?v=20261128p1">
+  <link rel="stylesheet" href="assets/css/dark-readability.css?v=20261129p3b">
 </head>
 <body>
   <svg class="svg-sprite" aria-hidden="true">
@@ -39,6 +39,7 @@
     <symbol id="icon-calendar" viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="15.5" rx="2"/><path d="M7.5 3.5v3M16.5 3.5v3M3.5 9.5h17"/></symbol>
     <symbol id="icon-users" viewBox="0 0 24 24"><path d="M16 20v-1.7a4.3 4.3 0 0 0-4.3-4.3H7.8a4.3 4.3 0 0 0-4.3 4.3V20M9.8 10a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7ZM16.7 10.2a3.1 3.1 0 0 0 0-6M20.5 20v-1.6a4 4 0 0 0-2.9-3.8"/></symbol>
     <symbol id="icon-wallet" viewBox="0 0 24 24"><path d="M4 6.5h14.5a1.5 1.5 0 0 1 1.5 1.5v11H5.5A2.5 2.5 0 0 1 3 16.5V6a2 2 0 0 1 2-2h11"/><path d="M15 11h5v4h-5a2 2 0 0 1 0-4Z"/></symbol>
+    <symbol id="icon-handoff" viewBox="0 0 24 24"><path d="M6 21V4m0 1c4-4 8 4 12 0v10c-4 4-8-4-12 0"/></symbol>
     <symbol id="icon-check-square" viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="17" height="17" rx="3"/><path d="m7.5 12 3 3 6-7"/></symbol>
     <symbol id="icon-link" viewBox="0 0 24 24"><path d="M10.6 13.4a4.5 4.5 0 0 0 6.36.04l2.12-2.12a4.5 4.5 0 0 0-6.36-6.36l-1.22 1.22"/><path d="M13.4 10.6a4.5 4.5 0 0 0-6.36-.04l-2.12 2.12a4.5 4.5 0 0 0 6.36 6.36l1.22-1.22"/></symbol>
     <symbol id="icon-external" viewBox="0 0 24 24"><path d="M14 4h6v6M20 4l-9 9"/><path d="M19 13v6a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1h6"/></symbol>
@@ -130,37 +131,39 @@
       <div class="sidebar-stack">
         <nav class="sidebar-nav" aria-label="Dashboard navigation">
         <p class="nav-section-label">Chapter health</p>
-        <a class="nav-link is-active" href="#overview" aria-label="Overview" title="Overview">
+        <a class="nav-link is-active" href="#overview" aria-label="Overview">
           <span class="nav-icon" aria-hidden="true"><svg><use href="#icon-home"></use></svg></span>
           <span class="nav-label">Overview</span>
         </a>
-        <a class="nav-link" href="#events" aria-label="Events" title="Events">
+        <a class="nav-link" href="#events" aria-label="Events">
           <span class="nav-icon" aria-hidden="true"><svg><use href="#icon-calendar"></use></svg></span>
           <span class="nav-label">Events</span>
         </a>
-        <a class="nav-link" href="#members" aria-label="Members" title="Members">
+        <a class="nav-link" href="#members" aria-label="Members">
           <span class="nav-icon" aria-hidden="true"><svg><use href="#icon-users"></use></svg></span>
           <span class="nav-label">Members</span>
         </a>
-        <a class="nav-link" href="#finances" aria-label="Finances" title="Finances">
+        <a class="nav-link" href="#finances" aria-label="Finances">
           <span class="nav-icon" aria-hidden="true"><svg><use href="#icon-wallet"></use></svg></span>
           <span class="nav-label">Finances</span>
         </a>
         <div class="nav-separator" aria-hidden="true"></div>
         <p class="nav-section-label">Officer tools</p>
-        <a class="nav-link" href="#operations" aria-label="Operations" title="Operations">
-          <span class="nav-icon" aria-hidden="true"><svg><use href="#icon-check-square"></use></svg></span>
-          <span class="nav-label">Operations</span>
-          <span class="nav-count" id="nav-alert-count">0</span>
-        </a>
-        <a class="nav-link" href="#resources" aria-label="Resources" title="Resources">
+        <div class="nav-operations">
+          <a class="nav-link" href="#operations" aria-label="Operations">
+            <span class="nav-icon" aria-hidden="true"><svg><use href="#icon-alert"></use></svg></span>
+            <span class="nav-label">Operations</span>
+          </a>
+          <a class="nav-count" id="nav-alert-count" href="#role-priorities" aria-label="Go to Role priorities" hidden>0</a>
+        </div>
+        <a class="nav-link" href="#resources" aria-label="Resources">
           <span class="nav-icon" aria-hidden="true">
             <svg><use href="#icon-link"></use></svg>
           </span>
           <span class="nav-label">Resources</span>
         </a>
-        <a class="nav-link" href="#transition" aria-label="Transition to New Year" title="Transition to New Year">
-          <span class="nav-icon" aria-hidden="true"><svg><use href="#icon-check-square"></use></svg></span>
+        <a class="nav-link" href="#transition" aria-label="Transition to New Year">
+          <span class="nav-icon" aria-hidden="true"><svg><use href="#icon-handoff"></use></svg></span>
           <span class="nav-label">Year transition</span>
         </a>
         </nav>
@@ -178,24 +181,24 @@
         </div>
 
         <div class="sidebar-footer">
-          <a href="https://org.osu.edu/asme/" target="_blank" rel="noopener" aria-label="View public website" title="View public website">
+          <a href="https://org.osu.edu/asme/" target="_blank" rel="noopener" aria-label="View public website">
             <span class="sidebar-footer-label">View public website</span>
             <span class="sidebar-mobile-label" aria-hidden="true">Website</span>
             <svg class="ui-icon" aria-hidden="true"><use href="#icon-external"></use></svg>
           </a>
-          <button id="sidebar-settings" type="button" aria-label="Year settings" title="Year settings">
+          <button id="sidebar-settings" type="button" aria-label="Year settings">
             <span class="sidebar-footer-label">Year settings</span>
             <svg class="ui-icon" aria-hidden="true"><use href="#icon-settings"></use></svg>
           </button>
-          <button id="sidebar-theme-toggle" type="button" aria-label="Switch color theme" title="Switch color theme">
+          <button id="sidebar-theme-toggle" type="button" aria-label="Switch color theme">
             <span class="sidebar-footer-label">Color theme</span>
             <svg class="ui-icon" aria-hidden="true"><use href="#icon-theme"></use></svg>
           </button>
-          <button type="button" data-install-app aria-label="Install officer app" title="Install officer app" hidden>
+          <button type="button" data-install-app aria-label="Install officer app" hidden>
             <span class="sidebar-footer-label">Install officer app</span>
             <svg class="ui-icon" aria-hidden="true"><use href="#icon-download"></use></svg>
           </button>
-          <button id="lock-dashboard" type="button" aria-label="Lock dashboard" title="Lock dashboard">
+          <button id="lock-dashboard" type="button" aria-label="Lock dashboard">
             <span class="sidebar-footer-label">Lock dashboard</span>
             <svg class="ui-icon" aria-hidden="true"><use href="#icon-lock"></use></svg>
           </button>
@@ -216,7 +219,7 @@
         </a>
         <div class="topbar-title">
           <p class="eyebrow">Chapter operations</p>
-          <strong>Dashboard</strong>
+          <strong id="topbar-section-title">Chapter pulse</strong>
         </div>
         <label class="role-picker" for="officer-role">
           <span>My role</span>
@@ -277,13 +280,13 @@
             <h1 id="hero-briefing-title">Chapter briefing</h1>
             <p class="hero-copy" id="hero-briefing-copy">Checking for open items…</p>
             <ul class="hero-action-list" id="hero-action-list" aria-label="Top action items" hidden></ul>
+          </div>
+          <div class="hero-status-grid">
             <div class="hero-next-event" id="hero-next-event" hidden>
               <p>Next chapter event</p>
               <strong id="hero-next-event-title"></strong>
               <span id="hero-next-event-meta"></span>
             </div>
-          </div>
-          <div class="hero-status-grid">
             <div class="freshness-card">
               <span class="status-dot" id="freshness-dot" aria-hidden="true"></span>
               <span>
@@ -389,37 +392,6 @@
             </div>
           </div>
           <div class="command-center-grid">
-            <div class="command-card-stack">
-            <section class="command-card command-card-role" id="briefing-role-card" aria-labelledby="briefing-role-title" hidden>
-              <div class="command-card-heading">
-                <div>
-                  <p class="eyebrow">Role snapshot</p>
-                  <h4 id="briefing-role-title">Chapter pulse</h4>
-                </div>
-              </div>
-              <div class="role-snapshot-metrics" id="briefing-role-metrics"></div>
-            </section>
-            <section class="command-card command-card-personal is-empty" id="personal-priorities-card" aria-labelledby="personal-priorities-title">
-              <div class="command-card-heading">
-                <div>
-                  <p class="eyebrow">Browser only</p>
-                  <h4 id="personal-priorities-title">My Priorities</h4>
-                </div>
-                <button class="text-button command-card-button" id="manage-priorities" type="button">Manage</button>
-              </div>
-              <div class="personal-priority-list" id="personal-priority-list" hidden></div>
-            </section>
-            </div>
-            <section class="command-card command-card-upcoming" aria-labelledby="briefing-upcoming-title">
-              <div class="command-card-heading">
-                <div>
-                  <p class="eyebrow">Up next</p>
-                  <h4 id="briefing-upcoming-title">Upcoming events</h4>
-                </div>
-                <a href="#events">View events <svg class="ui-icon" aria-hidden="true"><use href="#icon-arrow-right"></use></svg></a>
-              </div>
-              <div class="briefing-event-list" id="briefing-upcoming-events"></div>
-            </section>
             <section class="command-card command-card-priorities" id="role-priorities" aria-labelledby="briefing-priorities-title">
               <div class="command-card-heading">
                 <div>
@@ -429,20 +401,50 @@
               </div>
               <div class="briefing-priority-list" id="briefing-priorities"></div>
             </section>
-            <section class="command-card command-card-readiness" aria-labelledby="event-readiness-title" hidden>
-              <div class="command-card-heading">
-                <div>
-                  <p class="eyebrow">Private tracker check</p>
-                  <h4 id="event-readiness-title">Event readiness</h4>
+            <div class="command-card-stack">
+              <section class="command-card command-card-role" id="briefing-role-card" aria-labelledby="briefing-role-title" hidden>
+                <div class="command-card-heading">
+                  <div>
+                    <p class="eyebrow">Role snapshot</p>
+                    <h4 id="briefing-role-title">Chapter pulse</h4>
+                  </div>
                 </div>
-                <a id="event-readiness-link" href="#resources">Open tracker <svg class="ui-icon" aria-hidden="true"><use href="#icon-arrow-right"></use></svg></a>
-              </div>
-              <ul class="readiness-list" aria-label="Items to review in the private event tracker">
-                <li>Owner, date, and location</li>
-                <li>Promotion and attendance form</li>
-                <li>Activity report follow-through</li>
-              </ul>
-            </section>
+                <div class="role-snapshot-metrics" id="briefing-role-metrics"></div>
+              </section>
+              <section class="command-card command-card-personal is-empty" id="personal-priorities-card" aria-labelledby="personal-priorities-title">
+                <div class="command-card-heading">
+                  <div>
+                    <p class="eyebrow">Browser only</p>
+                    <h4 id="personal-priorities-title">My Priorities</h4>
+                  </div>
+                  <button class="text-button command-card-button" id="manage-priorities" type="button">Manage</button>
+                </div>
+                <div class="personal-priority-list" id="personal-priority-list" hidden></div>
+              </section>
+              <section class="command-card command-card-upcoming" aria-labelledby="briefing-upcoming-title">
+                <div class="command-card-heading">
+                  <div>
+                    <h4 id="briefing-upcoming-title">Upcoming events</h4>
+                  </div>
+                  <a href="#events">View events <svg class="ui-icon" aria-hidden="true"><use href="#icon-arrow-right"></use></svg></a>
+                </div>
+                <div class="briefing-event-list" id="briefing-upcoming-events"></div>
+              </section>
+              <section class="command-card command-card-readiness" aria-labelledby="event-readiness-title" hidden>
+                <div class="command-card-heading">
+                  <div>
+                    <p class="eyebrow">Private tracker check</p>
+                    <h4 id="event-readiness-title">Event readiness</h4>
+                  </div>
+                  <a id="event-readiness-link" href="#resources">Open tracker <svg class="ui-icon" aria-hidden="true"><use href="#icon-arrow-right"></use></svg></a>
+                </div>
+                <ul class="readiness-list" aria-label="Items to review in the private event tracker">
+                  <li>Owner, date, and location</li>
+                  <li>Promotion and attendance form</li>
+                  <li>Activity report follow-through</li>
+                </ul>
+              </section>
+            </div>
           </div>
         </section>
 
@@ -494,29 +496,69 @@
             </div>
           </section>
 
-          <section class="panel goal-panel">
-            <div class="panel-heading">
-              <div>
-                <p class="eyebrow">Year progress</p>
-                <h2>Engagement goal</h2>
-              </div>
-              <span class="pace-chip is-neutral" id="goal-status">Calculating</span>
-            </div>
-            <div class="goal-ring-wrap">
-              <div class="goal-ring" id="goal-ring" role="img" aria-label="Engagement goal progress">
+          <div class="analytics-summary">
+            <section class="panel goal-panel">
+              <div class="panel-heading">
                 <div>
-                  <strong id="goal-percent">—</strong>
-                  <span>of goal</span>
+                  <p class="eyebrow">Year progress</p>
+                  <h2>Engagement goal</h2>
+                </div>
+                <span class="pace-chip is-neutral" id="goal-status">Calculating</span>
+              </div>
+              <div class="goal-display">
+                <div class="goal-ring-wrap">
+                  <div class="goal-ring" id="goal-ring" role="img" aria-label="Engagement goal progress">
+                    <div>
+                      <strong id="goal-percent">—</strong>
+                      <span>of goal</span>
+                    </div>
+                  </div>
+                </div>
+                <div class="goal-context">
+                  <div class="goal-copy">
+                    <strong id="goal-current">—</strong>
+                    <span>of <span id="goal-target">—</span> unique attendees</span>
+                  </div>
+                  <p class="goal-note" id="goal-note">Loading goal progress…</p>
+                  <p class="goal-note goal-early-prompt" id="goal-early-prompt" hidden>Goal reached early. Consider raising it in Year settings.</p>
                 </div>
               </div>
-            </div>
-            <div class="goal-copy">
-              <strong id="goal-current">—</strong>
-              <span>of <span id="goal-target">—</span> unique attendees</span>
-            </div>
-            <p class="goal-note" id="goal-note">Loading goal progress…</p>
-            <p class="goal-note goal-early-prompt" id="goal-early-prompt" hidden>Goal reached early. Consider raising it in Year settings.</p>
-          </section>
+            </section>
+
+            <section class="panel funnel-panel" aria-labelledby="funnel-title">
+              <div class="panel-heading">
+                <div>
+                  <p class="eyebrow">Depth of engagement</p>
+                  <h2 id="funnel-title">Participation funnel</h2>
+                </div>
+                <span class="panel-chip" id="funnel-period">Year to date</span>
+              </div>
+              <div class="funnel-list">
+                <div class="funnel-row">
+                  <div class="funnel-label">
+                    <span>Participated</span>
+                    <span class="funnel-result"><strong id="funnel-participated">—</strong></span>
+                  </div>
+                  <div class="funnel-track"><span id="funnel-participated-bar"></span></div>
+                </div>
+                <div class="funnel-row">
+                  <div class="funnel-label">
+                    <span>Returned</span>
+                    <span class="funnel-result"><strong id="funnel-returned">—</strong><span id="funnel-returned-share"></span></span>
+                  </div>
+                  <div class="funnel-track"><span id="funnel-returned-bar"></span></div>
+                </div>
+                <div class="funnel-row">
+                  <div class="funnel-label">
+                    <span>Highly engaged</span>
+                    <span class="funnel-result"><strong id="funnel-engaged">—</strong><span id="funnel-engaged-share"></span></span>
+                  </div>
+                  <div class="funnel-track"><span id="funnel-engaged-bar"></span></div>
+                </div>
+              </div>
+              <p class="panel-footnote">Shares are of all participants. Returned means 2+ events. Highly engaged means 4+ events.</p>
+            </section>
+          </div>
         </div>
 
         <div class="dashboard-grid dashboard-grid-secondary" id="members">
@@ -550,66 +592,30 @@
           </section>
         </div>
 
-        <div class="dashboard-grid decision-grid">
-          <section class="panel funnel-panel" aria-labelledby="funnel-title">
-            <div class="panel-heading">
-              <div>
-                <p class="eyebrow">Depth of engagement</p>
-                <h2 id="funnel-title">Participation funnel</h2>
-              </div>
-              <span class="panel-chip" id="funnel-period">Year to date</span>
+        <section class="panel performance-panel" aria-labelledby="performance-title">
+          <div class="panel-heading">
+            <div>
+              <p class="eyebrow">Event review</p>
+              <h2 id="performance-title">Event performance</h2>
             </div>
-            <div class="funnel-list">
-              <div class="funnel-row">
-                <div class="funnel-label">
-                  <span>Participated</span>
-                  <strong id="funnel-participated">—</strong>
-                </div>
-                <div class="funnel-track"><span id="funnel-participated-bar"></span></div>
-              </div>
-              <div class="funnel-row">
-                <div class="funnel-label">
-                  <span>Returned</span>
-                  <span class="funnel-result"><strong id="funnel-returned">—</strong><span id="funnel-returned-share"></span></span>
-                </div>
-                <div class="funnel-track"><span id="funnel-returned-bar"></span></div>
-              </div>
-              <div class="funnel-row">
-                <div class="funnel-label">
-                  <span>Highly engaged</span>
-                  <span class="funnel-result"><strong id="funnel-engaged">—</strong><span id="funnel-engaged-share"></span></span>
-                </div>
-                <div class="funnel-track"><span id="funnel-engaged-bar"></span></div>
-              </div>
-            </div>
-            <p class="panel-footnote">Returned = 2+ events · Highly engaged = 4+ events in the selected period.</p>
-          </section>
-
-          <section class="panel performance-panel" aria-labelledby="performance-title">
-            <div class="panel-heading">
-              <div>
-                <p class="eyebrow">Event review</p>
-                <h2 id="performance-title">Event performance</h2>
-              </div>
-              <span class="panel-chip" id="performance-summary">Highest turnout first</span>
-            </div>
-            <div class="performance-table-wrap">
-              <table class="performance-table">
-                <thead>
-                  <tr>
-                    <th scope="col">Event</th>
-                    <th scope="col">Type</th>
-                    <th scope="col">Date</th>
-                    <th scope="col">Check-ins</th>
-                    <th scope="col">Performance</th>
-                  </tr>
-                </thead>
-                <tbody id="event-performance-body"></tbody>
-              </table>
-            </div>
-            <button class="text-button performance-toggle" id="event-performance-toggle" type="button" aria-expanded="false" aria-controls="event-performance-body" hidden>Show all events</button>
-          </section>
-        </div>
+            <span class="panel-chip" id="performance-summary">Highest turnout first</span>
+          </div>
+          <div class="performance-table-wrap">
+            <table class="performance-table">
+              <thead>
+                <tr>
+                  <th scope="col">Event</th>
+                  <th scope="col">Type</th>
+                  <th scope="col">Date</th>
+                  <th scope="col">Check-ins</th>
+                  <th scope="col">Performance</th>
+                </tr>
+              </thead>
+              <tbody id="event-performance-body"></tbody>
+            </table>
+          </div>
+          <button class="text-button performance-toggle" id="event-performance-toggle" type="button" aria-expanded="false" aria-controls="event-performance-body" hidden>Show all events</button>
+        </section>
 
         </section>
 
@@ -690,7 +696,7 @@
                   <p class="eyebrow">Planned vs. spent</p>
                   <h3 id="budget-category-pacing-title">Category pacing</h3>
                 </div>
-                <span class="panel-chip">Top categories</span>
+                <span class="budget-category-scope">Top categories</span>
               </div>
               <div class="budget-category-bars" id="budget-category-bars">
                 <p class="budget-empty-state">Add category budgets to see pacing.</p>
@@ -747,25 +753,25 @@
         <section class="resources-section dashboard-section" id="resources" data-mobile-sections="resources">
           <div class="section-heading">
             <div>
-              <p class="eyebrow">Open a workspace</p>
               <h2>Tools and resources</h2>
             </div>
             <div class="resource-heading-actions">
-              <p id="resource-year-description">Current officer workspaces, member tools, and public chapter resources for the selected academic year.</p>
               <button class="secondary-button resource-manager-button" id="manage-custom-links" type="button"><svg class="ui-icon" aria-hidden="true"><use href="#icon-plus"></use></svg> Add or manage my links</button>
             </div>
           </div>
-          <p id="shared-resources-status" role="status">Checking shared links…</p>
-          <details class="technical-details">
-            <summary>Technical details</summary>
-            <p id="shared-resources-technical"></p>
-          </details>
-          <details class="settings-edit-guidance">
-            <summary>Add or edit shared chapter links</summary>
-            <p><a id="shared-resources-edit" class="secondary-button" target="_blank" rel="noopener" hidden>Edit shared resources in Google</a> <button id="shared-resources-refresh" class="secondary-button" type="button" disabled>Refresh shared resources</button></p>
-            <p>Use your authorized Google account. Capture a recoverable version, compare the latest row and coordinate edits. Preserve stable IDs and headers. Edit label, URL, category, comma-separated roles, order, TRUE/FALSE enabled and optional academic year. Leave URL blank for attendance-check-in, points-master, budget-tracker, banking, fundraising and events-calendar; their URLs belong in Year Settings. Disable with FALSE; deleting a row restores its bundled fallback.</p>
-            <p>Wait for Google to report saved, refresh here, inspect the selected year and links, then check a fresh browser without personal links or previews. A public response can lag. On failure inspect Google before retrying; restore only affected cells after reconciling other edits, then recheck. Roles do not grant access. Publish only approved public metadata; hidden tabs do not protect private information.</p>
-          </details>
+          <div class="resource-status-bar">
+            <p id="shared-resources-status" role="status">Checking shared links…</p>
+            <details class="technical-details">
+              <summary>Technical details</summary>
+              <p id="shared-resources-technical"></p>
+            </details>
+            <details class="settings-edit-guidance">
+              <summary>Add or edit shared chapter links</summary>
+              <p><a id="shared-resources-edit" class="secondary-button" target="_blank" rel="noopener" hidden>Edit shared resources in Google</a> <button id="shared-resources-refresh" class="secondary-button" type="button" disabled>Refresh shared resources</button></p>
+              <p>Use your authorized Google account. Capture a recoverable version, compare the latest row and coordinate edits. Preserve stable IDs and headers. Edit label, URL, category, comma-separated roles, order, TRUE/FALSE enabled and optional academic year. Leave URL blank for attendance-check-in, points-master, budget-tracker, banking, fundraising and events-calendar; their URLs belong in Year Settings. Disable with FALSE; deleting a row restores its bundled fallback.</p>
+              <p>Wait for Google to report saved, refresh here, inspect the selected year and links, then check a fresh browser without personal links or previews. A public response can lag. On failure inspect Google before retrying; restore only affected cells after reconciling other edits, then recheck. Roles do not grant access. Publish only approved public metadata; hidden tabs do not protect private information.</p>
+            </details>
+          </div>
           <div class="resource-toolbar">
             <label for="resource-filter">Filter resources</label>
             <div class="resource-select-wrap">
@@ -781,13 +787,7 @@
             <span id="resource-count" aria-live="polite"></span>
           </div>
           <section class="frequent-resources" id="frequent-resources" aria-labelledby="frequent-resources-title">
-            <div class="frequent-resources-heading">
-              <div>
-                <p class="eyebrow">For your role</p>
-                <h3 id="frequent-resources-title">Officer essentials</h3>
-              </div>
-              <span id="frequent-resources-description">Fast access to weekly tools</span>
-            </div>
+            <h3 id="frequent-resources-title">Officer essentials</h3>
             <div class="frequent-resource-grid" id="frequent-resource-grid"></div>
           </section>
           <div class="resource-grid" id="resource-grid"></div>
@@ -1157,11 +1157,11 @@
     </div>
   </dialog>
 
-  <script src="assets/js/config.js?v=20261129p2b"></script>
+  <script src="assets/js/config.js?v=20261129p3a"></script>
   <script src="assets/js/shared-resources.js?v=20260928b"></script>
   <script src="assets/js/settings-readback.js?v=20261002a"></script>
   <script src="assets/js/social-health.js?v=20261129p2a"></script>
-  <script src="assets/js/app.js?v=20261129p2b"></script>
+  <script src="assets/js/app.js?v=20261129p3b"></script>
   <script type="module" src="assets/js/transition.js?v=20261128p1"></script>
   <script src="assets/js/pwa.js?v=20261027a"></script>
 </body>

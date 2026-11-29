@@ -30,7 +30,11 @@ window.ASME_HUB_CONFIG = {
     "Spring break": ["Spring Break"],
     "Indigenous Peoples’ Day": ["Indigenous People's Day/ Columbus Day observed no classes, offices closed"],
     "Martin Luther King Jr. Day": ["Martin Luther King Jr. Day - no classes, offices closed"],
-    "Enrollment census": ["Enrollment Census Date (semester, first-session)"],
+    "Presidents’ Day observance": ["President's Day Observed - offices closed"],
+    "Christmas": ["Christmas - offices closed"],
+    "New Year’s Day": ["New Year's Day"],
+    "Fee deadline": ["Initial Fee Due Date"],
+    "Enrollment census": ["Enrollment Census Date (semester, first-session)", "Enrollment Census Date (second-session)"],
   },
   access: {
     // Legacy SHA-256 verifier. See README.md to rotate to PBKDF2-SHA256.

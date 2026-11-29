@@ -64,7 +64,7 @@
       ],
       resourceCategories: ["Operations", "Attendance"],
       priorityTerms: [],
-      commandOrder: ["personal", "upcoming", "priorities", "role"],
+      commandOrder: ["upcoming", "personal", "role"],
     },
     president: {
       label: "President",
@@ -78,7 +78,7 @@
       ],
       resourceCategories: ["Operations", "Finance"],
       priorityTerms: ["approval", "owner", "deadline", "chapter", "system"],
-      commandOrder: ["role", "personal", "priorities", "upcoming"],
+      commandOrder: ["role", "personal", "upcoming"],
     },
     vice_president: {
       label: "Vice President",
@@ -92,7 +92,7 @@
       ],
       resourceCategories: ["Events", "Operations", "Attendance"],
       priorityTerms: ["event", "calendar", "location", "owner", "approval"],
-      commandOrder: ["readiness", "upcoming", "personal", "role", "priorities"],
+      commandOrder: ["readiness", "upcoming", "personal", "role"],
       showEventReadiness: true,
     },
     treasurer: {
@@ -107,7 +107,7 @@
       ],
       resourceCategories: ["Finance", "Operations"],
       priorityTerms: ["budget", "finance", "spending", "approval", "expense"],
-      commandOrder: ["role", "personal", "priorities", "upcoming"],
+      commandOrder: ["role", "personal", "upcoming"],
     },
     secretary: {
       label: "Secretary",
@@ -121,7 +121,7 @@
       ],
       resourceCategories: ["Operations", "Attendance", "Officer Access"],
       priorityTerms: ["task", "record", "attendance", "calendar", "settings"],
-      commandOrder: ["personal", "role", "priorities", "upcoming"],
+      commandOrder: ["personal", "role", "upcoming"],
     },
     social_chair: {
       label: "Social Chair",
@@ -135,7 +135,7 @@
       ],
       resourceCategories: ["Events", "Attendance", "Communications"],
       priorityTerms: ["event", "calendar", "location", "social", "attendance"],
-      commandOrder: ["readiness", "upcoming", "personal", "role", "priorities"],
+      commandOrder: ["readiness", "upcoming", "personal", "role"],
       showEventReadiness: true,
     },
     webmaster: {
@@ -150,7 +150,7 @@
       ],
       resourceCategories: ["Technology", "Public", "Communications"],
       priorityTerms: ["website", "system", "source", "feed", "calendar"],
-      commandOrder: ["role", "personal", "priorities", "upcoming"],
+      commandOrder: ["role", "personal", "upcoming"],
     },
     ecouncil: {
       label: "E-Council Representative",
@@ -164,7 +164,7 @@
       ],
       resourceCategories: ["Operations", "Finance"],
       priorityTerms: ["council", "funding", "approval", "activity", "deadline"],
-      commandOrder: ["role", "personal", "priorities", "upcoming"],
+      commandOrder: ["role", "personal", "upcoming"],
     },
     advisor: {
       label: "Advisor",
@@ -178,7 +178,7 @@
       ],
       resourceCategories: ["Operations", "Finance", "Attendance"],
       priorityTerms: ["approval", "chapter", "attendance", "budget", "system"],
-      commandOrder: ["role", "personal", "priorities", "upcoming"],
+      commandOrder: ["role", "personal", "upcoming"],
     },
   };
   let sharedYearSources = cloneConfiguredSources();
@@ -296,7 +296,6 @@
     frequentResources: document.getElementById("frequent-resources"),
     frequentResourceGrid: document.getElementById("frequent-resource-grid"),
     frequentResourcesTitle: document.getElementById("frequent-resources-title"),
-    frequentResourcesDescription: document.getElementById("frequent-resources-description"),
     manageCustomLinks: document.getElementById("manage-custom-links"),
     customLinksDialog: document.getElementById("custom-links-dialog"),
     customLinksClose: document.getElementById("custom-links-close"),
@@ -806,7 +805,7 @@
     for (const event of events) {
       const label = event.allDay && academicCalendarTitles.get(event.title?.trim().toLowerCase());
       if (!label) continue;
-      const start = event.startDate || calendarDayKey(new Date(event.date));
+      const start = event.startDate || (typeof event.date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(event.date) ? event.date : calendarDayKey(new Date(event.date)));
       const end = event.endDate || new Date(Date.parse(start) + 86400000).toISOString().slice(0, 10);
       const adjacent = dates.findLast((item) => item.label === label && item.end >= start);
       if (adjacent) {
@@ -897,7 +896,6 @@
     const cards = {
       role: elements.briefingRoleCard,
       upcoming: grid.querySelector(".command-card-upcoming"),
-      priorities: grid.querySelector(".command-card-priorities"),
       personal: grid.querySelector(".command-card-personal"),
       readiness: grid.querySelector(".command-card-readiness"),
     };
@@ -905,8 +903,6 @@
     order.forEach((key, index) => {
       if (cards[key]) cards[key].style.order = String(index);
     });
-    const stack = grid.querySelector(".command-card-stack");
-    if (stack) stack.style.order = String(Math.min(order.indexOf("role"), order.indexOf("personal")));
   }
 
   function renderOfficerCommandCenter() {
@@ -1045,10 +1041,6 @@
     }
     if (elements.frequentResourcesTitle) {
       elements.frequentResourcesTitle.textContent = `${role.label} toolkit`;
-    }
-    if (elements.frequentResourcesDescription) {
-      elements.frequentResourcesDescription.textContent =
-        "Pinned for this role. Switch roles anytime from My role.";
     }
   }
 
@@ -1460,7 +1452,7 @@
     setText("health-insight-status", "Data unavailable");
     setText("health-insight-copy", label);
     setText("operations-count", "—");
-    setText("nav-alert-count", "—");
+    document.getElementById("nav-alert-count").hidden = true;
     setText("healthy-systems-count", "—");
     if (elements.heroBriefingTitle) elements.heroBriefingTitle.textContent = isLoading ? "Dashboard loading" : "Attendance data unavailable";
     if (elements.heroBriefingCopy) {
@@ -1498,6 +1490,7 @@
     const goalRing = document.getElementById("goal-ring");
     if (goalRing) {
       goalRing.style.setProperty("--goal-progress", "0%");
+      goalRing.style.setProperty("--goal-overflow-progress", "0%");
       goalRing.classList.remove("is-over-goal");
     }
     document.getElementById("goal-early-prompt").hidden = true;
@@ -1561,7 +1554,6 @@
     if (!years.length) {
       elements.academicYear.replaceChildren();
       elements.sidebarYear.textContent = "No active year configured";
-      setText("resource-year-description", "Set up an active academic year to load chapter data.");
       return;
     }
 
@@ -1572,10 +1564,6 @@
     const source = getYearSource();
     const label = (source && source.label) || elements.academicYear.value;
     elements.sidebarYear.textContent = label;
-    setText(
-      "resource-year-description",
-      `Current officer workspaces, member tools, and public chapter resources for ${label}.`,
-    );
   }
 
   function showLoading(isLoading) {
@@ -3916,6 +3904,15 @@
     ["attendance-event-position", "attendance-event-name", "attendance-event-meta", "attendance-event-count"].forEach((id) => setText(id, ""));
   }
 
+  function formatEventDate(value, includeYear = false) {
+    const date = /^\d{4}-\d{2}-\d{2}$/.test(value) ? new Date(`${value}T12:00:00Z`) : new Date(value ?? NaN);
+    if (!Number.isFinite(date.getTime())) return "";
+    return new Intl.DateTimeFormat("en-US", {
+      month: "short", day: "numeric", ...(includeYear ? { year: "numeric" } : {}),
+      timeZone: calendarDisplayTimeZone,
+    }).format(date);
+  }
+
   function renderAttendanceChart(items, periodLabel = "", averageTurnout = null) {
     attendanceChartItems = items;
     attendanceChartPeriodLabel = periodLabel;
@@ -4065,20 +4062,13 @@
     const pointButtons = [];
     const valueLabels = [];
     const eventKey = (item) => JSON.stringify([item.label, item.date || ""]);
-    const dateLabel = (item, includeYear = true) => {
-      const value = item.date;
-      const date = /^\d{4}-\d{2}-\d{2}$/.test(value) ? new Date(`${value}T12:00:00Z`) : new Date(value || NaN);
-      return Number.isFinite(date.getTime())
-        ? new Intl.DateTimeFormat("en-US", {
-            month: "short", day: "numeric", ...(includeYear ? { year: "numeric" } : {}),
-            timeZone: calendarDisplayTimeZone,
-          }).format(date)
-        : "";
-    };
     picker?.replaceChildren(...items.map((item, index) => {
       const option = document.createElement("option");
       option.value = String(index);
-      option.textContent = `${index + 1}. ${item.label} · ${dateLabel(item) || "Date unavailable"}`;
+      const compact = width < 420;
+      const name = compact && item.label.length > 22 ? `${item.label.slice(0, 21).trimEnd()}…` : item.label;
+      const date = formatEventDate(item.date, !compact);
+      option.textContent = [`${index + 1}. ${name}`, date].filter(Boolean).join(" · ");
       return option;
     }));
 
@@ -4089,7 +4079,7 @@
       if (picker) picker.value = String(index);
       setText("attendance-event-position", `Event ${index + 1} of ${items.length}`);
       setText("attendance-event-name", item.label);
-      setText("attendance-event-meta", [dateLabel(item), item.type].filter(Boolean).join(" · "));
+      setText("attendance-event-meta", [formatEventDate(item.date, true), item.type].filter(Boolean).join(" · "));
       setText("attendance-event-count", formatNumber(values[index]));
       pointButtons.forEach((button, pointIndex) => {
         button.setAttribute("aria-pressed", String(pointIndex === index));
@@ -4119,13 +4109,13 @@
       });
       const item = items[index];
       const shortName = item.shortLabel || item.label;
-      xLabel.textContent = dateLabel(item, false) || (shortName.length > 9 ? `${shortName.slice(0, 8).trim()}…` : shortName);
+      xLabel.textContent = formatEventDate(item.date) || (shortName.length > 9 ? `${shortName.slice(0, 8).trim()}…` : shortName);
 
       const button = svgElement("g", {
         role: "button",
         tabindex: "0",
         class: "chart-event-point",
-        "aria-label": `Event ${index + 1}: ${items[index].label}, ${dateLabel(items[index])}, ${countLabel(values[index], "check-in")}`,
+        "aria-label": `Event ${index + 1}: ${items[index].label}, ${formatEventDate(items[index].date, true) || "Date unavailable"}, ${countLabel(values[index], "check-in")}`,
         "aria-pressed": "false",
       });
       const tooltip = svgElement("title");
@@ -4270,7 +4260,7 @@
       const share = participated > 0 && value !== null ? Math.round(value / participated * 100) : null;
       setText(`funnel-${key}`, formatNumber(value));
       if (key !== "participated") {
-        setText(`funnel-${key}-share`, share === null ? "" : `${share}% of participants`);
+        setText(`funnel-${key}-share`, share === null ? "" : `${share}%`);
       }
       document.getElementById(`funnel-${key}-bar`).style.width = `${Math.min(100, Math.max(0, share ?? 0))}%`;
     }
@@ -4322,15 +4312,13 @@
       type.textContent = typeOf(event);
       const date = document.createElement("td");
       date.dataset.label = "Date";
-      date.textContent = event.date
-        ? new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric" }).format(new Date(event.date))
-        : "TBD";
+      date.textContent = formatEventDate(event.date) || "TBD";
       const attendance = document.createElement("td");
       attendance.dataset.label = "Check-ins";
       attendance.className = "performance-number";
       attendance.textContent = formatNumber(event.attendance);
       const statusCell = document.createElement("td");
-      statusCell.dataset.label = "Performance";
+      statusCell.dataset.label = "Rating";
       const chip = document.createElement("span");
       const count = metricNumber(event.attendance);
       const group = groups.get(typeOf(event));
@@ -4409,10 +4397,11 @@
     const paceChip = document.getElementById("goal-status");
 
     ring.style.setProperty("--goal-progress", `${Math.min(100, percent)}%`);
+    ring.style.setProperty("--goal-overflow-progress", `${Math.min(100, Math.max(0, percent - 100))}%`);
     ring.classList.toggle("is-over-goal", ratio > 1);
     ring.setAttribute(
       "aria-label",
-      `${formatNumber(current)} of ${formatNumber(target)} unique attendees, ${percent} percent`,
+      `${formatNumber(current)} of ${formatNumber(target)} unique attendees, ${percent}% of goal`,
     );
     setText("goal-percent", `${percent}%`);
     setText("goal-current", formatNumber(current));
@@ -4552,7 +4541,12 @@
     activeOperations = items;
     const count = actionableOperations(items).length;
     setText("operations-count", countLabel(count, "open item"));
-    setText("nav-alert-count", String(count));
+    const badge = document.getElementById("nav-alert-count");
+    if (badge) {
+      badge.textContent = String(count);
+      badge.hidden = count === 0;
+      badge.setAttribute("aria-label", `${countLabel(count, "open item")}. Go to Role priorities`);
+    }
     const link = document.getElementById("health-priorities-link");
     if (link) link.hidden = count === 0;
   }
@@ -4681,7 +4675,7 @@
         const title = document.createElement("strong");
         title.textContent = resource.title;
         const detail = document.createElement("small");
-        detail.textContent = resource.custom ? "Personal browser link" : resource.browserOnly
+        detail.textContent = action.tagName !== "A" ? "Setup needed" : resource.custom ? "Personal browser link" : resource.browserOnly
           ? "Browser only"
           : resource.access === "m365"
             ? "Private · Microsoft 365"
@@ -4689,10 +4683,58 @@
               ? "Private sign-in"
               : resource.category;
         copy.append(title, detail);
-        action.append(icon, copy, createLinkChainIcon());
+        action.append(icon, copy);
+        if (action.tagName === "A") action.append(createLinkChainIcon());
         return action;
       }),
     );
+  }
+
+  function resourceGroup(category) {
+    if (category === "Officer Access" || category === "Events") return "Operations";
+    if (category === "Public") return "Members";
+    return category || "Other";
+  }
+
+  function createResourceRow(resource) {
+    const item = document.createElement("li");
+    const row = createResourceAction(resource.url);
+    const linked = row.tagName === "A";
+    row.className = `resource-row is-${resourceCategoryKey(resource.category)}`;
+    row.classList.toggle("is-disabled", !linked);
+
+    const icon = createHubIcon(resourceIconName(resource), "resource-row-icon");
+    const copy = document.createElement("span");
+    copy.className = "resource-row-copy";
+    const title = document.createElement("strong");
+    title.textContent = resource.title;
+    const description = document.createElement("small");
+    description.textContent = resource.description;
+    description.title = resource.description;
+    copy.append(title, description);
+
+    const meta = document.createElement("span");
+    meta.className = "resource-row-meta";
+    const access = resource.browserOnly ? "Browser only"
+      : resource.access === "m365" || resource.access === "restricted" ? "Private" : "";
+    if (access) {
+      const badge = document.createElement("span");
+      badge.className = "resource-access";
+      badge.title = resource.access === "m365" ? "Private · Microsoft 365" : access;
+      badge.append(createHubIcon("lock"), document.createTextNode(access));
+      meta.append(badge);
+    }
+    if (linked) {
+      meta.append(createHubIcon(row.target === "_blank" ? "external" : "arrow-right", "resource-row-destination"));
+    } else {
+      const setup = document.createElement("span");
+      setup.className = "resource-row-status";
+      setup.textContent = "Setup needed";
+      meta.append(setup);
+    }
+    row.append(icon, copy, meta);
+    item.append(row);
+    return item;
   }
 
   function renderResources(resources) {
@@ -4706,9 +4748,12 @@
       document.dispatchEvent(new CustomEvent("transition:resources-updated", { detail: window.ASME_TRANSITION_RESOURCE_SNAPSHOT }));
     }
     renderFrequentResources(resources);
-    const categories = [...new Set(resources.map((resource) => resource.category))]
-      .filter(Boolean)
-      .sort((a, b) => a.localeCompare(b));
+    const categoryOrder = ["Operations", "Attendance", "Finance", "Communications", "Members", "Technology"];
+    const groups = [...new Set(resources.map((resource) => resourceGroup(resource.category)))];
+    const categories = [
+      ...categoryOrder.filter((category) => groups.includes(category)),
+      ...groups.filter((category) => !categoryOrder.includes(category)).sort((a, b) => a.localeCompare(b)),
+    ];
     const currentFilter = elements.resourceFilter?.value || "all";
     if (elements.resourceFilter) {
       elements.resourceFilter.replaceChildren(
@@ -4725,9 +4770,9 @@
       .toLowerCase();
     const terms = query.split(/\s+/).filter(Boolean);
     const visibleResources = resources.filter((resource) => {
-      const inCategory =
-        selectedCategory === "all" || resource.category === selectedCategory;
-      const haystack = `${resource.title} ${resource.description} ${resource.label} ${resource.category}`.toLowerCase();
+      const group = resourceGroup(resource.category);
+      const inCategory = selectedCategory === "all" || group === selectedCategory;
+      const haystack = `${resource.title} ${resource.description} ${resource.label} ${resource.category} ${group}`.toLowerCase();
       return inCategory && terms.every((term) => haystack.includes(term));
     });
     if (elements.frequentResources) {
@@ -4749,52 +4794,21 @@
       container.replaceChildren(empty);
       return;
     }
-    container.replaceChildren(
-      ...visibleResources.map((resource) => {
-        const article = document.createElement("article");
-        const categoryKey = resourceCategoryKey(resource.category);
-        article.className = `resource-card is-${categoryKey}`;
-        article.dataset.category = categoryKey;
-
-        const category = document.createElement("span");
-        category.className = "resource-category";
-        category.append(createHubIcon(resourceIconName(resource)));
-        category.append(document.createTextNode(resource.custom ? `Personal · ${resource.category}` : resource.category));
-
-        const title = document.createElement("h3");
-        title.textContent = resource.title;
-
-        const access = document.createElement("span");
-        access.className = "resource-access";
-        if (resource.browserOnly) {
-          access.append(createHubIcon("lock"), document.createTextNode("Browser only"));
-        } else if (resource.access === "m365") {
-          access.append(createHubIcon("lock"), document.createTextNode("Private · Microsoft 365"));
-        } else if (resource.access === "restricted") {
-          access.append(createHubIcon("lock"), document.createTextNode("Private sign-in"));
-        } else {
-          access.hidden = true;
-        }
-
-        const description = document.createElement("p");
-        description.textContent = resource.description;
-
-        const action = createResourceAction(resource.url);
-        if (action.tagName === "A") {
-          const label = document.createElement("span");
-          label.textContent = resource.label;
-          action.append(label, createLinkChainIcon());
-        } else {
-          action.classList.add("is-disabled");
-          action.innerHTML =
-            '<span>Setup needed</span><span aria-hidden="true">—</span>';
-        }
-        action.classList.add("resource-action");
-
-        article.append(category, access, title, description, action);
-        return article;
-      }),
-    );
+    const sections = categories.flatMap((category) => {
+      const matches = visibleResources.filter((resource) => resourceGroup(resource.category) === category);
+      if (!matches.length) return [];
+      const section = document.createElement("section");
+      section.className = "resource-group";
+      section.dataset.group = resourceCategoryKey(category);
+      const heading = document.createElement("h3");
+      heading.textContent = category;
+      const list = document.createElement("ul");
+      list.setAttribute("role", "list");
+      list.append(...matches.map(createResourceRow));
+      section.append(heading, list);
+      return [section];
+    });
+    container.replaceChildren(...sections);
   }
 
   function renderQuickActions(resources) {
@@ -4852,7 +4866,7 @@
       const label =
         resolved === "dark" ? "Switch to light theme" : "Switch to dark theme";
       button.setAttribute("aria-label", label);
-      button.title = label;
+      if (button !== elements.sidebarThemeToggle) button.title = label;
     });
 
     if (elements.gateThemeToggle) {
@@ -4918,9 +4932,21 @@
 
     const navigationSection = (id) => id === "role-priorities" ? "overview" : id;
 
+    const sectionTitles = new Map([
+      ["overview", "Chapter pulse"],
+      ["events", "Events and members"],
+      ["members", "Events and members"],
+      ["finances", "Finances"],
+      ["operations", "System health"],
+      ["resources", "Tools and resources"],
+      ["transition", "Year transition"],
+    ]);
+
     const setActiveNavigation = (sectionId) => {
+      const current = navigationSection(sectionId);
+      setText("topbar-section-title", sectionTitles.get(current) || "Chapter pulse");
       navLinks.forEach((link) => {
-        const isActive = link.getAttribute("href") === `#${navigationSection(sectionId)}`;
+        const isActive = link.getAttribute("href") === `#${current}`;
         link.classList.toggle("is-active", isActive);
         if (isActive) {
           link.setAttribute("aria-current", "location");
