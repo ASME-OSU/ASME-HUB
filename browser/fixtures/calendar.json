@@ -8,6 +8,20 @@
       "occurrenceSchemaVersion": 1,
       "occurrences": [
         {
+          "id": "campus-final-exams-1",
+          "title": "Final exams for first-session classes",
+          "allDay": true,
+          "startDate": "2026-10-22",
+          "endDate": "2026-10-23"
+        },
+        {
+          "id": "campus-final-exams-2",
+          "title": "Final exams for first-session classes",
+          "allDay": true,
+          "startDate": "2026-10-23",
+          "endDate": "2026-10-25"
+        },
+        {
           "id": "smoke-workshop:2026-10-24T22:00:00Z",
           "title": "Browser smoke workshop",
           "location": "Workshop room",

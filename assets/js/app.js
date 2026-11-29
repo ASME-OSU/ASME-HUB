@@ -16,6 +16,11 @@
     window.location.protocol === "file:" && config.calendarSnapshotUrl
       ? config.calendarSnapshotUrl
       : "./data/calendar.json";
+  const academicCalendarTitles = new Map(
+    Object.entries(config.academicCalendarTitles || {}).flatMap(([label, titles]) =>
+      [label, ...titles].map((title) => [title.trim().toLowerCase(), label]),
+    ),
+  );
   const calendarLiveMaxAgeMs = 6 * 60 * 60 * 1000;
   const calendarNoticeMaxAgeMs = 26 * 60 * 60 * 1000;
   const calendarFallbackMaxAgeMs = 24 * 60 * 60 * 1000;
@@ -37,13 +42,13 @@
     "var(--chart-series-7)",
   ];
   const eventTypeColumns = [
-    { column: 2, name: "General Body", color: chartPalette[1] },
-    { column: 3, name: "Social", color: chartPalette[3] },
-    { column: 4, name: "Company Info Sessions", color: chartPalette[0] },
-    { column: 5, name: "Technical Workshops", color: chartPalette[2] },
-    { column: 6, name: "Build Nights / Projects", color: chartPalette[4] },
-    { column: 7, name: "Volunteering / Outreach", color: chartPalette[5] },
-    { column: 8, name: "Committee Work", color: chartPalette[6] },
+    { column: 2, name: "General Body" },
+    { column: 3, name: "Social" },
+    { column: 4, name: "Company Info Sessions" },
+    { column: 5, name: "Technical Workshops" },
+    { column: 6, name: "Build Nights / Projects" },
+    { column: 7, name: "Volunteering / Outreach" },
+    { column: 8, name: "Committee Work" },
   ];
   const minimumReliableSample = 5;
   const officerRoles = {
@@ -792,38 +797,90 @@
       .map(({ item }) => item);
   }
 
-  function formatBriefingDate(value) {
-    const date = parseDate(value);
-    if (Number.isNaN(date.getTime())) return "Date TBD";
+  function chapterCalendarEvents(events) {
+    return events.filter((event) => !event.allDay || !academicCalendarTitles.has(event.title?.trim().toLowerCase()));
+  }
+
+  function academicCalendarSummary(events) {
+    const dates = [];
+    for (const event of events) {
+      const label = event.allDay && academicCalendarTitles.get(event.title?.trim().toLowerCase());
+      if (!label) continue;
+      const start = event.startDate || calendarDayKey(new Date(event.date));
+      const end = event.endDate || new Date(Date.parse(start) + 86400000).toISOString().slice(0, 10);
+      const adjacent = dates.findLast((item) => item.label === label && item.end >= start);
+      if (adjacent) {
+        if (end > adjacent.end) adjacent.end = end;
+      } else {
+        dates.push({ label, start, end });
+      }
+    }
+    if (!dates.length) return null;
+    const formatter = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
+    const entries = dates.slice(0, 3).map(({ label, start, end }) => {
+      const first = new Date(start);
+      const last = new Date(Date.parse(end) - 86400000);
+      return `${label} ${first < last ? formatter.formatRange(first, last) : formatter.format(first)}`;
+    });
+    if (dates.length > entries.length) entries.push(`${dates.length - entries.length} more university dates`);
+    const summary = document.createElement("p");
+    summary.className = "academic-calendar-summary";
+    summary.textContent = `Also: ${entries.join(" · ")}`;
+    return summary;
+  }
+
+  function formatBriefingDate(value, withWeekday = false) {
     return new Intl.DateTimeFormat("en-US", {
+      ...(withWeekday ? { weekday: "short" } : {}),
       month: "short",
       day: "numeric",
-    }).format(date);
+      timeZone: calendarDisplayTimeZone,
+    }).format(parseDate(value));
+  }
+
+  function renderHeroCalendar() {
+    const nextEvent = chapterCalendarEvents(activeUpcomingEvents)[0];
+    const container = document.getElementById("hero-next-event");
+    if (!container) return;
+    container.hidden = !nextEvent;
+    if (!nextEvent) return;
+
+    const eventDay = nextEvent.startDate || calendarDayKey(parseDate(nextEvent.date));
+    const today = calendarDayKey(new Date());
+    const days = Math.max(0, (Date.parse(eventDay) - Date.parse(today)) / 86400000);
+    const countdown = new Intl.RelativeTimeFormat("en-US", { numeric: "auto" }).format(days, "day");
+    setText("hero-next-event-title", nextEvent.title);
+    setText("hero-next-event-meta", [formatBriefingDate(nextEvent.date, true), calendarEventMetadata(nextEvent), countdown].join(" · "));
   }
 
   function renderRoleSnapshot() {
     const { briefingRoleCard, briefingRoleTitle, briefingRoleMetrics } = elements;
     if (!briefingRoleCard || !briefingRoleMetrics) return;
-    briefingRoleCard.hidden = selectedOfficerRole === "all";
+    const budget = activeBudget;
+    const eventMissingLocation = activeUpcomingEvents.find((event) => !event.allDay && !event.location);
+    const openItems = actionableOperations(activeOperations);
+    const pendingApproval = hasMetric(budget.pendingApproval) ? currencyFormatter.format(Number(budget.pendingApproval)) : null;
+    const now = new Date();
+    const semester = activeDashboardData?.semesterMetrics?.find((item) => {
+      const start = new Date(item.start);
+      const end = new Date(start.getFullYear() + (item.semesterKey === "fall" ? 1 : 0), item.semesterKey === "fall" ? 0 : 7, 1);
+      return !item.unavailable && now >= start && now < end;
+    });
+    const metricByRole = {
+      president: ["Leadership", "Awaiting budget approval", pendingApproval],
+      vice_president: ["Event planning", "Next event missing a location", eventMissingLocation?.title],
+      treasurer: ["Chapter budget", budgetFundingIsConfirmed(budget) ? "Left to spend" : "Planned balance", hasMetric(budget.remainingBudget) ? currencyFormatter.format(Number(budget.remainingBudget)) : null],
+      social_chair: ["Social posting", "Posting items to review", activeHealth.some((item) => item.label === "Social posting") ? openItems.filter((item) => item.system === "Social posting").length : null],
+      webmaster: ["Website and tools", "Systems to check", activeHealth.length ? activeHealth.filter((item) => item.status !== "LIVE").length : null],
+      ecouncil: ["Council coordination", "Awaiting budget approval", pendingApproval],
+      advisor: ["Participation reporting", "Unique attendees this semester", metricNumber(semester?.uniqueAttendees)],
+    };
+    const [title, label, value] = metricByRole[selectedOfficerRole] || [];
+    briefingRoleCard.hidden = value == null;
     if (briefingRoleCard.hidden) {
       briefingRoleMetrics.replaceChildren();
       return;
     }
-
-    const budget = activeBudget;
-    const eventMissingLocation = activeUpcomingEvents.find((event) => !event.allDay && !event.location);
-    const openItems = actionableOperations(activeOperations);
-    const metricByRole = {
-      president: ["Leadership", "Items about approvals or deadlines", openItems.filter((item) => /approval|deadline/i.test(item.title)).length],
-      vice_president: ["Event planning", "Next event missing a location", eventMissingLocation?.title || (activeHealth.some((item) => item.label === "Calendar" && item.status === "LIVE") ? "None listed" : "—")],
-      treasurer: ["Chapter budget", budgetFundingIsConfirmed(budget) ? "Left to spend" : "Planned balance", hasMetric(budget.remainingBudget) ? currencyFormatter.format(Number(budget.remainingBudget)) : "—"],
-      secretary: ["Chapter paperwork", "Open attendance items", openItems.filter((item) => /attendance|check-in/i.test(item.title)).length],
-      social_chair: ["Social posting", "Posting items to review", prioritizedOperations().filter((item) => /^social posting/i.test(item.title)).length],
-      webmaster: ["Website and tools", "Systems to check", activeHealth.filter((item) => item.status !== "LIVE").length],
-      ecouncil: ["Council coordination", "Awaiting budget approval", hasMetric(budget.pendingApproval) ? currencyFormatter.format(Number(budget.pendingApproval)) : "—"],
-      advisor: ["Participation reporting", "Months with attendance totals", (activeDashboardData?.monthlyMetrics || []).filter((month) => !month.unavailable).length],
-    };
-    const [title, label, value] = metricByRole[selectedOfficerRole];
     if (briefingRoleTitle) briefingRoleTitle.textContent = title;
     const tile = document.createElement("span");
     const caption = document.createElement("small");
@@ -858,11 +915,12 @@
     applyCommandCardOrder();
     renderPersonalPrioritySummary();
     renderEventReadiness();
-    const events = activeUpcomingEvents.slice(0, 2);
+    const events = chapterCalendarEvents(activeUpcomingEvents).slice(0, 2);
+    const academic = academicCalendarSummary(activeUpcomingEvents);
     if (!events.length) {
       const empty = document.createElement("p");
       empty.className = "briefing-empty";
-      empty.textContent = "No upcoming events are listed yet. Open Event Operations to start the next plan.";
+      empty.textContent = "No upcoming chapter events are listed.";
       elements.briefingUpcomingEvents.replaceChildren(empty);
     } else {
       elements.briefingUpcomingEvents.replaceChildren(
@@ -885,15 +943,19 @@
       );
     }
 
+    if (academic) elements.briefingUpcomingEvents.append(academic);
+
     const priorities = prioritizedOperations();
     const count = priorities.length;
     if (elements.briefingPriorityCount) {
+      const openCount = actionableOperations(activeOperations).length;
+      const noteCount = actionableOperations(activeRolePriorities).length;
       elements.briefingPriorityCount.textContent = count
-        ? countLabel(count, "priority", "priorities")
+        ? [`${openCount} open`, noteCount ? countLabel(noteCount, "note") : ""].filter(Boolean).join(" · ")
         : "All clear";
       elements.briefingPriorityCount.classList.toggle(
         "panel-chip-alert",
-        count > 0,
+        openCount > 0,
       );
     }
     if (!count) {
@@ -951,6 +1013,7 @@
   }
 
   function renderRoleBriefing() {
+    renderHeroCalendar();
     const role = officerRole();
     const priorities = prioritizedOperations(actionableOperations(activeOperations)).slice(0, 3);
     if (elements.heroRoleLabel) {
@@ -1381,6 +1444,7 @@
     setText("goal-current", "—");
     setText("goal-target", "—");
     setText("goal-note", label);
+    document.getElementById("goal-note").hidden = false;
     setText("goal-status", isLoading ? "Loading" : "Unavailable");
     const goalStatus = document.getElementById("goal-status");
     if (goalStatus) goalStatus.className = "pace-chip is-neutral";
@@ -1388,6 +1452,7 @@
     setText("trend-summary", label);
     setText("funnel-period", "—");
     ["funnel-participated", "funnel-returned", "funnel-engaged"].forEach((id) => setText(id, "—"));
+    ["funnel-returned-share", "funnel-engaged-share"].forEach((id) => setText(id, ""));
     ["funnel-participated-bar", "funnel-returned-bar", "funnel-engaged-bar"].forEach((id) => {
       const bar = document.getElementById(id); if (bar) bar.style.width = "0%";
     });
@@ -1431,7 +1496,13 @@
     const donut = document.getElementById("event-type-donut");
     if (donut) donut.style.background = "var(--border)";
     const goalRing = document.getElementById("goal-ring");
-    if (goalRing) goalRing.style.setProperty("--goal-progress", "0%");
+    if (goalRing) {
+      goalRing.style.setProperty("--goal-progress", "0%");
+      goalRing.classList.remove("is-over-goal");
+    }
+    document.getElementById("goal-early-prompt").hidden = true;
+    document.getElementById("event-performance-toggle").hidden = true;
+    document.getElementById("hero-next-event").hidden = true;
     renderBudget({ available: false, error: label }, source);
     elements.periodFilter.disabled = true;
     setReportControlsDisabled(true);
@@ -2124,7 +2195,6 @@
         events: metricsAvailable
           ? eventRows.filter((event) => event.type === type.name).length
           : null,
-        color: type.color,
       }))
       .filter((type) => type.count > 0 || Number(type.events) > 0);
     const attendanceTrend = attendedEvents
@@ -2528,13 +2598,17 @@
     }
   }
 
+  function calendarDayKey(date) {
+    const parts = Object.fromEntries(new Intl.DateTimeFormat("en-US", {
+      timeZone: calendarDisplayTimeZone, year: "numeric", month: "2-digit", day: "2-digit",
+    }).formatToParts(date).map((part) => [part.type, part.value]));
+    return `${parts.year}-${parts.month}-${parts.day}`;
+  }
+
   function normalizedCalendarEvents(occurrences) {
     if (!Array.isArray(occurrences)) throw new Error("The calendar occurrence data is invalid.");
     const now = new Date();
-    const today = Object.fromEntries(new Intl.DateTimeFormat("en-US", {
-      timeZone: calendarDisplayTimeZone, year: "numeric", month: "2-digit", day: "2-digit",
-    }).formatToParts(now).map((part) => [part.type, part.value]));
-    const todayKey = `${today.year}-${today.month}-${today.day}`;
+    const todayKey = calendarDayKey(now);
     return occurrences
       .map((item) => {
         if (!item || typeof item.id !== "string" || typeof item.title !== "string" || typeof item.allDay !== "boolean") {
@@ -3025,7 +3099,7 @@
         showDataError(message);
         activeUpcomingEvents = calendar.events;
         activeBudget = budget;
-        renderUpcomingEvents(calendar.events.slice(0, 5));
+        renderUpcomingEvents(calendar.events);
         renderBudget(budget, source);
         activeHealth = [{ label: "Dashboard data", status: "ACTION", detail: message }, calendar.health, social.health, budgetHealth];
         activeRolePriorities = social.priorities || [];
@@ -3135,7 +3209,7 @@
     );
     renderSelectedPeriod();
     renderBudget(data.budget || {}, source);
-    renderUpcomingEvents((data.upcomingEvents || []).slice(0, 5));
+    renderUpcomingEvents(activeUpcomingEvents);
     renderOperations(data.operations || []);
     renderHealth(data.health || []);
     renderRoleExperience();
@@ -3180,7 +3254,7 @@
   function eventTrendFromRows(events) {
     return events
       .filter((event) => event.date && event.attendance > 0)
-      .sort((a, b) => a.date.getTime() - b.date.getTime())
+      .sort((a, b) => new Date(a.date) - new Date(b.date))
       .slice(-8)
       .map((event) => ({
         label: event.name,
@@ -3188,7 +3262,7 @@
           event.name.length > 13
             ? `${event.name.slice(0, 12).trim()}…`
             : event.name,
-        date: event.date.toISOString(),
+        date: new Date(event.date).toISOString(),
         attendance: event.attendance,
         type: event.type,
       }));
@@ -3205,7 +3279,6 @@
             0,
           ),
           events: matching.length,
-          color: type.color,
         };
       })
       .filter((type) => type.count > 0 || type.events > 0);
@@ -3233,7 +3306,8 @@
     const start = new Date(period.start);
     const end = new Date(start);
     end.setMonth(end.getMonth() + (period.kind === "semester" ? 5 : 1));
-    return event.date >= start && event.date < end;
+    const date = new Date(event.date);
+    return date >= start && date < end;
   }
 
   function periodView(data) {
@@ -3279,7 +3353,7 @@
       renderAttendanceEmptyState(data.kpis || {});
       renderFreshness(data.meta || {});
       renderKpis(data.kpis || {}, data.meta || {});
-      renderAttendanceChart(data.attendanceTrend || []);
+      renderAttendanceChart(data.attendanceTrend || [], "", data.kpis?.averageTurnout);
       renderGoal(data.kpis || {}, data.meta || {});
       renderEventTypes(data.eventTypes || []);
       renderParticipationFunnel(data.kpis || {}, label);
@@ -3327,7 +3401,7 @@
       previous,
       unit,
     });
-    renderAttendanceChart(eventTrendFromRows(events), label);
+    renderAttendanceChart(eventTrendFromRows(events), label, period.averageTurnout);
     renderGoal(data.kpis || {}, data.meta || {}, period);
     renderEventTypes(eventTypesFromRows(events));
     renderParticipationFunnel(periodKpis, label);
@@ -3360,6 +3434,7 @@
     document.getElementById("event-type-donut")?.setAttribute("aria-label", message);
     setText("trend-summary", "Event metrics unavailable");
     setText("performance-summary", "Configured events unavailable");
+    document.getElementById("event-performance-toggle").hidden = true;
     document.getElementById("event-performance-body")?.replaceChildren();
   }
 
@@ -3610,7 +3685,17 @@
         ? `${money(approvedExpenses)} spent. The budget plan needs confirmation.`
         : "Confirm the budget plan to see how much is used.";
     }
-    renderBudgetCategories(budget.categories || [], { fundingIsConfirmed });
+    const { months } = selectedYearPeriods(source.academicYearKey || budget.academicYear || source.label);
+    const start = months[0]?.start;
+    let elapsed = null;
+    if (start) {
+      const year = start.getFullYear();
+      const firstDay = Date.UTC(year, 7, 1);
+      const nextYear = Date.UTC(year + 1, 7, 1);
+      const today = Date.parse(calendarDayKey(new Date()));
+      elapsed = Math.min(100, Math.max(0, (today - firstDay) / (nextYear - firstDay) * 100));
+    }
+    renderBudgetCategories(budget.categories || [], { fundingIsConfirmed, elapsed });
 
     const updated = budget.updatedAt ? new Date(budget.updatedAt) : null;
     const freshness = updated && !Number.isNaN(updated.getTime())
@@ -3627,22 +3712,36 @@
     writeBudgetDetails([budget.freshnessNotice, ...qualityMessages].filter(Boolean).join(" · "));
   }
 
-  function renderBudgetCategories(categories, { fundingIsConfirmed = false, unavailableMessage = "" } = {}) {
+  function donutBackground(values) {
+    if (!values.some((value) => value > 0)) return "var(--border)";
+    const slices = values.map((value, index) => ({ value, color: chartPalette[index % chartPalette.length], degrees: 0 }))
+      .filter((slice) => slice.value > 0);
+    let remainingDegrees = 360;
+    let remainingTotal = slices.reduce((sum, slice) => sum + slice.value, 0);
+    // Work from the smallest values so only slices that need the 2° minimum are enlarged.
+    for (const slice of [...slices].sort((a, b) => a.value - b.value)) {
+      const scaled = slice.value / remainingTotal * remainingDegrees;
+      slice.degrees = Math.max(2, scaled);
+      remainingDegrees -= slice.degrees;
+      remainingTotal -= slice.value;
+    }
+    let start = 0;
+    const stops = slices.map((slice, index) => {
+      const end = index === slices.length - 1 ? 360 : start + slice.degrees;
+      const stop = `${slice.color} ${start}deg ${end}deg`;
+      start = end;
+      return stop;
+    });
+    return `conic-gradient(${stops.join(", ")})`;
+  }
+
+  function renderBudgetCategories(categories, { fundingIsConfirmed = false, elapsed = null, unavailableMessage = "" } = {}) {
     const donut = document.getElementById("budget-category-donut");
     const total = document.getElementById("budget-category-total");
     const legend = document.getElementById("budget-category-legend");
     const bars = document.getElementById("budget-category-bars");
     if (!donut || !total || !legend || !bars) return;
 
-    const colors = [
-      chartPalette[2],
-      chartPalette[1],
-      chartPalette[0],
-      chartPalette[3],
-      chartPalette[4],
-      chartPalette[5],
-      chartPalette[6],
-    ];
     const sourceCategories = Array.isArray(categories) ? categories : [];
     const hasIncompleteCategory = !sourceCategories.length || sourceCategories.some(
       (category) =>
@@ -3699,13 +3798,7 @@
       empty.textContent = "No approved spending yet.";
       legend.append(empty);
     } else {
-      let cursor = 0;
-      const stops = visibleActual.map((category, index) => {
-        const start = cursor;
-        cursor += (category.actual / actualTotal) * 100;
-        return `${colors[index % colors.length]} ${start}% ${cursor}%`;
-      });
-      donut.style.background = `conic-gradient(${stops.join(", ")})`;
+      donut.style.background = donutBackground(visibleActual.map((category) => category.actual));
       donut.setAttribute(
         "aria-label",
         `Approved spending by category, ${currencyFormatter.format(actualTotal)} total`,
@@ -3715,7 +3808,7 @@
           const row = document.createElement("div");
           row.className = "budget-legend-row";
           const marker = document.createElement("i");
-          marker.style.background = colors[index % colors.length];
+          marker.style.background = chartPalette[index % chartPalette.length];
           marker.setAttribute("aria-hidden", "true");
           const label = document.createElement("span");
           label.textContent = category.label;
@@ -3728,6 +3821,8 @@
     }
 
     bars.replaceChildren();
+    const paceKey = document.getElementById("budget-pace-key");
+    if (paceKey) paceKey.hidden = true;
     const paced = clean
       .sort((a, b) => b.actual - a.actual || b.planned - a.planned)
       .slice(0, 8);
@@ -3749,19 +3844,23 @@
       review.textContent = "Treasurer review required. Category pacing uses an unreviewed funding plan.";
       bars.append(review);
     }
+    const showYearMarker = fundingIsConfirmed && elapsed !== null && paced.some((category) => category.planned > 0);
+    const elapsedPercent = Math.round(elapsed);
+    if (paceKey && showYearMarker) {
+      paceKey.hidden = false;
+      paceKey.textContent = `${elapsedPercent}% through the budget year (Aug–Jul)`;
+    }
     bars.append(
       ...paced.map((category) => {
         const row = document.createElement("div");
         row.className = "budget-category-row";
-        const rate = category.planned > 0
-          ? (category.actual / category.planned) * 100
-          : category.actual > 0
-            ? 100
-            : 0;
-        if (category.planned <= 0 && category.actual > 0) {
+        const rate = category.planned > 0 ? Math.max(0, category.actual / category.planned * 100) : null;
+        if (rate === null && category.actual > 0) {
           row.classList.add("is-unplanned");
-        } else if (category.actual > category.planned && category.actual > 0) {
+        } else if (fundingIsConfirmed && rate > 100) {
           row.classList.add("is-over");
+        } else if (fundingIsConfirmed && rate >= 90) {
+          row.classList.add("is-near");
         }
         const heading = document.createElement("div");
         heading.className = "budget-category-row-head";
@@ -3774,17 +3873,25 @@
         heading.append(label, value);
         const track = document.createElement("div");
         track.className = "budget-category-track";
-        track.setAttribute("role", "progressbar");
-        track.setAttribute("aria-label", `${category.label} category plan pacing; ${fundingIsConfirmed ? "confirmed category plan" : "legacy/reference category plan"}`);
-        track.setAttribute("aria-valuemin", "0");
-        track.setAttribute("aria-valuemax", "100");
-        track.setAttribute(
-          "aria-valuenow",
-          String(Math.round(Math.min(100, Math.max(0, rate)))),
-        );
+        if (rate === null) {
+          track.setAttribute("aria-hidden", "true");
+        } else {
+          track.setAttribute("role", "progressbar");
+          track.setAttribute("aria-label", `${category.label} ${fundingIsConfirmed ? "confirmed category plan" : "legacy/reference category plan"}`);
+          track.setAttribute("aria-valuemin", "0");
+          track.setAttribute("aria-valuemax", "100");
+          track.setAttribute("aria-valuenow", String(Math.round(Math.min(100, rate))));
+          track.setAttribute("aria-valuetext", `${Math.round(rate)}% of plan used${showYearMarker ? `, ${elapsedPercent}% through the budget year` : ""}`);
+        }
         const fill = document.createElement("span");
-        fill.style.width = `${Math.min(100, Math.max(0, rate))}%`;
+        fill.style.width = `${rate === null ? (category.actual > 0 ? 100 : 0) : Math.min(100, rate)}%`;
         track.append(fill);
+        if (showYearMarker && rate !== null) {
+          const marker = document.createElement("i");
+          marker.className = "budget-year-marker";
+          marker.style.left = `${elapsed}%`;
+          track.append(marker);
+        }
         row.append(heading, track);
         return row;
       }),
@@ -3793,6 +3900,7 @@
 
   let attendanceChartItems = [];
   let attendanceChartPeriodLabel = "";
+  let attendanceChartAverage = null;
   let attendanceChartSize = { width: 0, height: 0 };
   let attendanceChartSelectedKey = "";
 
@@ -3808,16 +3916,19 @@
     ["attendance-event-position", "attendance-event-name", "attendance-event-meta", "attendance-event-count"].forEach((id) => setText(id, ""));
   }
 
-  function renderAttendanceChart(items, periodLabel = "") {
+  function renderAttendanceChart(items, periodLabel = "", averageTurnout = null) {
     attendanceChartItems = items;
     attendanceChartPeriodLabel = periodLabel;
+    const average = metricNumber(averageTurnout);
+    attendanceChartAverage = average;
+    const averageLabel = average === null ? "" : `Average turnout · ${new Intl.NumberFormat("en-US", { maximumFractionDigits: 1 }).format(average)}`;
     const svg = document.getElementById("attendance-chart");
     const chartWrap = svg.closest(".chart-wrap");
     const chartPanel = svg.closest(".trend-panel");
     const legend = document.getElementById("attendance-chart-legend");
     const summary = document.getElementById("trend-summary");
     const chartDescription = items.length
-      ? `Attendance for ${periodLabel || "the selected academic year"}: ${items.map((item) => `${item.label}, ${countLabel(item.attendance, "check-in")}`).join("; ")}.`
+      ? `Attendance for ${periodLabel || "the selected academic year"}: ${items.map((item) => `${item.label}, ${countLabel(item.attendance, "check-in")}`).join("; ")}.${averageLabel ? ` ${averageLabel}.` : ""}`
       : `No recorded attendance for ${periodLabel || "the selected academic year"} yet.`;
     svg.setAttribute("aria-label", chartDescription);
     setText("attendance-chart-desc", chartDescription);
@@ -3871,11 +3982,11 @@
     const width = Math.round(svg.getBoundingClientRect().width) || 760;
     const height = Math.round(svg.getBoundingClientRect().height) || 285;
     attendanceChartSize = { width, height };
-    const margin = { top: 27, right: 26, bottom: 36, left: 38 };
+    const margin = { top: 27, right: 31, bottom: 36, left: 38 };
     const innerWidth = width - margin.left - margin.right;
     const innerHeight = height - margin.top - margin.bottom;
     const values = items.map((item) => Number(item.attendance) || 0);
-    const rawMax = Math.max(...values, 10);
+    const rawMax = Math.max(...values, average ?? 0, 10);
     const yMax = Math.ceil(rawMax / 10) * 10;
     const xStep = items.length > 1 ? innerWidth / (items.length - 1) : innerWidth;
     const pointFor = (value, index) => ({
@@ -3898,12 +4009,12 @@
     gradient.append(
       svgElement("stop", {
         offset: "0%",
-        "stop-color": chartPalette[0],
+        "stop-color": "var(--scarlet)",
         "stop-opacity": "0.19",
       }),
       svgElement("stop", {
         offset: "100%",
-        "stop-color": chartPalette[0],
+        "stop-color": "var(--scarlet)",
         "stop-opacity": "0",
       }),
     );
@@ -3939,26 +4050,35 @@
       margin.top + innerHeight
     } L ${points[0].x} ${margin.top + innerHeight} Z`;
 
-    svg.append(
-      svgElement("path", { d: areaPath, class: "chart-area" }),
-      svgElement("path", { d: linePath, class: "chart-line" }),
-    );
+    svg.append(svgElement("path", { d: areaPath, class: "chart-area" }));
+    if (average !== null) {
+      const { y } = pointFor(average, 0);
+      svg.append(svgElement("line", {
+        x1: margin.left, x2: width - margin.right, y1: y, y2: y,
+        class: "chart-average-line", "aria-hidden": "true",
+      }));
+    }
+    svg.append(svgElement("path", { d: linePath, class: "chart-line" }));
 
     const picker = document.getElementById("attendance-event-picker");
     const controls = document.getElementById("attendance-chart-controls");
     const pointButtons = [];
     const valueLabels = [];
     const eventKey = (item) => JSON.stringify([item.label, item.date || ""]);
-    const dateLabel = (item) => {
-      const date = item.date ? new Date(item.date) : null;
-      return date && !Number.isNaN(date.getTime())
-        ? new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: calendarDisplayTimeZone }).format(date)
-        : "Date unavailable";
+    const dateLabel = (item, includeYear = true) => {
+      const value = item.date;
+      const date = /^\d{4}-\d{2}-\d{2}$/.test(value) ? new Date(`${value}T12:00:00Z`) : new Date(value || NaN);
+      return Number.isFinite(date.getTime())
+        ? new Intl.DateTimeFormat("en-US", {
+            month: "short", day: "numeric", ...(includeYear ? { year: "numeric" } : {}),
+            timeZone: calendarDisplayTimeZone,
+          }).format(date)
+        : "";
     };
     picker?.replaceChildren(...items.map((item, index) => {
       const option = document.createElement("option");
       option.value = String(index);
-      option.textContent = `${index + 1}. ${item.label} · ${dateLabel(item)}`;
+      option.textContent = `${index + 1}. ${item.label} · ${dateLabel(item) || "Date unavailable"}`;
       return option;
     }));
 
@@ -3977,8 +4097,8 @@
       });
     };
 
-    // Keep the event numbers readable when a narrow chart contains many events.
-    const axisLabelStride = Math.max(1, Math.ceil(32 / xStep));
+    // Thin the visible labels on narrow charts while keeping every point inspectable.
+    const axisLabelStride = Math.max(1, Math.ceil(64 / xStep));
     points.forEach((point, index) => {
       const valueLabel = svgElement("text", {
         x: point.x,
@@ -3997,7 +4117,9 @@
         class: "chart-axis-label",
         "aria-hidden": "true",
       });
-      xLabel.textContent = String(index + 1);
+      const item = items[index];
+      const shortName = item.shortLabel || item.label;
+      xLabel.textContent = dateLabel(item, false) || (shortName.length > 9 ? `${shortName.slice(0, 8).trim()}…` : shortName);
 
       const button = svgElement("g", {
         role: "button",
@@ -4006,8 +4128,11 @@
         "aria-label": `Event ${index + 1}: ${items[index].label}, ${dateLabel(items[index])}, ${countLabel(values[index], "check-in")}`,
         "aria-pressed": "false",
       });
+      const tooltip = svgElement("title");
+      tooltip.textContent = `${item.label} · ${countLabel(values[index], "check-in")}`;
       const hitWidth = Math.min(44, xStep);
       button.append(
+        tooltip,
         svgElement("rect", { x: point.x - hitWidth / 2, y: point.y - 22, width: hitWidth, height: 44, fill: "transparent" }),
         svgElement("circle", { cx: point.x, cy: point.y, r: 5, class: "chart-point" }),
       );
@@ -4036,7 +4161,13 @@
     const previousIndex = items.findIndex((item) => eventKey(item) === attendanceChartSelectedKey);
     selectEvent(previousIndex >= 0 ? previousIndex : items.length - 1);
     if (controls) controls.hidden = false;
-    legend.textContent = "Events in date order. Tap a point or choose an event below for details.";
+    const reference = document.createElement("span");
+    reference.className = "chart-average-key";
+    reference.textContent = averageLabel;
+    legend.replaceChildren(
+      ...(averageLabel ? [reference] : []),
+      document.createTextNode("Choose a point or event for details."),
+    );
 
     summary.textContent = periodLabel
       ? `${countLabel(items.length, "event")} · ${periodLabel}`
@@ -4051,12 +4182,12 @@
         Math.abs(width - attendanceChartSize.width) >= 1 ||
         Math.abs(height - attendanceChartSize.height) >= 1;
       if (activeDashboardData && activeDashboardData.meta?.eventMetricsAvailable !== false && width && height && sizeChanged) {
-        renderAttendanceChart(attendanceChartItems, attendanceChartPeriodLabel);
+        renderAttendanceChart(attendanceChartItems, attendanceChartPeriodLabel, attendanceChartAverage);
       }
     }).observe(attendanceChartElement);
   } else {
     window.addEventListener("resize", () => {
-      if (activeDashboardData && activeDashboardData.meta?.eventMetricsAvailable !== false) renderAttendanceChart(attendanceChartItems, attendanceChartPeriodLabel);
+      if (activeDashboardData && activeDashboardData.meta?.eventMetricsAvailable !== false) renderAttendanceChart(attendanceChartItems, attendanceChartPeriodLabel, attendanceChartAverage);
     });
   }
 
@@ -4128,43 +4259,45 @@
   }
 
   function renderParticipationFunnel(kpis, periodLabel) {
-    const participated = Number(kpis.uniqueAttendees) || 0;
-    const returned = Number(kpis.repeatAttendees) || 0;
-    const engaged = Number(kpis.highlyEngagedAttendees) || 0;
-    const widthFor = (value) =>
-      `${participated ? Math.max(3, Math.round((value / participated) * 100)) : 0}%`;
-
+    const participated = metricNumber(kpis.uniqueAttendees);
+    const stages = {
+      participated,
+      returned: metricNumber(kpis.repeatAttendees),
+      engaged: metricNumber(kpis.highlyEngagedAttendees),
+    };
     setText("funnel-period", periodLabel || "Year to date");
-    setText("funnel-participated", formatNumber(participated));
-    setText("funnel-returned", formatNumber(returned));
-    setText("funnel-engaged", formatNumber(engaged));
-    document.getElementById("funnel-participated-bar").style.width =
-      widthFor(participated);
-    document.getElementById("funnel-returned-bar").style.width =
-      widthFor(returned);
-    document.getElementById("funnel-engaged-bar").style.width = widthFor(engaged);
+    for (const [key, value] of Object.entries(stages)) {
+      const share = participated > 0 && value !== null ? Math.round(value / participated * 100) : null;
+      setText(`funnel-${key}`, formatNumber(value));
+      if (key !== "participated") {
+        setText(`funnel-${key}-share`, share === null ? "" : `${share}% of participants`);
+      }
+      document.getElementById(`funnel-${key}-bar`).style.width = `${Math.min(100, Math.max(0, share ?? 0))}%`;
+    }
   }
 
   function renderEventPerformance(events, periodLabel) {
     const body = document.getElementById("event-performance-body");
-    const sorted = [...events].sort(
-      (a, b) => Number(b.attendance || 0) - Number(a.attendance || 0),
-    );
-    const attended = sorted.filter((event) => Number(event.attendance) > 0);
-    const average = attended.length
-      ? attended.reduce(
-          (sum, event) => sum + Number(event.attendance || 0),
-          0,
-        ) / attended.length
-      : 0;
-    setText(
-      "performance-summary",
-      sorted.length
-        ? `${formatNumber(sorted.length)} event${
-            sorted.length === 1 ? "" : "s"
-          } · ${periodLabel}`
-        : `No events · ${periodLabel}`,
-    );
+    const toggle = document.getElementById("event-performance-toggle");
+    const sorted = [...events].sort((a, b) => Number(b.attendance || 0) - Number(a.attendance || 0));
+    const groups = new Map();
+    const typeOf = (event) => event.type || "Other";
+    for (const event of sorted) {
+      const count = metricNumber(event.attendance);
+      if (!(count > 0)) continue;
+      const type = typeOf(event);
+      const group = groups.get(type) || { total: 0, events: 0 };
+      group.total += count;
+      group.events += 1;
+      groups.set(type, group);
+    }
+    setText("performance-summary", `${sorted.length ? countLabel(sorted.length, "event") : "No events"} · ${periodLabel}`);
+    const previewSize = 8;
+    if (toggle) {
+      toggle.hidden = sorted.length <= previewSize;
+      toggle.setAttribute("aria-expanded", "false");
+      toggle.onclick = () => showRows(toggle.getAttribute("aria-expanded") !== "true");
+    }
 
     if (!sorted.length) {
       const row = document.createElement("tr");
@@ -4177,51 +4310,59 @@
       return;
     }
 
-    body.replaceChildren(
-      ...sorted.slice(0, 8).map((event, index) => {
-        const row = document.createElement("tr");
-        const name = document.createElement("td");
-        name.dataset.label = "Event";
-        const nameStrong = document.createElement("strong");
-        nameStrong.textContent = event.name;
-        name.append(nameStrong);
-        const type = document.createElement("td");
-        type.dataset.label = "Type";
-        type.textContent = event.type || "Other";
-        const date = document.createElement("td");
-        date.dataset.label = "Date";
-        date.textContent = event.date
-          ? new Intl.DateTimeFormat("en-US", {
-              month: "short",
-              day: "numeric",
-            }).format(event.date)
-          : "TBD";
-        const attendance = document.createElement("td");
-        attendance.dataset.label = "Check-ins";
-        attendance.className = "performance-number";
-        attendance.textContent = formatNumber(event.attendance);
-        const statusCell = document.createElement("td");
-        statusCell.dataset.label = "Performance";
-        const chip = document.createElement("span");
-        const count = Number(event.attendance) || 0;
-        if (count === 0) {
-          chip.className = "performance-status is-empty";
-          chip.textContent = "No check-ins";
-        } else if (index === 0) {
-          chip.className = "performance-status is-top";
-          chip.textContent = "Top turnout";
-        } else if (count >= average) {
-          chip.className = "performance-status is-above";
-          chip.textContent = "Above average";
-        } else {
-          chip.className = "performance-status is-below";
-          chip.textContent = "Below average";
-        }
-        statusCell.append(chip);
-        row.append(name, type, date, attendance, statusCell);
-        return row;
-      }),
-    );
+    const rows = sorted.map((event) => {
+      const row = document.createElement("tr");
+      const name = document.createElement("td");
+      name.dataset.label = "Event";
+      const nameStrong = document.createElement("strong");
+      nameStrong.textContent = event.name;
+      name.append(nameStrong);
+      const type = document.createElement("td");
+      type.dataset.label = "Type";
+      type.textContent = typeOf(event);
+      const date = document.createElement("td");
+      date.dataset.label = "Date";
+      date.textContent = event.date
+        ? new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric" }).format(new Date(event.date))
+        : "TBD";
+      const attendance = document.createElement("td");
+      attendance.dataset.label = "Check-ins";
+      attendance.className = "performance-number";
+      attendance.textContent = formatNumber(event.attendance);
+      const statusCell = document.createElement("td");
+      statusCell.dataset.label = "Performance";
+      const chip = document.createElement("span");
+      const count = metricNumber(event.attendance);
+      const group = groups.get(typeOf(event));
+      if (count === null) {
+        chip.className = "performance-status is-neutral";
+        chip.textContent = "No turnout data";
+      } else if (count === 0) {
+        chip.className = "performance-status is-empty";
+        chip.textContent = "No check-ins";
+      } else if (!group || group.events < 2) {
+        chip.className = "performance-status is-neutral";
+        chip.textContent = "No comparable turnout";
+      } else {
+        const difference = count * group.events - group.total;
+        chip.className = `performance-status is-${difference > 0 ? "above" : difference < 0 ? "below" : "neutral"}`;
+        chip.textContent = `${difference > 0 ? "Above" : difference < 0 ? "Below" : "At"} type average`;
+        const average = new Intl.NumberFormat("en-US", { maximumFractionDigits: 1 }).format(group.total / group.events);
+        chip.title = `${typeOf(event)} average: ${average} check-ins`;
+      }
+      statusCell.append(chip);
+      row.append(name, type, date, attendance, statusCell);
+      return row;
+    });
+    body.replaceChildren(...rows);
+    showRows(false);
+
+    function showRows(expanded) {
+      rows.forEach((row, index) => { row.hidden = !expanded && index >= previewSize; });
+      if (!toggle) return;
+      toggle.setAttribute("aria-expanded", String(expanded));
+      toggle.textContent = expanded ? "Show fewer" : `Show all ${formatNumber(sorted.length)}`;
+    }
   }
 
   function goalPace(kpis, meta) {
@@ -4257,13 +4398,18 @@
   function renderGoal(kpis, meta, period = null) {
     const current = Number(kpis.uniqueAttendees) || 0;
     const target = Number(kpis.engagementGoal) || 0;
-    const percent = target ? Math.min(100, Math.round((current / target) * 100)) : 0;
+    const ratio = target > 0 ? current / target : 0;
+    const percent = target > 0 ? Math.floor(current * 100 / target) : 0;
+    const { semesters } = selectedYearPeriods(meta.academicYear);
+    const now = new Date();
+    const reachedEarly = ratio > 1.5 && now >= semesters[0]?.start && now < semesters[1]?.start;
     const remaining = Math.max(0, target - current);
     const ring = document.getElementById("goal-ring");
     const pace = goalPace(kpis, meta);
     const paceChip = document.getElementById("goal-status");
 
-    ring.style.setProperty("--goal-progress", `${percent}%`);
+    ring.style.setProperty("--goal-progress", `${Math.min(100, percent)}%`);
+    ring.classList.toggle("is-over-goal", ratio > 1);
     ring.setAttribute(
       "aria-label",
       `${formatNumber(current)} of ${formatNumber(target)} unique attendees, ${percent} percent`,
@@ -4271,16 +4417,15 @@
     setText("goal-percent", `${percent}%`);
     setText("goal-current", formatNumber(current));
     setText("goal-target", formatNumber(target));
-    paceChip.className = `pace-chip ${pace.tone}`;
-    paceChip.textContent = pace.label;
+    paceChip.className = `pace-chip ${ratio >= 1 ? "is-positive" : pace.tone}`;
+    paceChip.textContent = ratio > 1 ? "Goal exceeded" : ratio === 1 ? "Goal reached" : pace.label;
+    document.getElementById("goal-note").hidden = !period && ratio >= 1;
+    const prompt = document.getElementById("goal-early-prompt");
+    if (prompt) prompt.hidden = !reachedEarly;
     setText(
       "goal-note",
       period
-        ? `${formatNumber(period.uniqueAttendees)} participant${
-            period.uniqueAttendees === 1 ? "" : "s"
-          } in ${period.label} · ${formatNumber(
-            remaining,
-          )} remaining to the annual goal.`
+        ? `${countLabel(period.uniqueAttendees, "participant")} in ${period.label} · ${remaining ? `${formatNumber(remaining)} remaining to the annual goal.` : "Annual goal reached."}`
         : remaining
           ? `${formatNumber(
               remaining,
@@ -4298,34 +4443,27 @@
   function renderEventTypes(items) {
     const list = document.getElementById("event-type-list");
     const donut = document.getElementById("event-type-donut");
-    const total = items.reduce((sum, item) => sum + (Number(item.count) || 0), 0);
-    let cursor = 0;
-    const segments = items.map((item) => {
-      const portion = total ? ((Number(item.count) || 0) / total) * 100 : 0;
-      const start = cursor;
-      cursor += portion;
-      return `${item.color || chartPalette[4]} ${start}% ${cursor}%`;
-    });
-
-    donut.style.background = segments.length
-      ? `conic-gradient(${segments.join(",")})`
-      : "var(--border)";
+    const sorted = [...items].sort((a, b) => Number(b.count) - Number(a.count));
+    const counts = sorted.map((item) => Math.max(0, metricNumber(item.count) ?? 0));
+    const total = counts.reduce((sum, count) => sum + count, 0);
+    donut.style.background = donutBackground(counts);
     donut.setAttribute(
       "aria-label",
-      items.length
-        ? items.map((item) => `${item.name}: ${countLabel(item.count, "check-in")}`).join(", ")
+      sorted.length
+        ? sorted.map((item) => `${item.name}: ${countLabel(item.count, "check-in")}`).join(", ")
         : "No event type data",
     );
     setText("donut-total", formatNumber(total));
 
     list.replaceChildren(
-      ...items.map((item) => {
+      ...sorted.map((item, index) => {
         const row = document.createElement("div");
         row.className = "type-row";
 
         const dot = document.createElement("span");
         dot.className = "type-dot";
-        dot.style.backgroundColor = item.color || chartPalette[4];
+        dot.style.backgroundColor = counts[index] ? chartPalette[index % chartPalette.length] : "var(--border)";
+        dot.setAttribute("aria-hidden", "true");
 
         const name = document.createElement("span");
         name.className = "type-name";
@@ -4359,51 +4497,55 @@
   function renderUpcomingEvents(items) {
     const container = document.getElementById("upcoming-events");
 
-    if (!items.length) {
-      container.innerHTML =
-        '<p class="goal-note">No upcoming events are currently listed.</p>';
-      return;
+    const events = chapterCalendarEvents(items).slice(0, 5);
+    const academic = academicCalendarSummary(items);
+    const cards = events.map((item) => {
+      const date = parseDate(item.date);
+      const article = document.createElement("article");
+      article.className = "upcoming-item";
+
+      const tile = document.createElement("div");
+      tile.className = "date-tile";
+      const month = document.createElement("span");
+      month.textContent = new Intl.DateTimeFormat("en-US", {
+        month: "short",
+        timeZone: calendarDisplayTimeZone,
+      })
+        .format(date)
+        .toUpperCase();
+      const day = document.createElement("strong");
+      day.textContent = new Intl.DateTimeFormat("en-US", {
+        day: "numeric",
+        timeZone: calendarDisplayTimeZone,
+      }).format(date);
+      tile.append(month, day);
+
+      const detail = document.createElement("div");
+      detail.className = "event-detail";
+      const title = document.createElement("strong");
+      title.textContent = item.title;
+      const meta = document.createElement("span");
+      meta.textContent = calendarEventMetadata(item);
+      detail.append(title, meta);
+
+      const status = document.createElement("span");
+      const statusClass = String(item.status || "")
+        .toLowerCase()
+        .replace(/\s+/g, "-");
+      status.className = `status-pill is-${statusClass}`;
+      status.textContent = item.status || "Planning";
+
+      article.append(tile, detail, status);
+      return article;
+    });
+    if (!cards.length) {
+      const empty = document.createElement("p");
+      empty.className = "goal-note";
+      empty.textContent = "No upcoming chapter events are listed.";
+      cards.push(empty);
     }
-
-    container.replaceChildren(
-      ...items.map((item) => {
-        const date = parseDate(item.date);
-        const article = document.createElement("article");
-        article.className = "upcoming-item";
-
-        const tile = document.createElement("div");
-        tile.className = "date-tile";
-        const month = document.createElement("span");
-        month.textContent = new Intl.DateTimeFormat("en-US", {
-          month: "short",
-        })
-          .format(date)
-          .toUpperCase();
-        const day = document.createElement("strong");
-        day.textContent = new Intl.DateTimeFormat("en-US", {
-          day: "numeric",
-        }).format(date);
-        tile.append(month, day);
-
-        const detail = document.createElement("div");
-        detail.className = "event-detail";
-        const title = document.createElement("strong");
-        title.textContent = item.title;
-        const meta = document.createElement("span");
-        meta.textContent = calendarEventMetadata(item);
-        detail.append(title, meta);
-
-        const status = document.createElement("span");
-        const statusClass = String(item.status || "")
-          .toLowerCase()
-          .replace(/\s+/g, "-");
-        status.className = `status-pill is-${statusClass}`;
-        status.textContent = item.status || "Planning";
-
-        article.append(tile, detail, status);
-        return article;
-      }),
-    );
+    if (academic) cards.push(academic);
+    container.replaceChildren(...cards);
   }
 
   function renderOperations(items) {

@@ -19,40 +19,25 @@ window.ASME_HUB_CONFIG = {
   // Used by file:// previews, which cannot read the generated local placeholder.
   calendarSnapshotUrl:
     "https://asme-osu.github.io/ASME-HUB/data/calendar.json",
+  // Exact titles in the public feed, matched only on all-day events.
+  academicCalendarTitles: {
+    "Classes begin": ["Semester and first-session classes begin", "Second-session classes begin", "First day of classes"],
+    "Last day of classes": ["Last day of regularly scheduled semester and second-session classes", "Last day of regularly scheduled first-session classes"],
+    "Finals": ["Final exams for semester and second-session classes", "Final exams for first-session classes", "Final exams"],
+    "Commencement": ["Autumn Commencement", "Spring Commencement", "Summer Commencement"],
+    "Thanksgiving break": ["Thanksgiving Break begins - no classes"],
+    "Winter recess": ["Academic Winter Recess"],
+    "Spring break": ["Spring Break"],
+    "Indigenous Peoples’ Day": ["Indigenous People's Day/ Columbus Day observed no classes, offices closed"],
+    "Martin Luther King Jr. Day": ["Martin Luther King Jr. Day - no classes, offices closed"],
+    "Enrollment census": ["Enrollment Census Date (semester, first-session)"],
+  },
   access: {
     // Legacy SHA-256 verifier. See README.md to rotate to PBKDF2-SHA256.
     passwordSha256:
       "d65fec5d48028b790a9bb8b1210179cba85fc1416076f9a11cb816cca6da0a20",
     sessionHours: 12,
   },
-  meetingQuotes: [
-    "Good decisions start with a clear view.",
-    "Strong chapters are built one follow-through at a time.",
-    "Turn good ideas into clear next steps.",
-    "Progress is easier when everyone knows the plan.",
-    "The best meetings end with owners and deadlines.",
-    "Small improvements compound across a semester.",
-    "Make the next step obvious.",
-    "Build momentum before urgency creates pressure.",
-    "Clear roles make stronger teams.",
-    "What gets reviewed gets improved.",
-    "Consistency turns participation into community.",
-    "Plan early, communicate clearly, follow through.",
-    "Great events begin with thoughtful preparation.",
-    "Use the data, then trust the team.",
-    "Create systems the next team can inherit.",
-    "Make it easier for others to contribute.",
-    "Strong leadership leaves fewer loose ends.",
-    "Listen closely, decide clearly, act together.",
-    "The chapter grows when members feel useful.",
-    "Good handoffs keep good work moving.",
-    "Focus the meeting on what moves forward.",
-    "Celebrate progress and learn from the gaps.",
-    "Better coordination creates better experiences.",
-    "Every event can strengthen the community.",
-    "Leave the chapter stronger than you found it.",
-    "Finish the year with momentum to pass on.",
-  ],
   socialPosting: { feedUrl: "https://asme-osu.github.io/ASME-Social-Hub/data/posting-health.json" },
   sharedSettings: {
     spreadsheetUrl:

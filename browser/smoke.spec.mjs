@@ -2,9 +2,43 @@ import { readFileSync } from "node:fs";
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test as baseTest } from "@playwright/test";
 
-const demoDashboard = JSON.parse(readFileSync(new URL("../data/demo-dashboard.json", import.meta.url), "utf8"));
+const demoSource = JSON.parse(readFileSync(new URL("../data/demo-dashboard.json", import.meta.url), "utf8"));
+const reviewEvents = [
+  ["Welcome meeting", "General Body", "2026-08-27", 52],
+  ["Fall social", "Social", "2026-09-03", 64],
+  ["Info session", "Company Info Sessions", "2026-09-08", 11],
+  ["Employer Q&A", "Company Info Sessions", "2026-09-12", 7],
+  ["CAD workshop", "Technical Workshops", "2026-09-15", 16],
+  ["Resume workshop", "Technical Workshops", "2026-09-19", 9],
+  ["Build night", "Build Nights / Projects", "2026-09-24", 17],
+  ["Trivia night", "Social", "2026-09-26", 17],
+  ["Outreach planning", "Volunteering / Outreach", "2026-10-02", 8],
+  ["Committee check-in", "Committee Work", "2026-10-09", 1],
+  ["Prototype review", "Build Nights / Projects", "2026-10-12", 12],
+].map(([name, type, date, attendance]) => ({ name, type, date, attendance }));
+const demoDashboard = {
+  ...demoSource,
+  meta: { ...demoSource.meta, lastUpdated: "2026-10-22T13:45:00Z", systemStatus: "LIVE" },
+  kpis: {
+    uniqueAttendees: 131, totalCheckIns: 214, eventsHeld: 17, averageTurnout: 12.6,
+    repeatAttendanceRate: 31, repeatAttendees: 41, highlyEngagedAttendees: 10, engagementGoal: 65,
+  },
+  attendanceTrend: reviewEvents.slice(-8).map(({ name, type, date, attendance }) => ({ label: name, type, date, attendance })),
+  allEvents: reviewEvents,
+  eventTypes: reviewEvents.reduce((groups, event) => {
+    const group = groups.find(({ name }) => name === event.type);
+    if (group) {
+      group.count += event.attendance;
+      group.events += 1;
+    } else {
+      groups.push({ name: event.type, count: event.attendance, events: 1 });
+    }
+    return groups;
+  }, []),
+  semesterMetrics: [{ semesterKey: "fall", label: "Fall 2026", start: "2026-08-01T04:00:00Z", uniqueAttendees: 131, totalCheckIns: 214, averageTurnout: 12.6 }],
+};
 const calendar = JSON.parse(readFileSync(new URL("./fixtures/calendar.json", import.meta.url), "utf8"));
-const calendarTitle = calendar.calendars[calendar.currentAcademicYear].occurrences[0].title;
+const calendarTitle = calendar.calendars[calendar.currentAcademicYear].occurrences.find((event) => !event.allDay).title;
 const calendarFeedUrl = calendar.calendars[calendar.currentAcademicYear].feedUrl;
 const fixtureTime = new Date("2026-10-22T14:00:00Z");
 
@@ -34,15 +68,35 @@ async function stubFeeds(context, baseURL) {
     [
       "academic_year", "label", "engagement_goal", "attendance_sheet_url",
       "attendance_sheet_tab", "dashboard_url", "attendance_form_url", "points_master_url",
-      "calendar_url", "calendar_ical_url", "is_active", "is_current",
+      "calendar_url", "calendar_ical_url", "is_active", "is_current", "updated_at",
+      "settings_status", "event_metrics_sheet_tab", "budget_tracker_url",
+      "budget_export_sheet_url", "budget_export_sheet_tab",
     ],
     [[
       calendar.currentAcademicYear, demoDashboard.meta.academicYear, demoDashboard.kpis.engagementGoal,
-      "", "", dashboardUrl, "", "", "https://example.com/events", calendarFeedUrl, true, true,
+      "", "", dashboardUrl, "", "", "https://example.com/events", calendarFeedUrl, true, true, "", "", "", "",
+      "fixture-budget-123456789", "Budget_Public",
     ]],
   );
   const resources = sheetTable([
     "resource_id", "label", "url", "category", "roles", "sort_order", "enabled", "academic_year",
+  ]);
+
+  const budget = sheetTable([], [
+    ["academic_year", "Academic year", "2026-2027"],
+    ["approved_income", "Approved income", 1000],
+    ["approved_expenses", "Approved expenses", 340],
+    ["planned_budget", "Planned budget", 1000],
+    ["remaining_budget", "Left to spend", 660],
+    ["pending_approval", "Awaiting budget approval", 75],
+    ["budget_used_rate", "Budget used", 0.34, "percent"],
+    ["source_updated_at", "Source updated", calendar.generatedAt],
+    ["funding_model_status", "Funding model", "Confirmed"],
+    ...[["social", "Social events", 150, 400], ["meetings", "General meetings", 100, 100],
+      ["outreach", "Outreach", 90, 80], ["other", "Other", 0, 100]]
+      .flatMap(([key, label, actual, planned]) => [
+        [`category_actual_${key}`, label, actual], [`category_planned_${key}`, label, planned],
+      ]),
   ]);
 
   await context.route("**/*", async (route) => {
@@ -63,7 +117,7 @@ async function stubFeeds(context, baseURL) {
       }
       if (url.href === dashboardUrl) {
         return route.fulfill({
-          json: { ...demoDashboard, meta: { ...demoDashboard.meta, systemStatus: "LIVE" } },
+          json: demoDashboard,
         });
       }
       return route.continue();
@@ -72,6 +126,7 @@ async function stubFeeds(context, baseURL) {
       const table = {
         Hub_Settings_Public: settings,
         Shared_Resources_Public: resources,
+        Budget_Public: budget,
       }[url.searchParams.get("sheet")];
       const callback = url.searchParams.get("tqx")?.match(/responseHandler:(\w+)$/)?.[1];
       if (table && callback) {
@@ -156,6 +211,15 @@ for (const [width, height] of [[1440, 900], [768, 1024], [375, 812]]) {
     const themeToggle = page.locator(width === 375 ? "#sidebar-theme-toggle" : "#theme-toggle");
     await expect(body).toHaveAttribute("data-theme", "light");
     await expectNoSeriousAccessibilityViolations(page, "light");
+    if (width === 375) {
+      await page.goto("/#events");
+      await expect(page.locator("#attendance-chart")).toBeVisible();
+      await expectNoSeriousAccessibilityViolations(page, "light events");
+      await page.goto("/#finances");
+      await expect(page.locator("#budget-pace-key")).toBeVisible();
+      await expectNoSeriousAccessibilityViolations(page, "light finances");
+      await page.goto("/#overview");
+    }
 
     if (width === 375) await menu.click();
     await expect(themeToggle).toHaveAccessibleName("Switch to dark theme");
@@ -164,6 +228,15 @@ for (const [width, height] of [[1440, 900], [768, 1024], [375, 812]]) {
     await expect(themeToggle).toHaveAccessibleName("Switch to light theme");
     if (width === 375) await page.keyboard.press("Escape");
     await expectNoSeriousAccessibilityViolations(page, "dark");
+    if (width === 375) {
+      await page.goto("/#events");
+      await expect(page.locator("#attendance-chart")).toBeVisible();
+      await expectNoSeriousAccessibilityViolations(page, "dark events");
+      await page.goto("/#finances");
+      await expect(page.locator("#budget-pace-key")).toBeVisible();
+      await expectNoSeriousAccessibilityViolations(page, "dark finances");
+      await page.goto("/#overview");
+    }
 
     await page.reload();
     await expect(page.getByRole("main")).toHaveAttribute("aria-busy", "false");
@@ -252,6 +325,11 @@ test("the agenda links to actions, and mobile System health jumps to the only de
   await expect(priority.getByText(/Posting dispatcher/)).toBeHidden();
   await priority.getByText("Technical details", { exact: true }).click();
   await expect(priority.getByText(/Posting dispatcher/)).toBeVisible();
+  await expect(page.locator("#role-priorities .briefing-priority").filter({ hasText: "Social posting" })).toHaveCount(1);
+  await expect(priority.locator("details")).toHaveCount(1);
+  const open = await page.locator("#nav-alert-count").textContent();
+  await expect(page.locator("#operations-count")).toHaveText(new RegExp(`^${open} open items?$`));
+  await expect(page.locator("#briefing-priority-count")).toHaveText(new RegExp(`^${open} open`));
 });
 
 test("a role switch reveals its own metric and the links status keeps diagnostics collapsed", async ({ page }) => {
@@ -261,11 +339,77 @@ test("a role switch reveals its own metric and the links status keeps diagnostic
   await expect(page.getByRole("main")).toHaveAttribute("aria-busy", "false");
   const snapshot = page.locator("#briefing-role-card");
   await expect(snapshot).toBeHidden();
-  await page.locator("#officer-role").selectOption("treasurer");
-  await expect(snapshot.getByText("Planned balance", { exact: true })).toBeVisible();
+  await page.locator("#officer-role").selectOption("president");
+  await expect(snapshot.getByText("Awaiting budget approval", { exact: true })).toBeVisible();
+  await expect(snapshot.getByText("$75", { exact: true })).toBeVisible();
+  await page.locator("#officer-role").selectOption("secretary");
+  await expect(snapshot).toBeHidden();
+  await page.locator("#officer-role").selectOption("webmaster");
+  await expect(snapshot.getByText("Systems to check", { exact: true })).toBeVisible();
   await expect(snapshot.getByText("Participants", { exact: true })).toHaveCount(0);
   await expect(page.locator("#shared-resources-status")).toHaveText(/^Links updated /);
   await expect(page.locator("#shared-resources-technical")).toBeHidden();
   await expect(page.locator("#transition-launch-progress")).toBeVisible();
   await expect(page.locator("#transition-launch-summary")).toHaveText(/Real handoff for \d{4}–\d{2} · \d+ of \d+ tasks done/);
+});
+
+test("charts show the whole-period average, real goal progress, and same-type comparisons", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await unlockTab(page);
+  await page.goto("/");
+  await expect(page.getByRole("main")).toHaveAttribute("aria-busy", "false");
+  await expect(page.locator("#attendance-chart-legend")).toContainText("Average turnout · 12.6");
+  await expect(page.locator(".chart-average-line")).toHaveCSS("stroke-dasharray", "5px, 4px");
+  await expect(page.locator("#attendance-chart .chart-axis-label").filter({ hasText: "Sep" }).first()).toBeVisible();
+  await page.locator("#attendance-event-picker").selectOption("0");
+  await expect(page.locator("#attendance-event-name")).toHaveText("Employer Q&A");
+  await expect(page.locator("#goal-percent")).toHaveText("201%");
+  await expect(page.locator("#goal-ring")).toHaveClass(/is-over-goal/);
+  await expect(page.locator("#goal-early-prompt")).toBeVisible();
+  await expect(page.locator("#funnel-returned-share")).toHaveText("31% of participants");
+  await expect(page.locator("#funnel-engaged-share")).toHaveText("8% of participants");
+  await expect(page.locator("#event-type-list .type-name").first()).toHaveText("Social");
+
+  const rows = page.locator("#event-performance-body tr:visible");
+  await expect(rows).toHaveCount(8);
+  await expect(rows.filter({ has: page.getByText("Info session", { exact: true }) })).toContainText("Above type average");
+  const expand = page.getByRole("button", { name: "Show all 11" });
+  await expand.click();
+  await expect(rows).toHaveCount(11);
+  await expect(rows.filter({ has: page.getByText("Employer Q&A", { exact: true }) })).toContainText("Below type average");
+  await page.getByRole("button", { name: "Show fewer" }).click();
+  await expect(rows).toHaveCount(8);
+  await expand.click();
+  await page.locator("#period-filter").selectOption("fall");
+  await expect(expand).toHaveAttribute("aria-expanded", "false");
+  await expect(rows).toHaveCount(8);
+});
+
+test("the mobile briefing, review filter, calendar and pacing fit the phone view", async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  await unlockTab(page);
+  await page.goto("/");
+  await expect(page.getByRole("main")).toHaveAttribute("aria-busy", "false");
+  await expect(page.locator("#hero-next-event")).toContainText(calendarTitle);
+  await expect(page.locator("#hero-next-event")).toContainText(/Sat, Oct 24.*6:00 PM.*Workshop room.*in 2 days/);
+  await expect(page.locator("#briefing-upcoming-events")).toContainText(/Also: Finals Oct 22.*24/);
+  const filter = page.getByRole("combobox", { name: "Review period" });
+  await expect(filter.locator("option:checked")).toHaveText("Year to date");
+  const label = await page.locator('label[for="period-filter"]').boundingBox();
+  const select = await filter.boundingBox();
+  expect(select.y).toBeGreaterThan(label.y + label.height);
+  expect(select.width).toBeGreaterThan(200);
+  await expect(page.getByText("Total check‑ins", { exact: true })).toBeVisible();
+
+  await page.goto("/#events");
+  await expect(page.locator("#upcoming-events .upcoming-item")).toHaveCount(1);
+  await expect(page.locator("#upcoming-events")).toContainText(/Also: Finals Oct 22.*24/);
+
+  await page.goto("/#finances");
+  await expect(page.locator("#budget-pace-key")).toContainText("22% through the budget year");
+  const category = (name) => page.locator(".budget-category-row").filter({ hasText: name });
+  await expect(category("Social events")).not.toHaveClass(/is-over|is-near/);
+  await expect(category("General meetings")).toHaveClass(/is-near/);
+  await expect(category("Outreach")).toHaveClass(/is-over/);
+  await expect(page.locator(".budget-year-marker")).toHaveCount(4);
 });
