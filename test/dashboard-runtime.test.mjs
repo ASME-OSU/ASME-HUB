@@ -938,7 +938,7 @@ test('resource rows, featured cards, and quick actions are disabled when the URL
 
   run.api.renderResources(resources);
   run.api.renderQuickActions(resources);
-  const rows = run.node('resource-grid').children.map(card => card.children.at(-1));
+  const rows = run.node('resource-grid').children.flatMap(group => group.children[1].children.map(item => item.children[0]));
   const featured = run.node('frequent-resource-grid').children;
   const quick = run.node('quick-action-grid').children;
 
@@ -957,7 +957,7 @@ test('resource rows, featured cards, and quick actions are disabled when the URL
     assert.equal(internal.rel, undefined);
   }
   assert.equal(rows[0].classList.contains('is-disabled'), true);
-  assert.match(rows[0].innerHTML, /Setup needed/);
+  assert.equal(rows[0].children.at(-1).children.at(-1).textContent, 'Setup needed');
   assert.match(featured[0].className, /is-disabled/);
   assert.match(quick[0].className, /is-disabled/);
   assert.equal(quick[0].children[1].children[1].textContent, 'Setup needed');
