@@ -140,14 +140,14 @@
   }
   body.meeting-mode .dashboard-band-finance > .dashboard-band-heading { order: 3; }
   body.meeting-mode .dashboard-band-operations > .dashboard-band-heading { order: 4; }
-  body.meeting-mode .operations-panel { grid-column: span 10; order: 4; }
+  body.meeting-mode .officer-command-center,
+  body.meeting-mode .command-center-grid { display: contents !important; }
+  body.meeting-mode .command-center-heading,
+  body.meeting-mode .command-center-grid > :not(.command-card-priorities) { display: none !important; }
+  body.meeting-mode .command-card-priorities { grid-column: span 10; order: 4; }
   body.meeting-mode .health-panel { grid-column: span 5; order: 4; align-self: start; }
-  body.meeting-mode .operations-list {
-    grid-template-columns: repeat(auto-fit, minmax(min(260px, 100%), 1fr));
-  }
   body.meeting-mode .health-attention-grid,
   body.meeting-mode .healthy-systems,
-  body.meeting-mode .officer-command-center,
   body.meeting-mode .global-quick-actions,
   body.meeting-mode .resources-section,
   body.meeting-mode .transition-section { display: none !important; }
@@ -197,7 +197,7 @@
   body.meeting-mode .upcoming-panel { grid-row: auto; }
   body.meeting-mode .performance-panel,
   body.meeting-mode .budget-panel,
-  body.meeting-mode .operations-panel,
+  body.meeting-mode .command-card-priorities,
   body.meeting-mode .health-panel { grid-column: 1 / -1; }
 }
 @media screen and (max-width: 900px) {

@@ -9,7 +9,6 @@
   const roleStorageKey = "asmeHubOfficerRoleV1";
   const customLinksStorageKey = "asmeHubCustomLinksV1";
   const personalPrioritiesStorageKey = "asmeHubPersonalPrioritiesV1";
-  const meetingQuoteStorageKey = "asmeHubLastMeetingQuote";
   const yearSettingsStorageKey = "asmeHubYearSettingsPreviewV2";
   const calendarCacheKeyPrefix = "asmeHubCalendarCacheV2:";
   const calendarDisplayTimeZone = "America/New_York";
@@ -208,16 +207,15 @@
     passwordToggle: document.getElementById("password-toggle"),
     accessError: document.getElementById("access-error"),
     appShell: document.getElementById("app-shell"),
-    heroQuote: document.getElementById("hero-quote"),
     heroRoleLabel: document.getElementById("hero-role-label"),
     heroBriefingTitle: document.getElementById("hero-briefing-title"),
     heroBriefingCopy: document.getElementById("hero-briefing-copy"),
+    heroActions: document.getElementById("hero-action-list"),
     officerRole: document.getElementById("officer-role"),
     sidebarOfficerRole: document.getElementById("sidebar-officer-role"),
     commandCenterRole: document.getElementById("command-center-role"),
     briefingRoleCard: document.getElementById("briefing-role-card"),
     briefingRoleTitle: document.getElementById("briefing-role-title"),
-    briefingRoleCopy: document.getElementById("briefing-role-copy"),
     briefingRoleMetrics: document.getElementById("briefing-role-metrics"),
     briefingUpcomingEvents: document.getElementById("briefing-upcoming-events"),
     briefingPriorities: document.getElementById("briefing-priorities"),
@@ -709,22 +707,6 @@
     return getUnlockedUntil() > Date.now();
   }
 
-  function showRandomMeetingQuote() {
-    const quotes = Array.isArray(config.meetingQuotes)
-      ? config.meetingQuotes.filter((quote) => String(quote).trim())
-      : [];
-    if (!elements.heroQuote || !quotes.length) return;
-
-    const previousIndex = Number(localStorage.getItem(meetingQuoteStorageKey));
-    let nextIndex = Math.floor(Math.random() * quotes.length);
-    if (quotes.length > 1 && nextIndex === previousIndex) {
-      nextIndex = (nextIndex + 1 + Math.floor(Math.random() * (quotes.length - 1))) % quotes.length;
-    }
-
-    elements.heroQuote.textContent = quotes[nextIndex];
-    localStorage.setItem(meetingQuoteStorageKey, String(nextIndex));
-  }
-
   function populateOfficerRoles() {
     const options = Object.entries(officerRoles).map(([value, role]) =>
       new Option(role.label, value),
@@ -797,9 +779,9 @@
     return items.filter((item) => item.severity !== "success");
   }
 
-  function prioritizedOperations() {
+  function prioritizedOperations(items = [...activeOperations, ...activeRolePriorities]) {
     const role = officerRole();
-    return [...activeOperations, ...activeRolePriorities]
+    return items
       .filter((item) => item.severity !== "success")
       .map((item, index) => ({
         item,
@@ -820,117 +802,36 @@
   }
 
   function renderRoleSnapshot() {
-    if (!elements.briefingRoleMetrics) return;
-    const kpis = activeDashboardData?.kpis || {};
-    const priorities = prioritizedOperations();
-    const unique = Number(kpis.uniqueAttendees) || 0;
-    const checkIns = Number(kpis.totalCheckIns) || 0;
-    const events = metricNumber(kpis.eventsHeld);
-    const average = Number(kpis.averageTurnout) || 0;
-    const repeatRate = Math.round(Number(kpis.repeatAttendanceRate) || 0);
-    const goal = Number(kpis.engagementGoal) || 0;
-    const upcoming = activeUpcomingEvents.length;
-    const healthySystems = activeHealth.filter(
-      (item) => String(item.status || "").toUpperCase() === "LIVE",
-    ).length;
-    const configuredTools = activeResources.filter((resource) => resource.url).length;
-    let title = "Chapter pulse";
-    let copy = "The broadest view of participation, activity, and follow-through.";
-    let metrics = [
-      { label: "Participants", value: formatNumber(unique) },
-      { label: "Events held", value: formatNumber(events) },
-    ];
-
-    if (selectedOfficerRole === "president") {
-      title = "Leadership overview";
-      copy = "Decision-ready signals across chapter health and officer ownership.";
-      metrics = [
-        { label: "Open priorities", value: formatNumber(priorities.length) },
-        {
-          label: "Engagement goal",
-          value: goal ? `${Math.round((unique / goal) * 100)}%` : "Not set",
-        },
-      ];
-    } else if (selectedOfficerRole === "vice_president") {
-      title = "Program delivery";
-      copy = "Event readiness and delivery signals for chapter and corporate programming.";
-      metrics = [
-        { label: "Events held", value: formatNumber(events) },
-        { label: "Upcoming", value: formatNumber(upcoming) },
-      ];
-    } else if (selectedOfficerRole === "treasurer") {
-      title = "Financial health";
-      copy = activeBudget.available
-        ? "A quick read on remaining funds and items waiting for approval."
-        : "The finance tools are ready, but the aggregate budget feed needs attention.";
-      metrics = activeBudget.available
-        ? [
-            {
-              label: "Remaining",
-              value: currencyFormatter.format(Number(activeBudget.remainingBudget) || 0),
-            },
-            {
-              label: "Pending",
-              value: currencyFormatter.format(Number(activeBudget.pendingApproval) || 0),
-            },
-          ]
-        : [
-            { label: "Budget feed", value: "Action" },
-            { label: "Finance tools", value: "Pinned" },
-          ];
-    } else if (selectedOfficerRole === "secretary") {
-      title = "Chapter records";
-      copy = "Operational follow-through, attendance records, and meeting-ready context.";
-      metrics = [
-        { label: "Open items", value: formatNumber(priorities.length) },
-        { label: "Check-ins", value: formatNumber(checkIns) },
-      ];
-    } else if (selectedOfficerRole === "social_chair") {
-      title = "Event momentum";
-      copy = "Upcoming programming and the turnout signal from completed events.";
-      metrics = [
-        { label: "Upcoming", value: formatNumber(upcoming) },
-        { label: "Avg. turnout", value: average ? average.toFixed(1) : "—" },
-      ];
-    } else if (selectedOfficerRole === "webmaster") {
-      title = "Digital readiness";
-      copy = "Connected systems and the published tools that keep chapter information moving.";
-      metrics = [
-        { label: "Systems healthy", value: formatNumber(healthySystems) },
-        { label: "Linked tools", value: formatNumber(configuredTools) },
-      ];
-    } else if (selectedOfficerRole === "ecouncil") {
-      title = "Council coordination";
-      copy = "Funding, activity reporting, and deadlines that may need cross-organization follow-through.";
-      metrics = [
-        { label: "Open items", value: formatNumber(priorities.length) },
-        { label: "Budget feed", value: activeBudget.available ? "Live" : "Action" },
-      ];
-    } else if (selectedOfficerRole === "advisor") {
-      title = "Advisory pulse";
-      copy = "High-level participation and continuity signals without individual member data.";
-      metrics = [
-        { label: "Participants", value: formatNumber(unique) },
-        {
-          label: "Repeat rate",
-          value: unique >= minimumReliableSample ? `${repeatRate}%` : "Building",
-        },
-      ];
+    const { briefingRoleCard, briefingRoleTitle, briefingRoleMetrics } = elements;
+    if (!briefingRoleCard || !briefingRoleMetrics) return;
+    briefingRoleCard.hidden = selectedOfficerRole === "all";
+    if (briefingRoleCard.hidden) {
+      briefingRoleMetrics.replaceChildren();
+      return;
     }
 
-    if (elements.briefingRoleTitle) elements.briefingRoleTitle.textContent = title;
-    if (elements.briefingRoleCopy) elements.briefingRoleCopy.textContent = copy;
-    elements.briefingRoleMetrics.replaceChildren(
-      ...metrics.map((metric) => {
-        const item = document.createElement("span");
-        const label = document.createElement("small");
-        label.textContent = metric.label;
-        const value = document.createElement("strong");
-        value.textContent = metric.value;
-        item.append(label, value);
-        return item;
-      }),
-    );
+    const budget = activeBudget;
+    const eventMissingLocation = activeUpcomingEvents.find((event) => !event.allDay && !event.location);
+    const openItems = actionableOperations(activeOperations);
+    const metricByRole = {
+      president: ["Leadership", "Items about approvals or deadlines", openItems.filter((item) => /approval|deadline/i.test(item.title)).length],
+      vice_president: ["Event planning", "Next event missing a location", eventMissingLocation?.title || (activeHealth.some((item) => item.label === "Calendar" && item.status === "LIVE") ? "None listed" : "—")],
+      treasurer: ["Chapter budget", budgetFundingIsConfirmed(budget) ? "Left to spend" : "Planned balance", hasMetric(budget.remainingBudget) ? currencyFormatter.format(Number(budget.remainingBudget)) : "—"],
+      secretary: ["Chapter paperwork", "Open attendance items", openItems.filter((item) => /attendance|check-in/i.test(item.title)).length],
+      social_chair: ["Social posting", "Posting items to review", prioritizedOperations().filter((item) => /^social posting/i.test(item.title)).length],
+      webmaster: ["Website and tools", "Systems to check", activeHealth.filter((item) => item.status !== "LIVE").length],
+      ecouncil: ["Council coordination", "Awaiting budget approval", hasMetric(budget.pendingApproval) ? currencyFormatter.format(Number(budget.pendingApproval)) : "—"],
+      advisor: ["Participation reporting", "Months with attendance totals", (activeDashboardData?.monthlyMetrics || []).filter((month) => !month.unavailable).length],
+    };
+    const [title, label, value] = metricByRole[selectedOfficerRole];
+    if (briefingRoleTitle) briefingRoleTitle.textContent = title;
+    const tile = document.createElement("span");
+    const caption = document.createElement("small");
+    caption.textContent = label;
+    const metric = document.createElement("strong");
+    metric.textContent = typeof value === "number" ? formatNumber(value) : value;
+    tile.append(caption, metric);
+    briefingRoleMetrics.replaceChildren(tile);
   }
 
   function applyCommandCardOrder() {
@@ -988,7 +889,7 @@
     const count = priorities.length;
     if (elements.briefingPriorityCount) {
       elements.briefingPriorityCount.textContent = count
-        ? `${count} priorit${count === 1 ? "y" : "ies"}`
+        ? countLabel(count, "priority", "priorities")
         : "All clear";
       elements.briefingPriorityCount.classList.toggle(
         "panel-chip-alert",
@@ -998,12 +899,12 @@
     if (!count) {
       const empty = document.createElement("p");
       empty.className = "briefing-empty is-clear";
-      empty.textContent = "No connected systems are reporting an open item for this review.";
+      empty.textContent = "There are no open items.";
       elements.briefingPriorities.replaceChildren(empty);
       return;
     }
     elements.briefingPriorities.replaceChildren(
-      ...priorities.slice(0, 3).map((item) => {
+      ...priorities.map((item) => {
         const article = document.createElement("article");
         article.className = `briefing-priority is-${item.severity || "info"}`;
         const marker = document.createElement("span");
@@ -1014,93 +915,66 @@
         const detail = document.createElement("small");
         detail.textContent = item.detail || "Review this item with the officer team.";
         copy.append(title, detail);
+        if (item.technicalDetail) {
+          const technical = document.createElement("details");
+          technical.className = "technical-details";
+          const summary = document.createElement("summary");
+          summary.textContent = "Technical details";
+          const description = document.createElement("p");
+          description.textContent = item.technicalDetail;
+          technical.append(summary, description);
+          copy.append(technical);
+        }
         article.append(marker, copy);
-        const action = document.createElement("a");
-        if (item.actionLabel && setSafeHref(action, item.actionUrl)) {
-          action.setAttribute("aria-label", item.actionLabel);
+        const action = createPriorityAction(item.actionUrl);
+        if (action) {
+          action.setAttribute("aria-label", item.actionLabel || item.title);
           action.append(createHubIcon("arrow-right"));
-          if (!item.actionUrl.startsWith("#")) {
-            action.target = "_blank";
-            action.rel = "noopener";
-          }
           article.append(action);
         }
+        if (item.retryDashboard) article.append(createDashboardRetry());
         return article;
       }),
     );
   }
 
+  function createPriorityAction(url) {
+    const action = createResourceAction(url);
+    if (action.tagName !== "A") return null;
+    if (url === "#year-settings") {
+      action.addEventListener("click", (event) => {
+        event.preventDefault();
+        openSettings();
+      });
+    }
+    return action;
+  }
+
   function renderRoleBriefing() {
     const role = officerRole();
-    const kpis = activeDashboardData?.kpis || {};
-    const priorities = actionableOperations(activeOperations);
-    const nextEvent = activeUpcomingEvents[0];
-    const participantCount = Number(kpis.uniqueAttendees) || 0;
-    const eventCount = Number(kpis.eventsHeld) || 0;
-    const checkIns = Number(kpis.totalCheckIns) || 0;
-    let title = "Your chapter briefing is ready.";
-    let copy = `${formatNumber(participantCount)} participants, ${formatNumber(checkIns)} check-ins, and ${formatNumber(eventCount)} events are in the current aggregate view.`;
-
-    if (selectedOfficerRole === "vice_president") {
-      title = nextEvent
-        ? `Next up: ${nextEvent.title}.`
-        : "Move the next chapter program forward.";
-      copy = nextEvent
-        ? `${formatBriefingDate(nextEvent.date)} · ${calendarEventMetadata(nextEvent)}. Program, task, and reporting tools are pinned below.`
-        : "No upcoming events are listed, so program planning and corporate-liaison tools are ready below.";
-    } else if (selectedOfficerRole === "treasurer") {
-      title = activeBudget.available
-        ? `${currencyFormatter.format(Number(activeBudget.remainingBudget) || 0)} remains in the chapter plan.`
-        : "The finance workspace needs a feed check.";
-      copy = activeBudget.available
-        ? `${currencyFormatter.format(Number(activeBudget.pendingApproval) || 0)} is pending approval. Budget, banking, and fundraising links are pinned below.`
-        : "The sanitized budget summary is unavailable; the private tracker, banking, and fundraising tools remain one click away.";
-    } else if (selectedOfficerRole === "secretary") {
-      title = priorities.length
-        ? `${priorities.length} action item${priorities.length === 1 ? " needs" : "s need"} attention.`
-        : "Chapter records and operations are clear.";
-      copy = `${formatNumber(checkIns)} check-ins across ${formatNumber(eventCount)} events. Tasks, shared documents, attendance, and reporting tools are pinned below.`;
-    } else if (selectedOfficerRole === "social_chair") {
-      title = nextEvent
-        ? `Your next event is ${nextEvent.title}.`
-        : "Build the next event plan.";
-      copy = nextEvent
-        ? `${formatBriefingDate(nextEvent.date)} · ${calendarEventMetadata(nextEvent)}. Planning, attendance, calendar, and promotion tools are pinned below.`
-        : "No upcoming events are listed, so the planning, calendar, and promotion tools are ready below.";
-    } else if (selectedOfficerRole === "webmaster") {
-      title = priorities.length
-        ? `${priorities.length} action item${priorities.length === 1 ? " needs" : "s need"} attention.`
-        : "The chapter’s digital toolkit is ready.";
-      copy = "Website, source code, newsletter, and calendar tools are pinned below, with feed health prioritized for review.";
-    } else if (selectedOfficerRole === "ecouncil") {
-      title = priorities.length
-        ? `${priorities.length} action item${priorities.length === 1 ? " needs" : "s need"} attention.`
-        : "Council coordination is clear.";
-      copy = "Activity reporting, funding context, officer tasks, and shared documentation are prioritized for this view.";
-    } else if (selectedOfficerRole === "advisor") {
-      title = `${formatNumber(participantCount)} people have participated this year.`;
-      copy = `${formatNumber(checkIns)} check-ins across ${formatNumber(eventCount)} events, with chapter health and continuity signals kept at the top.`;
-    } else if (selectedOfficerRole === "president") {
-      title = priorities.length
-        ? `${priorities.length} action item${priorities.length === 1 ? " needs" : "s need"} attention.`
-        : "The chapter is ready for its next decision.";
-      copy = nextEvent
-        ? `${nextEvent.title} is next on ${formatBriefingDate(nextEvent.date)}. Review chapter pulse, ownership, and finance from one view.`
-        : "Review chapter pulse, ownership, and finance from one leadership view.";
-    } else if (priorities.length) {
-      title = `${priorities.length} action item${priorities.length === 1 ? " needs" : "s need"} attention.`;
-      copy = nextEvent
-        ? `${nextEvent.title} is next on ${formatBriefingDate(nextEvent.date)}. The team’s most-used tools are pinned below.`
-        : "Start with the open items, then use the team’s most-used tools pinned below.";
-    }
-
+    const priorities = prioritizedOperations(actionableOperations(activeOperations)).slice(0, 3);
     if (elements.heroRoleLabel) {
       elements.heroRoleLabel.textContent = document.body.classList.contains("meeting-mode")
         ? "All leaders"
         : role.label;
     }
-    if (elements.heroBriefingTitle) elements.heroBriefingTitle.textContent = title;
-    if (elements.heroBriefingCopy) elements.heroBriefingCopy.textContent = copy;
+    if (elements.heroBriefingTitle) elements.heroBriefingTitle.textContent = "Chapter briefing";
+    if (elements.heroBriefingCopy) {
+      elements.heroBriefingCopy.textContent = "There are no open items.";
+      elements.heroBriefingCopy.hidden = priorities.length > 0;
+    }
+    if (elements.heroActions) {
+      elements.heroActions.hidden = priorities.length === 0;
+      elements.heroActions.replaceChildren(...priorities.map((item) => {
+        const row = document.createElement("li");
+        const action = createPriorityAction(item.actionUrl) || createPriorityAction("#role-priorities");
+        const title = document.createElement("span");
+        title.textContent = item.title;
+        action.append(title, createHubIcon("arrow-right"));
+        row.append(action);
+        return row;
+      }));
+    }
     if (elements.commandCenterRole) {
       elements.commandCenterRole.textContent = document.body.classList.contains("meeting-mode")
         ? "All leaders view"
@@ -1493,7 +1367,7 @@
     attendanceChartItems = [];
     attendanceChartPeriodLabel = "";
     selectedPeriod = "ytd";
-    ["kpi-unique-attendees", "kpi-total-checkins", "kpi-events-held", "kpi-average-turnout", "kpi-repeat-rate", "hero-kpi-unique", "hero-kpi-checkins", "hero-kpi-events"].forEach((id) => setText(id, "—"));
+    ["kpi-unique-attendees", "kpi-total-checkins", "kpi-events-held", "kpi-average-turnout", "kpi-repeat-rate"].forEach((id) => setText(id, "—"));
     ["kpi-unique-attendees-context", "kpi-total-checkins-context", "kpi-events-held-context", "kpi-average-turnout-context", "kpi-repeat-rate-context"].forEach((id) => setText(id, label));
     setText("last-updated", label);
     setText("freshness-label", "Data status");
@@ -1501,6 +1375,8 @@
     document.getElementById("freshness-dot")?.classList.add("is-unavailable");
     setText("period-summary", isLoading ? "Loading" : "Data unavailable");
     setText("period-detail", label);
+    const periodDetail = document.getElementById("period-detail");
+    if (periodDetail) periodDetail.hidden = false;
     setText("goal-percent", "—");
     setText("goal-current", "—");
     setText("goal-target", "—");
@@ -1518,14 +1394,21 @@
     setText("performance-summary", label);
     setText("health-insight-status", "Data unavailable");
     setText("health-insight-copy", label);
-    setText("overview-attention-count", "—");
     setText("operations-count", "—");
     setText("nav-alert-count", "—");
     setText("healthy-systems-count", "—");
     if (elements.heroBriefingTitle) elements.heroBriefingTitle.textContent = isLoading ? "Dashboard loading" : "Attendance data unavailable";
-    if (elements.heroBriefingCopy) elements.heroBriefingCopy.textContent = label;
+    if (elements.heroBriefingCopy) {
+      elements.heroBriefingCopy.textContent = label;
+      elements.heroBriefingCopy.hidden = false;
+    }
+    if (elements.heroActions) {
+      elements.heroActions.replaceChildren();
+      elements.heroActions.hidden = true;
+    }
+    const healthPriorities = document.getElementById("health-priorities-link");
+    if (healthPriorities) healthPriorities.hidden = true;
     if (elements.briefingRoleTitle) elements.briefingRoleTitle.textContent = isLoading ? "Dashboard loading" : "Attendance data unavailable";
-    if (elements.briefingRoleCopy) elements.briefingRoleCopy.textContent = label;
     if (elements.briefingPriorityCount) elements.briefingPriorityCount.textContent = "—";
     const emptyGuide = document.getElementById("attendance-empty-guide");
     if (emptyGuide) emptyGuide.hidden = false;
@@ -1539,7 +1422,6 @@
     document.getElementById("briefing-role-metrics")?.replaceChildren();
     document.getElementById("briefing-upcoming-events")?.replaceChildren();
     document.getElementById("briefing-priorities")?.replaceChildren();
-    document.getElementById("operations-list")?.replaceChildren();
     document.getElementById("health-grid")?.replaceChildren();
     document.getElementById("health-attention-grid")?.replaceChildren();
     setText("attendance-chart-desc", label);
@@ -2290,8 +2172,10 @@
     if (!metricsAvailable) {
       operations.push({
         severity: "warning",
-        title: "Event metrics feed needs attention",
-        detail:
+        system: "Event metrics",
+        title: "Event attendance needs attention",
+        detail: "Check the public attendance summary and try again.",
+        technicalDetail:
           `The ${eventMetricsTab} feed is unavailable: ${metricsResult.error?.message || "unexpected response"} Check export sharing, headers and import authorization, then Retry.`,
         actionLabel: "Open public export",
         actionUrl: publicSheetLink(source.attendanceSheetUrl),
@@ -2687,9 +2571,10 @@
         operations: [
           {
             severity: "warning",
-            title: "Calendar feed is not configured",
-            detail:
-              "Add the public Google Calendar basic.ics URL in the shared year settings.",
+            system: "Calendar",
+            title: "Calendar connection needs setup",
+            detail: "Add the chapter calendar in Year settings.",
+            technicalDetail: "Use the public Google Calendar basic.ics URL.",
             actionLabel: "Open year settings",
             actionUrl: "#year-settings",
           },
@@ -2812,6 +2697,7 @@
     if (status === "ACTION") {
       operations.push({
         severity: "warning",
+        system: "Calendar",
         title: "Upcoming calendar could not refresh",
         detail,
         actionLabel: "Open calendar",
@@ -2865,6 +2751,10 @@
     const generation = ++sharedResourceLoadGeneration;
     const settings = config.sharedResources || {};
     const status = document.getElementById("shared-resources-status");
+    const reportStatus = (message, technical) => {
+      status.textContent = message;
+      setText("shared-resources-technical", technical);
+    };
     const editLink = document.getElementById("shared-resources-edit");
     const button = document.getElementById("shared-resources-refresh");
     const spreadsheetId = spreadsheetIdFrom(settings.spreadsheetUrl);
@@ -2873,7 +2763,7 @@
     button.disabled = !connected;
     if (!connected) {
       sharedResourceRecords = [];
-      status.textContent = "Shared Google resources are not connected. Bundled shared links are shown; annual actions use Year Settings. Repository configuration is the interim shared-link route. My links are personal to this browser.";
+      reportStatus("Using default chapter links.", "The shared Google sheet is not configured. Annual links come from Year Settings. My links are stored only in this browser.");
       return;
     }
     const sourceKey = `${spreadsheetId}:${settings.sheetTab}`;
@@ -2881,7 +2771,7 @@
     try { cache = window.ASME_SHARED_RESOURCES.readCache(localStorage.getItem(sharedResourcesCacheKey), sourceKey); } catch (_) { /* Storage may be unavailable. */ }
     if (sharedResourceSnapshot?.sourceKey === sourceKey) cache = sharedResourceSnapshot;
     sharedResourceRecords = cache?.records || [];
-    status.textContent = cache ? `Checking Google; showing stale shared resources from ${new Date(cache.checkedAt).toLocaleString()}.` : "Checking Google; bundled shared resources are shown until a valid response arrives.";
+    reportStatus("Checking shared links…", cache ? `Showing links last checked ${formatCompactDate(cache.checkedAt)}.` : "Showing bundled defaults until Google responds.");
     refreshPersonalizedResources();
     try {
       const table = await queryPublicSheet(spreadsheetId, settings.sheetTab, "select A,B,C,D,E,F,G,H");
@@ -2892,10 +2782,12 @@
       sharedResourceSnapshot = { version: 1, sourceKey, checkedAt, records };
       let stored = true;
       try { localStorage.setItem(sharedResourcesCacheKey, JSON.stringify({ version: 1, sourceKey, checkedAt, records })); } catch (_) { stored = false; }
-      status.textContent = `Shared Google resource response checked ${new Date(checkedAt).toLocaleString()}. ${records.length} records; missing IDs use bundled defaults. Roles guide presentation only.${stored ? "" : " Browser cache unavailable."} This read does not confirm a Google save or other consumers.`;
+      const checkedTime = new Intl.DateTimeFormat("en-US", { hour: "numeric", minute: "2-digit" }).format(checkedAt);
+      reportStatus(`Links updated ${checkedTime}.`, `Shared Google response checked ${formatCompactDate(checkedAt)}. ${countLabel(records.length, "record")}. Missing IDs use bundled defaults. Roles guide presentation only.${stored ? "" : " Browser cache unavailable."} This read does not confirm a Google save or other consumers.`);
     } catch (_) {
       if (generation !== sharedResourceLoadGeneration) return;
-      status.textContent = cache ? `Google resources unavailable or invalid. Stale shared resources from ${new Date(cache.checkedAt).toLocaleString()} remain, including disabled records. Inspect Google and retry.` : "Google resources unavailable or invalid. Bundled defaults are shown; shared changes and disables cannot be confirmed. Inspect Google and retry.";
+      reportStatus(cache ? "Couldn’t refresh links. Showing the last checked list." : "Couldn’t refresh links. Showing default chapter links.",
+        cache ? `The Google response was unavailable or invalid. Links last checked ${formatCompactDate(cache.checkedAt)} remain, including disabled records.` : "The Google response was unavailable or invalid. Bundled defaults are shown. Shared updates and disabled links cannot be confirmed.");
     }
     refreshPersonalizedResources();
   }
@@ -3118,13 +3010,13 @@
         : { available: false, error: "The sanitized budget feed could not be loaded." };
       const budgetNeedsAttention = !budget.available ||
         (Array.isArray(budget.qualityMessages) && budget.qualityMessages.length > 0);
-      const budgetHealthDetail = !budget.available
-        ? budget.error
-        : budgetNeedsAttention
-          ? budget.qualityMessages.join(" ")
-          : `Aggregate-only financial totals connected${
-              budget.freshnessNotice ? `. ${budget.freshnessNotice}` : ""
-            }`;
+      const budgetHealth = {
+        label: "Budget feed",
+        status: budgetNeedsAttention ? "ACTION" : "LIVE",
+        detail: !budget.available ? "Budget totals aren’t available."
+          : budgetNeedsAttention ? "Ask the Treasurer to check these totals." : "Budget totals are available.",
+        technicalDetail: budget.available ? budget.qualityMessages?.join(" ") || budget.freshnessNotice : budget.error,
+      };
       if (attendanceResult.status !== "fulfilled") {
         const message = attendanceResult.reason?.message ===
           "The public point system is not LIVE; attendance data is hidden."
@@ -3135,12 +3027,16 @@
         activeBudget = budget;
         renderUpcomingEvents(calendar.events.slice(0, 5));
         renderBudget(budget, source);
-        renderHealth([{ label: "Dashboard data", status: "ACTION", detail: message }, calendar.health, social.health, {
-          label: "Budget feed", status: budgetNeedsAttention ? "ACTION" : "LIVE",
-          detail: budgetHealthDetail,
-        }]);
+        activeHealth = [{ label: "Dashboard data", status: "ACTION", detail: message }, calendar.health, social.health, budgetHealth];
         activeRolePriorities = social.priorities || [];
-        renderOperations([{ severity: "warning", title: "Attendance data unavailable", detail: `${message} Try again. If the problem continues, check export sharing, System_Status and import authorization.`, actionLabel: "Open public export", actionUrl: publicSheetLink(source.attendanceSheetUrl), retryDashboard: true }, ...calendar.operations, ...social.operations]);
+        renderOperations([{
+          severity: "warning", system: "Dashboard data", title: "Attendance data unavailable",
+          detail: `${message} Try again, or ask the attendance lead to check the connection.`,
+          technicalDetail: "Check export sharing, System_Status, and import authorization.",
+          actionLabel: "Open attendance summary", actionUrl: publicSheetLink(source.attendanceSheetUrl),
+          retryDashboard: true,
+        }, ...calendar.operations, ...social.operations]);
+        renderHealth(activeHealth);
         renderRoleExperience();
         return;
       }
@@ -3152,11 +3048,7 @@
         ...(data.health || []),
         calendar.health,
         social.health,
-        {
-          label: "Budget feed",
-          status: budgetNeedsAttention ? "ACTION" : "LIVE",
-          detail: budgetHealthDetail || "Sanitized budget feed unavailable",
-        },
+        budgetHealth,
       ];
       data.operations = [
         ...(data.operations || []).map((item) => ({
@@ -3175,10 +3067,10 @@
       if (budgetNeedsAttention && source.budgetExportSheetUrl) {
         data.operations.push({
           severity: "warning",
+          system: "Budget feed",
           title: "Budget summary needs attention",
-          detail:
-            budgetHealthDetail ||
-            "The Hub could not read the aggregate-only budget export. The private transaction workbook remains unaffected.",
+          detail: "Open the budget tracker to check the totals, or ask the Treasurer to review the connection.",
+          technicalDetail: budgetHealth.technicalDetail,
           actionLabel: "Open budget tracker",
           actionUrl: publicSheetLink(source.budgetTrackerUrl) || "#resources",
         });
@@ -3211,25 +3103,10 @@
     // Replace every loading description together; no cached chart may reappear on resize.
     clearDashboardState(message, getYearSource() || {});
     document.getElementById("last-updated").textContent = "Data unavailable";
-    const operations = document.getElementById("operations-list");
-    const item = document.createElement("article");
-    item.className = "operation-item is-warning";
-    const title = document.createElement("strong");
-    title.textContent = "Dashboard source unavailable";
-    const detail = document.createElement("p");
-    detail.textContent = message;
-    item.append(title, detail);
-    item.append(createDashboardRetry());
-    operations.replaceChildren(item);
-    document.getElementById("operations-count").textContent = "1 item";
-    document.getElementById("nav-alert-count").textContent = "1";
-    renderHealth([
-      {
-        label: "Dashboard data",
-        status: "ACTION",
-        detail: message,
-      },
-    ]);
+    renderOperations([{ severity: "warning", system: "Dashboard data", title: "Attendance data unavailable", detail: message, retryDashboard: true }]);
+    activeHealth = [{ label: "Dashboard data", status: "ACTION", detail: message }];
+    renderHealth(activeHealth);
+    renderRoleExperience();
     elements.periodFilter.disabled = true;
     setReportControlsDisabled(true);
   }
@@ -3259,8 +3136,8 @@
     renderSelectedPeriod();
     renderBudget(data.budget || {}, source);
     renderUpcomingEvents((data.upcomingEvents || []).slice(0, 5));
-    renderHealth(data.health || []);
     renderOperations(data.operations || []);
+    renderHealth(data.health || []);
     renderRoleExperience();
   }
 
@@ -3417,12 +3294,10 @@
         latestActive ? "month" : "year",
       );
       setText("period-summary", "All available activity");
-      setText(
-        "period-detail",
-        [...months, ...(data.semesterMetrics || [])].some((item) => !item.unavailable)
-          ? "Use an available semester or month preset for a focused meeting review."
-          : "Showing year-to-date totals. Semester and month reporting are unavailable.",
-      );
+      const anyPeriodAvailable = [...months, ...(data.semesterMetrics || [])].some((item) => !item.unavailable);
+      setText("period-detail", anyPeriodAvailable ? "" : "Month and semester totals aren’t available.");
+      const detail = document.getElementById("period-detail");
+      if (detail) detail.hidden = anyPeriodAvailable;
       return;
     }
 
@@ -3460,6 +3335,8 @@
     if (data.meta?.eventMetricsAvailable === false) renderEventMetricsUnavailable();
     renderHealthInsight(period, previous, kind);
     setText("period-summary", label);
+    const detail = document.getElementById("period-detail");
+    if (detail) detail.hidden = false;
     setText(
       "period-detail",
       period.eventsHeld
@@ -3533,9 +3410,6 @@
     setText("kpi-unique-attendees", formatNumber(kpis.uniqueAttendees));
     setText("kpi-total-checkins", formatNumber(kpis.totalCheckIns));
     setText("kpi-events-held", formatNumber(kpis.eventsHeld));
-    setText("hero-kpi-unique", formatNumber(kpis.uniqueAttendees));
-    setText("hero-kpi-checkins", formatNumber(kpis.totalCheckIns));
-    setText("hero-kpi-events", formatNumber(kpis.eventsHeld));
     setText(
       "kpi-average-turnout",
       hasMetric(kpis.averageTurnout)
@@ -3623,6 +3497,11 @@
     }
   }
 
+  function budgetFundingIsConfirmed(budget) {
+    // A historical plan only becomes spendable after an explicit confirmation.
+    return /^confirmed$/i.test(String(budget.fundingModelStatus || "").trim());
+  }
+
   function renderBudget(budget, source = {}) {
     const trackerLink = document.getElementById("budget-tracker-link");
     if (trackerLink) {
@@ -3632,6 +3511,11 @@
       trackerLink.rel = url.startsWith("#") ? "" : "noopener";
     }
 
+    const budgetDetails = document.getElementById("budget-technical");
+    const writeBudgetDetails = (text) => {
+      if (budgetDetails) budgetDetails.hidden = !text;
+      setText("budget-technical-copy", text);
+    };
     if (!budget.available) {
       [
         "budget-approved-income",
@@ -3641,23 +3525,21 @@
         "budget-used-rate",
       ].forEach((id) => setText(id, "—"));
       setText("budget-period", source.label || "Not connected");
-      setText("budget-planned-context", "Aggregate feed unavailable");
-      setText(
-        "budget-freshness",
-        budget.error || "No sanitized budget feed is configured for this year.",
-      );
+      setText("budget-planned-context", "Budget totals unavailable");
+      setText("budget-freshness", budget.error?.startsWith("Loading ") ? budget.error : "Budget totals aren’t available for this year.");
+      writeBudgetDetails(budget.error?.startsWith("Loading ") ? "" : budget.error || "No public budget export is configured.");
       const emptyFill = document.getElementById("budget-progress-fill");
       if (emptyFill) emptyFill.style.width = "0%";
       const emptyProgress = emptyFill?.parentElement;
       if (emptyProgress) emptyProgress.setAttribute("aria-valuenow", "0");
       document.getElementById("budget-usage-card")?.classList.remove("is-warning");
       document.getElementById("budget-remaining-card")?.classList.remove("is-warning");
-      setText("budget-remaining-label", "Remaining authority");
+      setText("budget-remaining-label", "Left to spend");
       setText("budget-used-label", "Budget used");
       const unavailableContext = document.getElementById("budget-used-context");
       if (unavailableContext) unavailableContext.hidden = true;
       if (emptyProgress) emptyProgress.hidden = false;
-      renderBudgetCategories([], { unavailableMessage: budget.error || "Category data unavailable. Check the public budget export." });
+      renderBudgetCategories([], { unavailableMessage: "Spending by category isn’t available." });
       return;
     }
 
@@ -3669,12 +3551,7 @@
     const remainingBudget = metricNumber(budget.remainingBudget);
     const usageMetricsAvailable =
       percent !== null && plannedBudget !== null && plannedBudget > 0;
-    // "Ready" and other intermediate tracker states are deliberately not
-    // sufficient here. The Hub may show authority metrics only after an
-    // accountable reviewer has published the exact `Confirmed` status.
-    const fundingIsConfirmed = /^confirmed$/i.test(
-      String(budget.fundingModelStatus || "").trim(),
-    );
+    const fundingIsConfirmed = budgetFundingIsConfirmed(budget);
     const boundedPercent = usageMetricsAvailable
       ? Math.max(0, Math.min(100, percent))
       : 0;
@@ -3682,9 +3559,6 @@
     const qualityMessages = Array.isArray(budget.qualityMessages)
       ? budget.qualityMessages.filter(Boolean)
       : [];
-    const planIsLegacy = !fundingIsConfirmed || /legacy/i.test(
-      budget.fundingModelStatus,
-    );
 
     setText("budget-period", budget.academicYear || source.label || "Current year");
     setText("budget-approved-income", money(budget.approvedIncome));
@@ -3704,10 +3578,8 @@
       plannedBudget === null
         ? "Budget data is incomplete"
         : needsBudgetPlan
-        ? "Funding authority needs confirmation"
-        : `Of ${money(budget.plannedBudget)} ${
-            planIsLegacy ? "legacy planned" : "planned authority"
-          }`,
+        ? "Confirm the budget plan"
+        : `Of ${money(budget.plannedBudget)} planned`,
     );
 
     const fill = document.getElementById("budget-progress-fill");
@@ -3727,48 +3599,32 @@
     );
     setText(
       "budget-remaining-label",
-      planIsLegacy ? "Legacy plan remaining" : "Remaining authority",
+      fundingIsConfirmed ? "Left to spend" : "Planned balance",
     );
-    setText(
-      "budget-used-label",
-      percent === null || plannedBudget === null
-        ? "Budget data"
-        : needsBudgetPlan
-          ? "Funding confirmation"
-        : planIsLegacy
-          ? "Legacy plan used"
-          : "Authority used",
-    );
+    setText("budget-used-label", "Budget used");
     if (usageContext) {
       usageContext.hidden = !needsBudgetPlan;
       usageContext.textContent = percent === null || plannedBudget === null
-        ? "Budget data is incomplete; repair the public export"
+        ? "Some budget totals are missing"
         : approvedExpenses !== null
-        ? `${money(approvedExpenses)} approved spending while funding authority is unconfirmed`
-        : "Confirm funding authority before calculating budget usage";
+        ? `${money(approvedExpenses)} spent. The budget plan needs confirmation.`
+        : "Confirm the budget plan to see how much is used.";
     }
     renderBudgetCategories(budget.categories || [], { fundingIsConfirmed });
 
     const updated = budget.updatedAt ? new Date(budget.updatedAt) : null;
     const freshness = updated && !Number.isNaN(updated.getTime())
       ? `${
-          budget.updatedAtKind === "source" ? "Source updated" : "Export refreshed"
+          budget.updatedAtKind === "source" ? "Budget updated" : "Totals refreshed"
         } ${new Intl.DateTimeFormat("en-US", {
           month: "short",
           day: "numeric",
           hour: "numeric",
           minute: "2-digit",
         }).format(updated)}`
-      : "No verifiable source or export timestamp";
-    setText(
-      "budget-freshness",
-      Array.from(new Set([
-        "Aggregate-only totals",
-        freshness,
-        budget.freshnessNotice,
-        ...qualityMessages,
-      ].filter(Boolean))).join(" · "),
-    );
+      : "Update time unavailable";
+    setText("budget-freshness", qualityMessages.length ? `${freshness} · Ask the Treasurer to review these totals.` : freshness);
+    writeBudgetDetails([budget.freshnessNotice, ...qualityMessages].filter(Boolean).join(" · "));
   }
 
   function renderBudgetCategories(categories, { fundingIsConfirmed = false, unavailableMessage = "" } = {}) {
@@ -3961,7 +3817,7 @@
     const legend = document.getElementById("attendance-chart-legend");
     const summary = document.getElementById("trend-summary");
     const chartDescription = items.length
-      ? `Attendance for ${periodLabel || "the selected academic year"}: ${items.map((item) => `${item.label}, ${formatNumber(item.attendance)} check-ins`).join("; ")}.`
+      ? `Attendance for ${periodLabel || "the selected academic year"}: ${items.map((item) => `${item.label}, ${countLabel(item.attendance, "check-in")}`).join("; ")}.`
       : `No recorded attendance for ${periodLabel || "the selected academic year"} yet.`;
     svg.setAttribute("aria-label", chartDescription);
     setText("attendance-chart-desc", chartDescription);
@@ -4147,7 +4003,7 @@
         role: "button",
         tabindex: "0",
         class: "chart-event-point",
-        "aria-label": `Event ${index + 1}: ${items[index].label}, ${dateLabel(items[index])}, ${formatNumber(values[index])} check-ins`,
+        "aria-label": `Event ${index + 1}: ${items[index].label}, ${dateLabel(items[index])}, ${countLabel(values[index], "check-in")}`,
         "aria-pressed": "false",
       });
       const hitWidth = Math.min(44, xStep);
@@ -4183,8 +4039,8 @@
     legend.textContent = "Events in date order. Tap a point or choose an event below for details.";
 
     summary.textContent = periodLabel
-      ? `${items.length} event${items.length === 1 ? "" : "s"} · ${periodLabel}`
-      : `${items.length} recent event${items.length === 1 ? "" : "s"}`;
+      ? `${countLabel(items.length, "event")} · ${periodLabel}`
+      : countLabel(items.length, "recent event");
   }
 
   const attendanceChartElement = document.getElementById("attendance-chart");
@@ -4211,6 +4067,7 @@
     container.classList.remove("is-positive", "is-watch", "is-alert", "is-neutral");
 
     if (!period) {
+      container.hidden = false;
       container.classList.add("is-neutral");
       status.textContent = "Chapter pulse";
       copy.textContent =
@@ -4226,13 +4083,10 @@
       Number(previous?.repeatAttendanceRate) || 0,
     );
     if (kind === "year") {
-      container.classList.add(checkIns || participants || Number(period.eventsHeld) ? "is-positive" : "is-neutral");
-      status.textContent = checkIns || participants || Number(period.eventsHeld) ? "Year-to-date activity" : "No activity yet";
-      copy.textContent = checkIns || participants || Number(period.eventsHeld)
-        ? `${formatNumber(participants)} participants and ${formatNumber(checkIns)} check-ins this academic year${period.eventsHeld == null ? "; event totals are unavailable" : ` across ${formatNumber(period.eventsHeld)} events`}. Period comparisons require available month or semester reporting.`
-        : "No attendance activity is recorded for this academic year yet. Confirm upcoming events and attendance forms are ready.";
+      container.hidden = true;
       return;
     }
+    container.hidden = false;
     const comparison = previousCheckIns
       ? Math.round(((checkIns - previousCheckIns) / previousCheckIns) * 100)
       : null;
@@ -4263,22 +4117,14 @@
       return;
     }
 
-    const turnoutText =
-      comparison === null
-        ? `${formatNumber(checkIns)} check-ins establish the first ${kind} baseline`
-        : `${formatNumber(checkIns)} check-ins are ${
-            comparison >= 0 ? "up" : "down"
-          } ${Math.abs(comparison)}% from the prior ${kind}`;
-    const topEventText = period.topEventName
-      ? `${period.topEventName} led turnout with ${formatNumber(
-          period.topEventAttendance,
-        )} check-in${period.topEventAttendance === 1 ? "" : "s"}.`
-      : "No top event is available yet.";
-    const repeatText =
-      participants >= minimumReliableSample
-        ? `repeat participation is ${repeatRate}%`
-        : `repeat participation will be shown after ${minimumReliableSample} participants`;
-    copy.textContent = `${turnoutText}; ${repeatText}. ${topEventText}`;
+    const turnoutText = comparison === null
+      ? `This is the first ${kind} with recorded activity.`
+      : `Check-ins are ${comparison >= 0 ? "up" : "down"} ${Math.abs(comparison)}% from the prior ${kind}.`;
+    const repeatText = participants >= minimumReliableSample && previous
+      ? repeatRate === previousRepeat ? " The return rate held steady."
+        : repeatRate > previousRepeat ? " More attendees came back." : " Fewer attendees came back."
+      : "";
+    copy.textContent = turnoutText + repeatText;
   }
 
   function renderParticipationFunnel(kpis, periodLabel) {
@@ -4467,7 +4313,7 @@
     donut.setAttribute(
       "aria-label",
       items.length
-        ? items.map((item) => `${item.name}: ${item.count} check-ins`).join(", ")
+        ? items.map((item) => `${item.name}: ${countLabel(item.count, "check-in")}`).join(", ")
         : "No event type data",
     );
     setText("donut-total", formatNumber(total));
@@ -4493,7 +4339,7 @@
         );
         const small = document.createElement("small");
         small.textContent = hasMetric(item.events)
-          ? `· ${formatNumber(item.events)} events`
+          ? `· ${countLabel(item.events, "event")}`
           : "· public total";
         values.append(small);
 
@@ -4561,64 +4407,12 @@
   }
 
   function renderOperations(items) {
-    const container = document.getElementById("operations-list");
-    const actionableItems = actionableOperations(items);
-    const actionable = actionableItems.length;
-    setText(
-      "operations-count",
-      `${actionable} open item${actionable === 1 ? "" : "s"}`,
-    );
-    setText("nav-alert-count", String(actionable));
-    setText(
-      "overview-attention-count",
-      actionable
-        ? `${actionable} open item${actionable === 1 ? "" : "s"}`
-        : "All clear",
-    );
-
-    container.replaceChildren(
-      ...(actionableItems.length
-        ? actionableItems
-        : [
-            {
-              severity: "success",
-              title: "No open operational items",
-              detail: "Connected systems are not reporting any action items.",
-            },
-          ]).map((item) => {
-        const article = document.createElement("article");
-        article.className = `operation-item is-${item.severity || "info"}`;
-
-        const title = document.createElement("strong");
-        title.textContent = item.title;
-        const detail = document.createElement("p");
-        detail.textContent = item.detail;
-        article.append(title, detail);
-
-        const action = document.createElement("a");
-        if (item.actionLabel && setSafeHref(action, item.actionUrl)) {
-          action.append(
-            document.createTextNode(item.actionLabel),
-            createHubIcon(
-              item.actionUrl.startsWith("#") ? "arrow-right" : "external",
-            ),
-          );
-          if (item.actionUrl === "#year-settings") {
-            action.addEventListener("click", (event) => {
-              event.preventDefault();
-              openSettings();
-            });
-          } else if (!item.actionUrl.startsWith("#")) {
-            action.target = "_blank";
-            action.rel = "noopener";
-          }
-          article.append(action);
-        }
-
-        if (item.retryDashboard) article.append(createDashboardRetry());
-        return article;
-      }),
-    );
+    activeOperations = items;
+    const count = actionableOperations(items).length;
+    setText("operations-count", countLabel(count, "open item"));
+    setText("nav-alert-count", String(count));
+    const link = document.getElementById("health-priorities-link");
+    if (link) link.hidden = count === 0;
   }
 
   function renderHealth(items) {
@@ -4626,6 +4420,17 @@
     const attentionContainer = document.getElementById("health-attention-grid");
     const healthySystems = document.getElementById("healthy-systems");
     if (!healthyContainer || !attentionContainer || !healthySystems) return;
+    const openItems = actionableOperations(activeOperations);
+    const inPriorities = (item) => item.status !== "LIVE" && openItems.some((operation) =>
+      operation.system === item.label || (item.detail && operation.detail === item.detail)
+    );
+    const seePriorities = () => {
+      const link = document.createElement("a");
+      link.className = "health-item-priority";
+      link.textContent = "See priorities";
+      setSafeHref(link, "#role-priorities");
+      return link;
+    };
     const createHealthItem = (item) => {
       const article = document.createElement("article");
       const status = String(item.status || "NOTICE").toLowerCase();
@@ -4638,7 +4443,8 @@
       header.append(title, pill);
       const detail = document.createElement("p");
       detail.textContent = item.detail || "No detail provided";
-      article.append(header, detail);
+      if (item.technicalDetail) detail.title = item.technicalDetail;
+      article.append(header, inPriorities(item) ? seePriorities() : detail);
       return article;
     };
     const healthy = items.filter(
@@ -4667,7 +4473,7 @@
         label.textContent = item.label;
         const status = document.createElement("span");
         status.textContent = isHealthy ? "Healthy" : (item.detail || "Status unavailable");
-        row.append(label, status);
+        row.append(label, inPriorities(item) ? seePriorities() : status);
         return row;
       }));
     }
@@ -4787,9 +4593,7 @@
         selectedCategory !== "all" || terms.length > 0;
     }
     if (elements.resourceCount) {
-      elements.resourceCount.textContent = `${visibleResources.length} resource${
-        visibleResources.length === 1 ? "" : "s"
-      }`;
+      elements.resourceCount.textContent = countLabel(visibleResources.length, "resource");
     }
     if (!visibleResources.length) {
       const empty = document.createElement("section");
@@ -4970,9 +4774,11 @@
     let navigationTargetId = "";
     let navigationTimer = 0;
 
+    const navigationSection = (id) => id === "role-priorities" ? "overview" : id;
+
     const setActiveNavigation = (sectionId) => {
       navLinks.forEach((link) => {
-        const isActive = link.getAttribute("href") === `#${sectionId}`;
+        const isActive = link.getAttribute("href") === `#${navigationSection(sectionId)}`;
         link.classList.toggle("is-active", isActive);
         if (isActive) {
           link.setAttribute("aria-current", "location");
@@ -4989,7 +4795,7 @@
         const sectionIds = String(group.dataset.mobileSections || "").split(/\s+/);
         group.classList.toggle(
           "is-mobile-active",
-          !isMobile || sectionIds.includes(sectionId),
+          !isMobile || sectionIds.includes(navigationSection(sectionId)),
         );
       });
     };
@@ -5056,7 +4862,7 @@
     document.querySelectorAll('a[href^="#"]').forEach((link) => {
       if (navLinks.includes(link)) return;
       const sectionId = link.getAttribute("href").slice(1);
-      if (!sections.some((section) => section.id === sectionId)) return;
+      if (!sections.some((section) => section.id === navigationSection(sectionId))) return;
       link.addEventListener("click", (event) => {
         event.preventDefault();
         navigateToSection(sectionId);
@@ -5113,6 +4919,10 @@
     if (typeof value !== "number" && typeof value !== "string") return null;
     const numericValue = Number(value);
     return Number.isFinite(numericValue) ? numericValue : null;
+  }
+
+  function countLabel(count, singular, plural = `${singular}s`) {
+    return `${formatNumber(count)} ${Number(count) === 1 ? singular : plural}`;
   }
 
   function formatNumber(value) {
@@ -5655,7 +5465,6 @@
     // Decide from local session state before any remote settings/resource waits.
     // The initial HTML keeps sign-in hidden behind a neutral loading screen.
     if (!isUnlocked()) showGate();
-    showRandomMeetingQuote();
     populateOfficerRoles();
     populatePersonalRoleControls();
     applyOfficerRole(localStorage.getItem(roleStorageKey) || "all", {

@@ -1224,7 +1224,12 @@ if (section) {
     $("transition-summary").hidden = true;
     $("transition-readiness").hidden = true;
     $("transition-summary").textContent = `${progress.run.mode === "rehearsal" ? "Private rehearsal" : "Officer handoff"}: ${completed} of ${TRANSITION_STEPS.length} steps ${progress.run.mode === "rehearsal" ? "finished (including the activation skip when practice is complete)" : "complete"}. ${progress.run.mode === "rehearsal" ? "Cleanup" : "Records and access review"}: ${checkLabels[checkOf("V16")]}. ${progress.run.mode === "rehearsal" ? "Practice results" : "Incoming acceptance"}: ${checkLabels[checkOf("V17")]}. ${summary.stepCounts.blocked || summary.stepCounts.failed ? "Open the unfinished steps to resolve their blockers." : "Results are saved on this device."}`;
-    $("transition-launch-summary").textContent = `${progress.run.name} · ${selectedYear.replace("-", "–")}: ${summary.completedItems}/${summary.totalItems} tasks complete · ${progress.run.mode === "rehearsal" ? summary.rehearsal.eligible ? "GO — private rehearsal complete; production activation excluded" : "Private rehearsal not complete" : summary.launch.eligible ? "production prerequisites reported passed; coordinator approval required" : "Handoff reviews incomplete"}.`;
+    const launchMeter = $("transition-launch-progress");
+    launchMeter.max = summary.totalItems;
+    launchMeter.value = summary.completedItems;
+    const shortYear = selectedYear.replace(/-(\d{2})(\d{2})$/, "–$2");
+    const runLabel = progress.run.mode === "rehearsal" ? "Practice run" : "Real handoff";
+    $("transition-launch-summary").textContent = `${runLabel} for ${shortYear} · ${summary.completedItems} of ${summary.totalItems} tasks done`;
     // One link editor stays at the bottom for the currently selected checklist.
     for (const label of annualLabels.values()) annualForm.append(label);
     for (const label of mockLabels.values()) { label.hidden = progress.run.mode !== "rehearsal"; annualForm.append(label); }

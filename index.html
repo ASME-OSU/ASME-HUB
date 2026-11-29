@@ -28,10 +28,10 @@
   <link rel="icon" href="assets/hub-mark.svg?v=20260801b" type="image/svg+xml" sizes="any">
   <link rel="alternate icon" href="assets/icons/icon-192.png?v=20260919b" type="image/png">
   <link rel="apple-touch-icon" sizes="180x180" href="assets/icons/apple-touch-icon.png?v=20260919b">
-  <link rel="stylesheet" href="assets/css/styles.css?v=20261128a">
-  <link rel="stylesheet" href="assets/css/meeting.css?v=20261107d">
-  <link rel="stylesheet" href="assets/css/transition.css?v=20261128a">
-  <link rel="stylesheet" href="assets/css/dark-readability.css?v=20261103b">
+  <link rel="stylesheet" href="assets/css/styles.css?v=20261128p1">
+  <link rel="stylesheet" href="assets/css/meeting.css?v=20261128p1">
+  <link rel="stylesheet" href="assets/css/transition.css?v=20261128p1">
+  <link rel="stylesheet" href="assets/css/dark-readability.css?v=20261128p1">
 </head>
 <body>
   <svg class="svg-sprite" aria-hidden="true">
@@ -273,18 +273,10 @@
         </section>
         <section class="hero-panel dashboard-section" id="overview" data-mobile-sections="overview">
           <div>
-            <div class="hero-role-line">
-              <p class="eyebrow"><span id="hero-role-label">All officers</span> briefing</p>
-              <span class="role-persistence-note">Saved in this browser</span>
-            </div>
-            <h1 id="hero-briefing-title">Your chapter briefing is loading.</h1>
-            <p class="hero-copy" id="hero-briefing-copy">Track participation, spot operational issues, and jump into the tools your team uses every week.</p>
-            <p class="hero-motto" id="hero-quote">Good decisions start with a clear view.</p>
-            <div class="hero-kpi-strip" aria-label="Headline chapter metrics">
-              <span><small>Attendees</small><strong id="hero-kpi-unique">—</strong></span>
-              <span><small>Check-ins</small><strong id="hero-kpi-checkins">—</strong></span>
-              <span><small>Events held</small><strong id="hero-kpi-events">—</strong></span>
-            </div>
+            <p class="eyebrow" id="hero-role-label">All officers</p>
+            <h1 id="hero-briefing-title">Chapter briefing</h1>
+            <p class="hero-copy" id="hero-briefing-copy">Checking for open items…</p>
+            <ul class="hero-action-list" id="hero-action-list" aria-label="Top action items" hidden></ul>
           </div>
           <div class="hero-status-grid">
             <div class="freshness-card">
@@ -294,13 +286,6 @@
                 <strong id="last-updated">Loading…</strong>
               </span>
             </div>
-            <a class="attention-card" href="#operations">
-              <span aria-hidden="true"><svg class="ui-icon"><use href="#icon-alert"></use></svg></span>
-              <span>
-                <small>Needs attention</small>
-                <strong id="overview-attention-count">Checking…</strong>
-              </span>
-            </a>
           </div>
         </section>
 
@@ -311,7 +296,6 @@
               <p class="eyebrow">Meeting snapshot</p>
               <h2 id="overview-band-title">Chapter pulse</h2>
             </div>
-            <p>Start here for the current review period, priority signals, and headline metrics.</p>
           </header>
 
         <section class="period-toolbar" aria-labelledby="period-filter-label">
@@ -323,7 +307,7 @@
           </div>
           <div class="period-summary" aria-live="polite">
             <strong id="period-summary">All available activity</strong>
-            <span id="period-detail">Compare monthly attendance, turnout, and retention.</span>
+            <span id="period-detail" hidden></span>
           </div>
         </section>
 
@@ -401,14 +385,13 @@
           </div>
           <div class="command-center-grid">
             <div class="command-card-stack">
-            <section class="command-card command-card-role" id="briefing-role-card" aria-labelledby="briefing-role-title">
+            <section class="command-card command-card-role" id="briefing-role-card" aria-labelledby="briefing-role-title" hidden>
               <div class="command-card-heading">
                 <div>
                   <p class="eyebrow">Role snapshot</p>
                   <h4 id="briefing-role-title">Chapter pulse</h4>
                 </div>
               </div>
-              <p class="role-snapshot-copy" id="briefing-role-copy">A concise view of what matters most for this role.</p>
               <div class="role-snapshot-metrics" id="briefing-role-metrics"></div>
             </section>
             <section class="command-card command-card-personal is-empty" id="personal-priorities-card" aria-labelledby="personal-priorities-title">
@@ -432,11 +415,10 @@
               </div>
               <div class="briefing-event-list" id="briefing-upcoming-events"></div>
             </section>
-            <section class="command-card command-card-priorities" aria-labelledby="briefing-priorities-title">
+            <section class="command-card command-card-priorities" id="role-priorities" aria-labelledby="briefing-priorities-title">
               <div class="command-card-heading">
                 <div>
-                  <p class="eyebrow">Role priorities</p>
-                  <h4 id="briefing-priorities-title">Needs follow-through</h4>
+                  <h4 id="briefing-priorities-title">Role priorities</h4>
                 </div>
                 <span class="panel-chip panel-chip-alert" id="briefing-priority-count">0 open</span>
               </div>
@@ -476,7 +458,6 @@
               <p class="eyebrow">Participation review</p>
               <h2 id="analytics-band-title">Events and members</h2>
             </div>
-            <p>Explore turnout, event mix, retention, and the activities driving engagement.</p>
           </header>
 
         <div class="dashboard-grid dashboard-grid-primary" id="events">
@@ -632,7 +613,6 @@
               <p class="eyebrow">Financial oversight</p>
               <h2 id="finance-band-title">Finances</h2>
             </div>
-            <p>Review approved activity, pending items, and remaining budget at a glance.</p>
           </header>
 
         <div class="panel budget-panel" aria-labelledby="budget-title">
@@ -663,7 +643,7 @@
               <small>Awaiting review</small>
             </article>
             <article class="budget-kpi-card" id="budget-remaining-card">
-              <span id="budget-remaining-label">Remaining authority</span>
+              <span id="budget-remaining-label">Left to spend</span>
               <strong id="budget-remaining">—</strong>
               <small id="budget-planned-context">Of — planned</small>
             </article>
@@ -708,10 +688,18 @@
               <div class="budget-category-bars" id="budget-category-bars">
                 <p class="budget-empty-state">Add category budgets to see pacing.</p>
               </div>
-              <p class="panel-footnote" id="budget-category-plan-source">Category planned amounts come from Budget_Public. The standard export uses Category Budgets when funding is Confirmed and the legacy Budgets table otherwise. The tracker Dashboard’s old category plan remains a separate reference. A dash in this Hub means the amount is unavailable, not zero.</p>
+              <p class="panel-footnote" id="budget-category-plan-source">Planned amounts come from the budget tracker. A dash means no data, not $0.</p>
+              <details class="technical-details">
+                <summary>Technical details</summary>
+                <p>Budget_Public uses Category Budgets when funding is Confirmed and the legacy Budgets table otherwise. The tracker’s Dashboard tab has a separate historical plan.</p>
+              </details>
             </section>
           </div>
-          <p class="panel-footnote budget-footnote" id="budget-freshness">Loading the aggregate-only budget feed…</p>
+          <p class="panel-footnote budget-footnote" id="budget-freshness">Loading budget totals…</p>
+          <details class="technical-details" id="budget-technical" hidden>
+            <summary>Technical details</summary>
+            <p id="budget-technical-copy"></p>
+          </details>
         </div>
         </section>
 
@@ -722,19 +710,7 @@
               <p class="eyebrow">Officer systems</p>
               <h2 id="operations-band-title">Operations</h2>
             </div>
-            <p>Confirm connected tools are healthy, then resolve the items that need attention.</p>
           </header>
-
-        <section class="panel operations-panel">
-          <div class="panel-heading">
-            <div>
-              <p class="eyebrow">Needs attention</p>
-              <h2>Operations queue</h2>
-            </div>
-            <span class="panel-chip panel-chip-alert" id="operations-count">0 items</span>
-          </div>
-          <div class="operations-list" id="operations-list"></div>
-        </section>
 
         <section class="panel health-panel" aria-labelledby="health-title">
           <div class="panel-heading">
@@ -744,6 +720,9 @@
             </div>
             <span class="meeting-health-status" id="meeting-health-status" role="status">Checking…</span>
           </div>
+          <a class="text-link health-priority-link" id="health-priorities-link" href="#role-priorities" hidden>
+            <span id="operations-count">0 open items</span> · Go to priorities <svg class="ui-icon" aria-hidden="true"><use href="#icon-arrow-right"></use></svg>
+          </a>
           <div class="meeting-system-list" id="meeting-system-list" aria-live="polite"></div>
           <div class="health-grid health-attention-grid" id="health-attention-grid"></div>
           <details class="healthy-systems" id="healthy-systems">
@@ -768,7 +747,11 @@
               <button class="secondary-button resource-manager-button" id="manage-custom-links" type="button"><svg class="ui-icon" aria-hidden="true"><use href="#icon-plus"></use></svg> Add or manage my links</button>
             </div>
           </div>
-          <p id="shared-resources-status" role="status">Shared Google resources are not connected.</p>
+          <p id="shared-resources-status" role="status">Checking shared links…</p>
+          <details class="technical-details">
+            <summary>Technical details</summary>
+            <p id="shared-resources-technical"></p>
+          </details>
           <details class="settings-edit-guidance">
             <summary>Add or edit shared chapter links</summary>
             <p><a id="shared-resources-edit" class="secondary-button" target="_blank" rel="noopener" hidden>Edit shared resources in Google</a> <button id="shared-resources-refresh" class="secondary-button" type="button" disabled>Refresh shared resources</button></p>
@@ -807,7 +790,10 @@
             <div><p class="eyebrow">Officer handoff</p><h2 id="transition-title">Transition to New Year</h2></div>
           </div>
           <p>Work through the annual handoff one step at a time. Progress is saved on this device; it does not verify Google systems or activate a year.</p>
-          <p id="transition-launch-summary" class="transition-summary"></p>
+          <div class="transition-launch-progress">
+            <p id="transition-launch-summary" class="transition-summary"></p>
+            <progress id="transition-launch-progress" aria-labelledby="transition-launch-summary" value="0" max="1"></progress>
+          </div>
           <button class="primary-button" type="button" id="transition-open">Open transition guide</button>
         </section>
 
@@ -901,7 +887,6 @@
 
         <footer class="dashboard-footer">
           <p>ASME Officer Hub</p>
-          <p>Configuration-driven for a smooth academic-year handoff.</p>
         </footer>
       </main>
     </div>
@@ -1167,9 +1152,9 @@
   <script src="assets/js/config.js?v=20261127a"></script>
   <script src="assets/js/shared-resources.js?v=20260928b"></script>
   <script src="assets/js/settings-readback.js?v=20261002a"></script>
-  <script src="assets/js/social-health.js?v=20261019b"></script>
-  <script src="assets/js/app.js?v=20261128b"></script>
-  <script type="module" src="assets/js/transition.js?v=20261029d"></script>
+  <script src="assets/js/social-health.js?v=20261128p1"></script>
+  <script src="assets/js/app.js?v=20261128p1"></script>
+  <script type="module" src="assets/js/transition.js?v=20261128p1"></script>
   <script src="assets/js/pwa.js?v=20261027a"></script>
 </body>
 </html>

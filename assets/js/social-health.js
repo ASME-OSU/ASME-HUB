@@ -19,15 +19,21 @@
   function unavailable(detail) {
     return result([detail]);
   }
-  function result(issues, summary = "", feedback = []) {
+  function result(issues, feedback = []) {
+    const actionUrl = "https://asme-osu.github.io/ASME-Social-Hub/";
+    const schedulingProblem = issues.some(issue => /^Posting dispatcher: (?:scheduled Actions are not running|latest completed Action|Action is stalled)/.test(issue));
+    const message = schedulingProblem
+      ? "Scheduled social posts aren’t going out. Check Social Hub before re-posting anything."
+      : "Check what was published in Social Hub before retrying a post.";
     return {
-      health: { label: "Social posting", status: issues.length ? "ACTION" : "LIVE", detail: issues.length ? `${issues.length} issue${issues.length === 1 ? "" : "s"}. ${issues.slice(0, 5).join("; ")}${issues.length > 5 ? "; open Social Hub for the remaining items" : ""}.` : summary },
-      operations: issues.length ? [{ severity: "warning", title: "Social posting needs attention", detail: issues.join("; ") + ". Confirm publication in Social Hub before retrying an uncertain post.", actionLabel: "Open Social Hub", actionUrl: "https://asme-osu.github.io/ASME-Social-Hub/" }] : [],
-      priorities: feedback.length ? [{severity:"info",title:"Social posting follow-up",detail:feedback.join("; ")+".",actionLabel:"Open Social Hub",actionUrl:"https://asme-osu.github.io/ASME-Social-Hub/"}] : [],
+      health: { label: "Social posting", status: issues.length ? "ACTION" : "LIVE", detail: issues.length ? "Check the Social Hub." : "Social posting is running." },
+      operations: issues.length ? [{ severity: "warning", system: "Social posting", title: "Social posting needs attention", detail: message, technicalDetail: issues.join("; "), actionLabel: "Open Social Hub", actionUrl }] : [],
+      priorities: feedback.length ? [{ severity: "info", title: "Social posting follow-up", detail: "Review the upcoming posts and account connections in Social Hub.", technicalDetail: feedback.join("; "), actionLabel: "Open Social Hub", actionUrl }] : [],
       issues,
       feedback,
     };
   }
+
   function evaluateSnapshot(feed, { year, calendarEvents = [], calendarHealthy = false, calendarUrl = "", now = Date.now() } = {}) {
     const feedback = [];
     const failures = [];
@@ -41,7 +47,6 @@
     if (feed.activeYear !== shortYear) feedback.push("Social Hub is not configured for the selected academic year");
     const campaigns = feed.campaigns.filter(c => c.year === shortYear && !c.demo && !c.cancelled && !c.archived);
     if (campaigns.some(c => !c.id || !c.title || !validDate(c.start) || !validDate(c.end) || !c.channels)) return unavailable("Social Hub campaign data is malformed");
-    let receipts = 0, scheduled = 0;
     for (const c of campaigns) {
       if (Date.parse(c.end) < now - 7 * day || Date.parse(c.start) > now + 14 * day) continue;
       for (const channel of Object.keys(labels)) {
@@ -55,14 +60,13 @@
             ? validDate(record.botSentAt) && Date.parse(record.botSentAt) <= now + 5 * 60000
             : Boolean(record.eventId && !record.deletedAt && record.syncedRevision === c.revision && (!record.schedule?.announce || (validDate(record.botSentAt) && Date.parse(record.botSentAt) <= now + 5 * 60000)));
         if (record.status === "failed") failures.push(`${prefix} failed or needs reconciliation`);
-        else if (receipt) receipts++;
+        else if (receipt) continue;
         else if (record.status === "done") feedback.push(`${prefix} is marked done without a publication receipt`);
         else if (record.publishAttemptedAt || record.createAttemptedAt || record.botAttemptedAt) failures.push(`${prefix} outcome is unconfirmed; reconcile before retrying`);
         else if (!record.immediate && !validDate(record.dueAt)) feedback.push(`${prefix} schedule is invalid`);
         else if (channel === "groupme" && record.schedule?.announce && !record.botSentAt) feedback.push(`${prefix} announcement has no send acknowledgement`);
         else if (record.immediate) feedback.push(`${prefix} needs native event creation or an update receipt`);
         else if (now >= Date.parse(record.dueAt) + 2 * hour) failures.push(`${prefix} is overdue without a publication receipt${record.status === "skipped" ? " (publishing window skipped)" : ""}`);
-        else scheduled++;
       }
     }
     // Timed chapter events only. All-day academic notices do not require campaigns.
@@ -93,7 +97,7 @@
       if (completed.conclusion !== "success") failures.push(`${workflow.label}: latest completed Action ${completed.conclusion || "failed"}`);
       if (last.status !== "completed" && now - Date.parse(last.startedAt) > 2 * hour) failures.push(`${workflow.label}: Action is stalled`);
     }
-    return result([...new Set(failures)], `${receipts} publication receipt${receipts === 1 ? "" : "s"} verified; ${scheduled} enabled post${scheduled === 1 ? "" : "s"} not yet due. Checked ${new Date(feed.generatedAt).toLocaleString("en-US", { timeZone: "America/New_York" })} ET. Posting and calendar Actions are running; no failed publication steps.`, [...new Set(feedback)]);
+    return result([...new Set(failures)], [...new Set(feedback)]);
   }
   function evaluate(feed, options) {
     try { return evaluateSnapshot(feed, options); }

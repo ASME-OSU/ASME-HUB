@@ -112,7 +112,7 @@ test('clearing a previous dashboard removes member-derived display and state', (
     activeUpcomingEvents: [{ title: 'Old event' }], activeOperations: [{}], activeBudget: {}, activeHealth: [{}],
     elements: {
       heroBriefingTitle: node('hero-briefing-title'), heroBriefingCopy: node('hero-briefing-copy'),
-      briefingRoleTitle: node('briefing-role-title'), briefingRoleCopy: node('briefing-role-copy'),
+      heroActions: node('hero-action-list'), briefingRoleTitle: node('briefing-role-title'),
       briefingPriorityCount: node('briefing-priority-count'), periodFilter: {},
     },
     document: {
@@ -132,7 +132,8 @@ test('clearing a previous dashboard removes member-derived display and state', (
   assert.equal(context.attendanceChartSelectedKey, '');
   assert.equal(node('attendance-chart-controls').hidden, true);
   assert.equal(node('attendance-event-name').textContent, '');
-  assert.deepEqual(node('operations-list').children, []);
+  assert.deepEqual(node('hero-action-list').children, []);
+  assert.deepEqual(node('briefing-priorities').children, []);
   assert.deepEqual(node('health-grid').children, []);
   assert.deepEqual(node('briefing-role-metrics').children, []);
 });

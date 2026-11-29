@@ -49,6 +49,18 @@ async function stubFeeds(context, baseURL) {
     const url = new URL(route.request().url());
     if (url.origin === baseURL) {
       if (url.pathname === "/data/calendar.json") return route.fulfill({ json: calendar });
+      if (url.pathname === "/data/social-automation.json") {
+        const workflow = (label, conclusion) => ({
+          label, available: true, maxAgeHours: 6,
+          latest: { status: "completed", startedAt: calendar.generatedAt },
+          completed: { conclusion },
+        });
+        return route.fulfill({ json: {
+          schemaVersion: 1,
+          generatedAt: calendar.generatedAt,
+          workflows: [workflow("Posting dispatcher", "failure"), workflow("Calendar import", "success"), workflow("Deployment", "success")],
+        } });
+      }
       if (url.href === dashboardUrl) {
         return route.fulfill({
           json: { ...demoDashboard, meta: { ...demoDashboard.meta, systemStatus: "LIVE" } },
@@ -117,39 +129,47 @@ async function expectNoSeriousAccessibilityViolations(page, theme) {
   expect.soft(failures, `Serious or critical axe violations in ${theme} theme`).toEqual([]);
 }
 
-test("renders dashboard KPIs and passes axe in both themes", async ({ page }) => {
-  await unlockTab(page);
-  // Sample each theme after its colors settle, including immediately after toggling.
-  await page.emulateMedia({ colorScheme: "light", reducedMotion: "reduce" });
-  await page.goto("/");
-  await expect(page.getByRole("main")).toHaveAttribute("aria-busy", "false");
+for (const [width, height] of [[1440, 900], [768, 1024], [375, 812]]) {
+  test(`renders dashboard KPIs and passes axe in both themes at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await unlockTab(page);
+    // Sample each theme after its colors settle, including immediately after toggling.
+    await page.emulateMedia({ colorScheme: "light", reducedMotion: "reduce" });
+    await page.goto("/");
+    await expect(page.getByRole("main")).toHaveAttribute("aria-busy", "false");
 
-  for (const [id, value] of Object.entries({
-    "kpi-unique-attendees": demoDashboard.kpis.uniqueAttendees,
-    "kpi-total-checkins": demoDashboard.kpis.totalCheckIns,
-    "kpi-events-held": demoDashboard.kpis.eventsHeld,
-    "kpi-average-turnout": demoDashboard.kpis.averageTurnout,
-    "kpi-repeat-rate": `${demoDashboard.kpis.repeatAttendanceRate}%`,
-  })) {
-    await expect(page.locator(`#${id}`)).toHaveText(String(value));
-  }
-  await expect(page.locator("#upcoming-events").getByText(calendarTitle)).toBeVisible();
+    for (const [id, value] of Object.entries({
+      "kpi-unique-attendees": demoDashboard.kpis.uniqueAttendees,
+      "kpi-total-checkins": demoDashboard.kpis.totalCheckIns,
+      "kpi-events-held": demoDashboard.kpis.eventsHeld,
+      "kpi-average-turnout": demoDashboard.kpis.averageTurnout,
+      "kpi-repeat-rate": `${demoDashboard.kpis.repeatAttendanceRate}%`,
+    })) {
+      await expect(page.locator(`#${id}`)).toHaveText(String(value));
+    }
+    const calendarCard = page.locator("#upcoming-events").getByText(calendarTitle);
+    if (width === 375) await expect(calendarCard).toBeAttached();
+    else await expect(calendarCard).toBeVisible();
 
-  const body = page.locator("body");
-  const themeToggle = page.locator("#theme-toggle");
-  await expect(body).toHaveAttribute("data-theme", "light");
-  await expect(themeToggle).toHaveAccessibleName("Switch to dark theme");
-  await expectNoSeriousAccessibilityViolations(page, "light");
+    const body = page.locator("body");
+    const menu = page.locator("#mobile-menu-button");
+    const themeToggle = page.locator(width === 375 ? "#sidebar-theme-toggle" : "#theme-toggle");
+    await expect(body).toHaveAttribute("data-theme", "light");
+    await expectNoSeriousAccessibilityViolations(page, "light");
 
-  await themeToggle.click();
-  await expect(body).toHaveAttribute("data-theme", "dark");
-  await expect(themeToggle).toHaveAccessibleName("Switch to light theme");
-  await expectNoSeriousAccessibilityViolations(page, "dark");
+    if (width === 375) await menu.click();
+    await expect(themeToggle).toHaveAccessibleName("Switch to dark theme");
+    await themeToggle.click();
+    await expect(body).toHaveAttribute("data-theme", "dark");
+    await expect(themeToggle).toHaveAccessibleName("Switch to light theme");
+    if (width === 375) await page.keyboard.press("Escape");
+    await expectNoSeriousAccessibilityViolations(page, "dark");
 
-  await page.reload();
-  await expect(page.getByRole("main")).toHaveAttribute("aria-busy", "false");
-  await expect(body).toHaveAttribute("data-theme", "dark");
-});
+    await page.reload();
+    await expect(page.getByRole("main")).toHaveAttribute("aria-busy", "false");
+    await expect(body).toHaveAttribute("data-theme", "dark");
+  });
+}
 
 test("opens and dismisses the navigation drawer at 375 pixels", async ({ page }) => {
   await unlockTab(page);
@@ -206,4 +226,46 @@ test("keeps a fresh tab locked and delays attempts after five incorrect phrases"
   await expect(error).toHaveText("Too many incorrect attempts. Wait 1 second before trying again.");
   await expect(gate).toBeVisible();
   await expect(dashboard).toBeHidden();
+});
+
+test("the agenda links to actions, and mobile System health jumps to the only detailed priority list", async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  await unlockTab(page);
+  await page.goto("/");
+  await expect(page.getByRole("main")).toHaveAttribute("aria-busy", "false");
+
+  const agenda = page.getByRole("list", { name: "Top action items" });
+  await expect(agenda.getByRole("link")).toHaveCount(3);
+  await expect(agenda.getByRole("link", { name: "Social posting needs attention" }))
+    .toHaveAttribute("href", "https://asme-osu.github.io/ASME-Social-Hub/");
+  await expect(page.locator("#briefing-role-card")).toBeHidden();
+
+  await page.goto("/#operations");
+  const health = page.locator("#health-attention-grid .health-item").filter({ hasText: "Social posting" });
+  await expect(health.getByText("ACTION", { exact: true })).toBeVisible();
+  await expect(health.getByText(/Scheduled social posts/)).toHaveCount(0);
+  await health.getByRole("link", { name: "See priorities" }).click();
+  await expect(page).toHaveURL(/#role-priorities$/);
+
+  const priority = page.locator("#role-priorities .briefing-priority").filter({ hasText: "Social posting needs attention" });
+  await expect(priority.getByText(/Scheduled social posts aren’t going out/)).toBeVisible();
+  await expect(priority.getByText(/Posting dispatcher/)).toBeHidden();
+  await priority.getByText("Technical details", { exact: true }).click();
+  await expect(priority.getByText(/Posting dispatcher/)).toBeVisible();
+});
+
+test("a role switch reveals its own metric and the links status keeps diagnostics collapsed", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await unlockTab(page);
+  await page.goto("/");
+  await expect(page.getByRole("main")).toHaveAttribute("aria-busy", "false");
+  const snapshot = page.locator("#briefing-role-card");
+  await expect(snapshot).toBeHidden();
+  await page.locator("#officer-role").selectOption("treasurer");
+  await expect(snapshot.getByText("Planned balance", { exact: true })).toBeVisible();
+  await expect(snapshot.getByText("Participants", { exact: true })).toHaveCount(0);
+  await expect(page.locator("#shared-resources-status")).toHaveText(/^Links updated /);
+  await expect(page.locator("#shared-resources-technical")).toBeHidden();
+  await expect(page.locator("#transition-launch-progress")).toBeVisible();
+  await expect(page.locator("#transition-launch-summary")).toHaveText(/Real handoff for \d{4}–\d{2} · \d+ of \d+ tasks done/);
 });
