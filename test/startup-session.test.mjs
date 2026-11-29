@@ -35,13 +35,13 @@ function startup(stored) {
     elements: { gate, appShell: { hidden: true }, loadingLayer: { hidden: false }, academicYear: { value: '2026-2027' }, password: { focus() { state.focusCount++; } } },
     document: { dispatchEvent() {}, querySelector() { return null; } },
     window: { matchMedia() { return { matches: false }; }, location: { hash: '' }, requestAnimationFrame(done) { done(); }, setTimeout(done) { done(); } },
-    showRandomMeetingQuote() {}, populateOfficerRoles() {}, populatePersonalRoleControls() {}, applyOfficerRole() {}, applyTheme() {}, populateYears() {}, setupNavigation() {}, applySidebarState() {}, setMobileNavigation() {}, setActiveMobileSection() {}, refreshNavigation() {},
+    populateOfficerRoles() {}, populatePersonalRoleControls() {}, applyOfficerRole() {}, applyTheme() {}, populateYears() {}, setupNavigation() {}, applySidebarState() {}, setMobileNavigation() {}, setActiveMobileSection() {}, refreshNavigation() {},
     loadSharedYearSources() { return settings.promise; },
     refreshSharedResources() { state.resourceReads++; return resources.promise; },
     async loadDashboard() { state.dashboardLoads++; context.showLoading(false); },
   };
   const sections = [
-    productionSection('  function getUnlockedUntil(', '\n  function showRandomMeetingQuote('),
+    productionSection('  function getUnlockedUntil(', '\n  function populateOfficerRoles('),
     productionSection('  function showGate(', '\n  function clearDashboardState('),
     productionSection('  function showLoading(', '\n  function spreadsheetIdFrom('),
     productionSection('  async function initialize(', '\n  document.getElementById("shared-resources-refresh")'),

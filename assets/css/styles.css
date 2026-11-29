@@ -1141,10 +1141,6 @@ main {
   margin-bottom: 0;
 }
 
-.dashboard-band-operations .operations-panel {
-  margin-bottom: 14px;
-}
-
 .hero-panel {
   display: flex;
   min-height: 178px;
@@ -1172,28 +1168,6 @@ main {
   color: #f0718a;
 }
 
-.hero-role-line {
-  display: flex;
-  flex-wrap: wrap;
-  margin-bottom: 8px;
-  align-items: center;
-  gap: 10px;
-}
-
-.hero-role-line .eyebrow {
-  margin: 0;
-}
-
-.role-persistence-note {
-  padding: 4px 8px;
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  border-radius: var(--radius-pill);
-  color: #b8c6d5;
-  background: rgba(255, 255, 255, 0.05);
-  font-size: var(--text-2xs);
-  font-weight: 750;
-}
-
 .hero-copy {
   max-width: 650px;
   margin: 12px 0 0;
@@ -1202,40 +1176,37 @@ main {
   line-height: 1.6;
 }
 
-.hero-motto {
-  margin: 8px 0 0;
-  color: #8799ad;
-  font-size: var(--text-sm);
-  font-style: italic;
+.hero-action-list {
+  display: grid;
+  max-width: 590px;
+  margin: 16px 0 0;
+  padding: 0;
+  list-style: none;
 }
 
-.hero-kpi-strip {
+.hero-action-list a {
   display: flex;
-  max-width: 500px;
-  margin-top: 16px;
-  gap: var(--space-2);
-}
-
-.hero-kpi-strip > span {
-  display: flex;
-  min-width: 118px;
-  min-height: 48px;
-  padding: 9px 12px;
+  min-height: 44px;
+  padding: 8px 0;
   align-items: center;
   justify-content: space-between;
-  gap: var(--space-3);
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  border-radius: 11px;
-  background: rgba(255, 255, 255, 0.05);
+  gap: 12px;
+  border-top: 1px solid rgb(255 255 255 / 20%);
+  color: #f1f5f9;
+  font-size: 0.875rem;
+  font-weight: 750;
+  text-decoration: none;
 }
 
-.hero-kpi-strip small {
-  color: #b8c6d5;
-  font-size: var(--text-sm);
+.hero-action-list a:hover,
+.hero-action-list a:focus-visible {
+  color: white;
+  text-decoration: underline;
+  text-underline-offset: 4px;
 }
 
-.hero-kpi-strip strong {
-  font: 1.35rem/1 var(--serif);
+.hero-action-list .ui-icon {
+  flex: 0 0 16px;
 }
 
 .freshness-card {
@@ -1271,55 +1242,6 @@ main {
   display: grid;
   min-width: 210px;
   gap: 9px;
-}
-
-.attention-card {
-  display: flex;
-  min-height: 54px;
-  padding: 12px 16px;
-  align-items: center;
-  gap: 11px;
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  border-radius: var(--radius-lg);
-  color: white;
-  background: rgba(255, 255, 255, 0.06);
-  text-decoration: none;
-}
-
-.attention-card > span:first-child {
-  display: grid;
-  width: 26px;
-  height: 26px;
-  flex: 0 0 auto;
-  place-items: center;
-  border-radius: var(--radius-round);
-  color: white;
-  background: var(--scarlet);
-  font-size: var(--text-md);
-  font-weight: 900;
-}
-
-.attention-card small,
-.attention-card strong {
-  display: block;
-}
-
-.attention-card small {
-  color: #b8c6d5;
-  font-size: var(--text-sm);
-  font-weight: 700;
-  letter-spacing: 0.07em;
-  text-transform: uppercase;
-}
-
-.attention-card strong {
-  margin-top: 3px;
-  font-size: var(--text-base);
-}
-
-.attention-card:hover {
-  border-color: rgba(238, 106, 132, 0.5);
-  background: rgba(255, 255, 255, 0.1);
 }
 
 .status-dot {
@@ -1405,8 +1327,8 @@ main {
 
 .period-summary span {
   margin-top: 4px;
-  color: var(--muted-light);
-  font-size: var(--text-md);
+  color: var(--muted);
+  font-size: 0.875rem;
   line-height: 1.4;
 }
 
@@ -1654,21 +1576,10 @@ main {
   height: 14px;
 }
 
-.role-snapshot-copy {
-  min-height: 38px;
-  margin: 0;
-  padding-top: 10px;
-  border-top: 1px solid var(--border);
-  color: var(--muted);
-  font-size: var(--text-xs);
-  line-height: 1.5;
-}
-
 .role-snapshot-metrics {
   display: grid;
-  margin-top: 12px;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 7px;
+  margin-top: 8px;
+  grid-template-columns: minmax(0, 1fr);
 }
 
 .role-snapshot-metrics > span {
@@ -1694,9 +1605,8 @@ main {
   margin-top: 5px;
   overflow: hidden;
   color: var(--ink);
-  font: var(--text-lg)/1 var(--serif);
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  font: var(--text-lg)/1.25 var(--serif);
+  overflow-wrap: anywhere;
 }
 
 .briefing-event-list,
@@ -2912,10 +2822,6 @@ a.quick-action:hover {
   background: var(--status-danger-surface);
 }
 
-.operations-panel {
-  margin-bottom: 18px;
-}
-
 .health-panel {
   margin-bottom: 18px;
 }
@@ -3066,60 +2972,63 @@ a.quick-action:hover {
   padding: 0 14px 14px;
 }
 
-.operations-list {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
-  gap: var(--space-3);
-  margin-top: 23px;
-}
-
-.operation-item {
-  display: flex;
-  min-width: 0;
-  min-height: 148px;
-  padding: 18px;
-  flex-direction: column;
-  border: 1px solid var(--border);
-  border-top: 3px solid #7690aa;
-  border-radius: 13px;
-  background: var(--surface-soft);
-}
-
-.operation-item.is-warning {
-  border-top-color: var(--gold);
-}
-
-.operation-item.is-success {
-  border-top-color: #2a9c70;
-}
-
-.operation-item strong {
-  color: var(--navy-900);
-  font-size: var(--text-base);
-  line-height: 1.35;
-}
-
-.operation-item p {
-  margin: 8px 0 14px;
-  color: var(--muted);
-  font-size: var(--text-base);
-  line-height: 1.5;
-}
-
-.operation-item a {
+.health-priority-link,
+.health-item-priority {
   display: inline-flex;
-  margin-top: auto;
+  min-height: 44px;
   align-items: center;
-  gap: 7px;
+  gap: 6px;
   color: var(--scarlet);
-  font-size: var(--text-base);
-  font-weight: 800;
-  text-decoration: none;
+  font-size: 0.875rem;
+  font-weight: 750;
+  text-underline-offset: 3px;
 }
 
-.operation-item a .ui-icon {
-  width: 15px;
-  height: 15px;
+.health-priority-link {
+  margin-bottom: 8px;
+}
+
+.command-card-priorities {
+  scroll-margin-top: 92px;
+}
+
+.briefing-priority > button {
+  grid-column: 2 / -1;
+  justify-self: start;
+}
+
+.technical-details {
+  margin-top: 6px;
+  color: var(--muted);
+  font-size: 0.875rem;
+  line-height: 1.45;
+}
+
+.technical-details summary {
+  width: fit-content;
+  min-height: 36px;
+  padding: 8px 0;
+  cursor: pointer;
+  font-weight: 650;
+}
+
+.technical-details p {
+  margin: 0 0 8px;
+  overflow-wrap: anywhere;
+}
+
+.resources-section .technical-details {
+  color: #c6d4e5;
+}
+
+@media (max-width: 720px) {
+  .command-card-priorities {
+    scroll-margin-top: 130px;
+  }
+
+  .technical-details summary {
+    min-height: 44px;
+  }
 }
 
 .resources-section {
@@ -4206,7 +4115,6 @@ body[data-theme="dark"] .event-detail strong,
 body[data-theme="dark"] .goal-ring strong,
 body[data-theme="dark"] .goal-copy strong,
 body[data-theme="dark"] .donut-center strong,
-body[data-theme="dark"] .operation-item strong,
 body[data-theme="dark"] .date-tile,
 body[data-theme="dark"] .health-item strong {
   color: #edf2f8;
@@ -4695,16 +4603,8 @@ body[data-theme="dark"] .hub-search-result-copy strong {
     padding-top: 28px;
   }
 
-  .operations-list {
-    grid-template-columns: 1fr;
-  }
-
   .health-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
-  .operation-item {
-    min-height: 0;
   }
 
   .quick-actions {
@@ -4915,23 +4815,8 @@ body[data-theme="dark"] .hub-search-result-copy strong {
     font-size: clamp(2rem, 9.5vw, 2.65rem);
   }
 
-  .hero-kpi-strip {
-    display: grid;
-    width: 100%;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-
-  .hero-kpi-strip > span {
-    min-width: 0;
-    min-height: 56px;
-    align-items: flex-start;
-    flex-direction: column;
-    gap: 5px;
-  }
-
   .hero-status-grid,
-  .freshness-card,
-  .attention-card {
+  .freshness-card {
     width: 100%;
     min-width: 0;
   }
@@ -5272,7 +5157,6 @@ body[data-theme="dark"] .hub-search-result-copy strong {
 
   .resource-card p,
   .health-item p,
-  .operation-item p,
   .section-heading > p,
   .healthy-systems summary small {
     font-size: 0.875rem;
@@ -5285,7 +5169,6 @@ body[data-theme="dark"] .hub-search-result-copy strong {
   }
 
   .resource-action,
-  .operation-item a,
   .text-link {
     min-height: 44px;
     align-items: center;
@@ -5892,7 +5775,6 @@ body.meeting-mode .hero-status-grid {
   margin-top: 18px;
 }
 
-body.meeting-mode .role-persistence-note,
 body.meeting-mode #meeting-mode-button,
 body.meeting-mode .dashboard-band.is-role-priority::after {
   display: none;
@@ -6020,7 +5902,6 @@ body[data-theme="dark"] .command-center-actions > span {
       .budget-legend-row strong,
       .event-detail strong,
       .health-item strong,
-      .operation-item strong,
       .healthy-systems summary strong,
       .health-insight-label,
       .quick-actions-heading strong,
@@ -6463,11 +6344,6 @@ body[data-theme="dark"] .command-center-actions > span {
     margin-top: 6px;
   }
 
-  .dashboard-band-operations .operations-panel {
-    margin: 0;
-  }
-
-  .operations-list,
   .health-grid,
   .health-attention-grid {
     grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -6475,7 +6351,6 @@ body[data-theme="dark"] .command-center-actions > span {
     margin-top: 8px;
   }
 
-  .operations-list,
   .health-attention-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
@@ -6483,21 +6358,6 @@ body[data-theme="dark"] .command-center-actions > span {
   .healthy-systems > .health-grid {
     grid-template-columns: repeat(5, minmax(0, 1fr));
     padding: 0 8px 8px;
-  }
-
-  .operation-item {
-    min-height: 82px;
-    padding: 9px;
-  }
-
-  .operation-item p {
-    margin: 5px 0 0;
-    font-size: var(--text-xs);
-    line-height: 1.35;
-  }
-
-  .operation-item a {
-    font-size: 0.61rem;
   }
 
   .health-panel {

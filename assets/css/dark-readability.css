@@ -38,7 +38,7 @@ body[data-theme="dark"] :is(input, textarea)::placeholder {
   color: var(--muted);
   opacity: 1;
 }
-body[data-theme="dark"] :is(.primary-button, .nav-link.is-active .nav-icon, .mobile-section-link.is-active, .nav-count, .topbar-meeting-button[aria-pressed="true"], .attention-card > span:first-child, .metric-empty-actions a:first-child, .skip-link) {
+body[data-theme="dark"] :is(.primary-button, .nav-link.is-active .nav-icon, .mobile-section-link.is-active, .nav-count, .topbar-meeting-button[aria-pressed="true"], .metric-empty-actions a:first-child, .skip-link) {
   color: #ffffff;
   background: #ba0c2f;
 }

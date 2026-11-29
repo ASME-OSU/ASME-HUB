@@ -71,6 +71,9 @@ body[data-theme="dark"] .transition-dialog {
 .transition-section > p { max-width: 78ch; color: var(--muted); }
 .transition-section .section-heading h2 { color: var(--ink); }
 .transition-section .section-heading .eyebrow { color: var(--scarlet); }
+.transition-launch-progress { display: grid; max-width: 370px; margin: 16px 0 18px; gap: 7px; }
+.transition-launch-progress .transition-summary { margin: 0; color: var(--muted); font-size: 0.875rem; }
+.transition-launch-progress progress { width: 100%; height: 8px; accent-color: var(--scarlet); }
 .transition-dialog::backdrop { background: rgba(11, 18, 32, 0.6); backdrop-filter: blur(5px); }
 .transition-dialog-shell { display: flex; flex-direction: column; height: 100%; max-height: 100%; }
 .transition-dialog-header { display: flex; flex: 0 0 auto; align-items: flex-start; gap: 12px; padding: 14px 22px 10px; border-bottom: 1px solid var(--flow-border); background: var(--flow-surface); }

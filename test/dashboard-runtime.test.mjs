@@ -141,7 +141,7 @@ test('production empty → configured/attended event → empty and all fourteen 
   await run.api.loadDashboard('2027-2028');
   assert.equal(run.node('kpi-events-held').textContent, '1');
   assert.equal(run.node('kpi-average-turnout').textContent, '1.0');
-  assert.match(run.node('attendance-chart-desc').textContent, /Mock workshop, 1 check-ins/);
+  assert.match(run.node('attendance-chart-desc').textContent, /Mock workshop, 1 check-in\./);
   for (const option of allOptions(run.node('period-filter')).slice(1)) {
     run.api.setPeriod(option.value); run.api.renderSelectedPeriod();
     const matches = ['fall', '2027-09'].includes(option.value);
@@ -173,7 +173,7 @@ for (const corruption of ['missing headers', 'wrong headers', 'missing rows', 'p
     assert.equal(data.kpis.averageTurnout, null);
     assert.equal(data.allEvents.length, 0);
     assert.equal(data.health.find(item => item.label === 'Event metrics').status, 'ACTION');
-    assert.match(data.operations.find(item => item.title === 'Event metrics feed needs attention').detail, /Check export sharing/);
+    assert.match(data.operations.find(item => item.system === 'Event metrics').technicalDetail, /Check export sharing/);
   });
 }
 
@@ -219,9 +219,9 @@ test('year switching refreshes metadata before reads, failed → successful read
   assert.match(run.node('attendance-chart-desc').textContent, /unavailable/);
   assert.match(run.node('period-detail').textContent, /unavailable/);
   assert.equal(run.node('period-filter').disabled, true);
-  const retry = run.node('operations-list').children[0].children.find(item => item.tagName === 'BUTTON' && item.textContent === 'Retry');
+  const retry = run.node('briefing-priorities').children[0].children.find(item => item.tagName === 'BUTTON' && item.textContent === 'Retry');
   assert.ok(retry, 'attendance failure must retain its recovery action after operations render');
-  assert.ok(run.node('operations-list').children[0].children.some(item => item.tagName === 'A'), 'export troubleshooting link remains available');
+  assert.ok(run.node('briefing-priorities').children[0].children.some(item => item.tagName === 'A'), 'export troubleshooting link remains available');
   run.feeds['2027-2028'].System_Status = pointFeeds('2027-2028').System_Status;
   await retry.events.click();
   assert.equal(run.node('period-filter').disabled, false);
@@ -236,7 +236,7 @@ test('attendance Retry reads the currently selected year rather than the failed 
   const run = runtime({ '2026-2027': { System_Status: new Error('temporarily unavailable') }, '2027-2028': pointFeeds('2027-2028') });
   run.node('academic-year').value = '2026-2027';
   await run.api.loadDashboard('2026-2027');
-  const retry = run.node('operations-list').children[0].children.find(item => item.tagName === 'BUTTON' && item.textContent === 'Retry');
+  const retry = run.node('briefing-priorities').children[0].children.find(item => item.tagName === 'BUTTON' && item.textContent === 'Retry');
   assert.ok(retry);
   run.node('academic-year').value = '2027-2028';
   await retry.events.click();
@@ -244,7 +244,7 @@ test('attendance Retry reads the currently selected year rather than the failed 
   assert.equal(run.api.state().activeDashboardData.meta.academicYear, '2027–2028');
   assert.equal(run.node('period-filter').disabled, false);
   assert.equal(run.node('kpi-total-checkins').textContent, '0');
-  assert.equal(run.node('operations-list').children.some(article => article.children.some(item => item.tagName === 'BUTTON' && item.textContent === 'Retry')), false);
+  assert.equal(run.node('briefing-priorities').children.some(article => article.children.some(item => item.tagName === 'BUTTON' && item.textContent === 'Retry')), false);
 });
 
 test('aborted JSONP late callbacks cannot overwrite the new selection or clear its loading state', async () => {
@@ -278,8 +278,8 @@ test('wrong-year/missing period tables warn and retain disabled selected-year pr
   await run.api.loadDashboard('2027-2028');
   assert.equal(allOptions(run.node('period-filter')).slice(1).every(option => option.disabled), true);
   assert.equal(run.node('period-filter').disabled, true);
-  assert.match(run.node('period-detail').textContent, /Semester and month reporting are unavailable/);
-  assert.match(run.node('health-insight-copy').textContent, /No attendance activity is recorded for this academic year/);
+  assert.match(run.node('period-detail').textContent, /Month and semester totals aren’t available/);
+  assert.equal(run.node('health-insight').hidden, true);
 });
 
 test('annual activity remains visible when period exports fail, and period guidance recovers', async () => {
@@ -291,14 +291,14 @@ test('annual activity remains visible when period exports fail, and period guida
   run.node('academic-year').value = '2027-2028';
   await run.api.loadDashboard('2027-2028');
   assert.equal(run.node('period-filter').disabled, true);
-  assert.match(run.node('health-insight-copy').textContent, /125 participants and 194 check-ins/);
-  assert.equal(run.node('health-insight-status').textContent, 'Year-to-date activity');
-  assert.doesNotMatch(run.node('health-insight-copy').textContent, /first recorded event|first year baseline/);
-  assert.match(run.node('period-detail').textContent, /reporting are unavailable/);
+  assert.equal(run.node('health-insight').hidden, true);
+  assert.equal(run.node('kpi-unique-attendees').textContent, '125');
+  assert.equal(run.node('kpi-total-checkins').textContent, '194');
+  assert.match(run.node('period-detail').textContent, /totals aren’t available/);
   feeds.Monthly_Metrics_Public = pointFeeds('2027-2028').Monthly_Metrics_Public;
   await run.api.loadDashboard('2027-2028');
   assert.equal(run.node('period-filter').disabled, false);
-  assert.match(run.node('period-detail').textContent, /available semester or month preset/);
+  assert.match(run.node('period-detail').textContent, /^$/);
 });
 
 test('annual URL and year labels survive global/year-specific shared overrides', () => {
@@ -559,9 +559,10 @@ for(const model of ['normalized snapshot','legacy iCal fallback']){
    run.api.setUpcomingEvents(events,role);
    const briefings=run.node('briefing-upcoming-events').children;
    assert.equal(briefings[0].children[1].children[1].textContent,'All day');assert.equal(briefings[0].children[2].textContent,'All-day item');
-   assert.match(run.node('hero-briefing-copy').textContent,/All day/);assert.doesNotMatch(run.node('hero-briefing-copy').textContent,/Location TBD/);
-   run.api.setUpcomingEvents([events[3]],role);assert.match(run.node('hero-briefing-copy').textContent,/All day · Chapter hall/);
-   run.api.setUpcomingEvents([events[2]],role);assert.match(run.node('hero-briefing-copy').textContent,/Location TBD/);
+   run.api.setUpcomingEvents([events[3]],role);
+   assert.equal(run.node('briefing-upcoming-events').children[0].children[1].children[1].textContent,'All day · Chapter hall');
+   run.api.setUpcomingEvents([events[2]],role);
+   assert.match(run.node('briefing-upcoming-events').children[0].children[1].children[1].textContent,/Location TBD/);
   }
  });
 }
@@ -622,7 +623,7 @@ test('social monitor failure remains visible with otherwise loaded attendance an
     await r.api.loadDashboard('2026-2027');
     const cards = r.node('health-attention-grid').children;
     assert.ok(cards.some(card => card.children[0].children[0].textContent === 'Social posting'));
-    assert.ok(r.node('operations-list').children.some(card => JSON.stringify(card).includes('Social posting needs attention')));
+    assert.ok(r.node('briefing-priorities').children.some(card => JSON.stringify(card).includes('Social posting needs attention')));
   }
 });
 
@@ -632,35 +633,40 @@ test('social follow-up stays in role priorities without making healthy publishin
   await r.api.loadDashboard('2026-2027');
   const card = r.node('health-grid').children.find(card => card.children[0].children[0].textContent === 'Social posting');
   assert.equal(card.children[0].children[1].textContent,'LIVE');
-  assert.ok(r.api.state().activeDashboardData.rolePriorities.some(p=>/token expiry/.test(p.detail)));
+  assert.ok(r.api.state().activeDashboardData.rolePriorities.some(p=>/token expiry/.test(p.technicalDetail)));
   assert.ok(JSON.stringify(r.node('briefing-priorities').children).includes('Social posting follow-up'));
-  assert.ok(!JSON.stringify(r.node('operations-list').children).includes('Social posting follow-up'));
+  assert.equal(r.node('briefing-priorities').children.filter(card => JSON.stringify(card).includes('Social posting follow-up')).length, 1);
 });
 
 
-test('hero and all action counters share operational items while role reminders retain their own label', () => {
+test('the hero shows up to three action links while the role panel lists every priority', () => {
   const r = runtime();
-  const actions = [{ severity:'warning', title:'Review attendance' }, { severity:'warning', title:'Calendar follow-up' }, { severity:'success', title:'Resolved item' }];
+  const actions = [
+    { severity:'warning', title:'Review attendance', actionUrl:'https://public.example/review' },
+    { severity:'warning', title:'Calendar follow-up', actionUrl:'#calendar' },
+    { severity:'warning', title:'Check finances' },
+    { severity:'info', title:'Review the calendar' },
+    { severity:'success', title:'Resolved item' },
+  ];
   const reminders = [{ severity:'info', title:'Social posting follow-up' }];
-  for (const role of ['president','secretary','webmaster','ecouncil','all']) {
-    r.api.setActionItems(actions, reminders, role);
-    assert.equal(r.node('hero-briefing-title').textContent,'2 action items need attention.');
-    assert.equal(r.node('operations-count').textContent,'2 open items');
-    assert.equal(r.node('overview-attention-count').textContent,'2 open items');
-    assert.equal(r.node('nav-alert-count').textContent,'2');
-    assert.equal(r.node('briefing-priority-count').textContent,'3 priorities');
-    assert.ok(JSON.stringify(r.node('briefing-priorities').children).includes('Social posting follow-up'));
-  }
-  r.api.setActionItems(actions.slice(0,1),reminders);
-  assert.equal(r.node('hero-briefing-title').textContent,'1 action item needs attention.');
-  assert.equal(r.node('operations-count').textContent,'1 open item');
-  assert.equal(r.node('nav-alert-count').textContent,'1');
-  r.api.setActionItems([],reminders);
-  assert.equal(r.node('operations-count').textContent,'0 open items');
-  assert.equal(r.node('overview-attention-count').textContent,'All clear');
-  assert.equal(r.node('nav-alert-count').textContent,'0');
-  assert.equal(r.node('briefing-priority-count').textContent,'1 priority');
-  assert.doesNotMatch(r.node('hero-briefing-title').textContent,/need.*attention/);
+  r.api.setActionItems(actions, reminders, 'all');
+  assert.equal(r.node('briefing-role-card').hidden, true);
+  assert.equal(r.node('operations-count').textContent, '4 open items');
+  assert.equal(r.node('nav-alert-count').textContent, '4');
+  assert.equal(r.node('briefing-priority-count').textContent, '5 priorities');
+  assert.deepEqual(actionHrefs(r.node('hero-action-list')), ['https://public.example/review', '#calendar', '#role-priorities']);
+  assert.equal(r.node('briefing-priorities').children.length, 5);
+  assert.doesNotMatch(JSON.stringify(r.node('hero-action-list').children), /Social posting follow-up|Resolved item/);
+
+  r.api.setActionItems(actions.slice(0, 1), reminders);
+  assert.equal(r.node('briefing-role-card').hidden, false);
+  assert.equal(r.node('operations-count').textContent, '1 open item');
+  assert.equal(r.node('hero-action-list').children.length, 1);
+
+  r.api.setActionItems([], reminders);
+  assert.equal(r.node('health-priorities-link').hidden, true);
+  assert.equal(r.node('hero-action-list').hidden, true);
+  assert.equal(r.node('briefing-priority-count').textContent, '1 priority');
 });
 
 
@@ -728,7 +734,7 @@ for (const unsafe of unsafeUrls) {
 
     const action = (url) => ({ severity: 'warning', title: 'Review', detail: 'Fixture', actionUrl: url, actionLabel: 'Open it' });
     run.api.setActionItems([action(unsafe), action('#calendar'), action('https://public.example/approved')]);
-    assert.deepEqual(actionHrefs(run.node('operations-list')), ['#calendar', 'https://public.example/approved']);
+    assert.deepEqual(actionHrefs(run.node('briefing-priorities')), ['#calendar', 'https://public.example/approved']);
   });
 }
 
@@ -764,7 +770,7 @@ for (const [format, sheet] of [
 
     run.feeds['2026-2027'].System_Status = table([], [row(['system_status', 'PAUSED'])]);
     await run.api.loadDashboard('2026-2027');
-    assert.ok(actionHrefs(run.node('operations-list')).includes(sheetHref));
+    assert.ok(actionHrefs(run.node('briefing-priorities')).includes(sheetHref));
   });
 }
 
@@ -777,7 +783,7 @@ test('a rejected Sheet URL blocks an otherwise LIVE dashboard feed even with a S
 
   assert.equal(run.api.getYearSource().attendanceSheetUrl, '');
   assert.equal(run.fetches.includes(dashboardUrl), false);
-  assert.equal(actionHrefs(run.node('operations-list')).includes(sheetHref), false);
+  assert.equal(actionHrefs(run.node('briefing-priorities')).includes(sheetHref), false);
 });
 
 test('resource rows, featured cards, and quick actions are disabled when the URL is rejected', () => {
@@ -825,7 +831,7 @@ test('dashboard JSON action URLs go through the same DOM safety check', async ()
   });
   await run.api.loadSharedYearSources();
   await run.api.loadDashboard('2026-2027');
-  const hrefs = actionHrefs(run.node('operations-list'));
+  const hrefs = actionHrefs(run.node('briefing-priorities'));
   assert.ok(hrefs.includes(approved));
   for (const unsafe of unsafeUrls) assert.equal(hrefs.includes(unsafe), false);
 });
@@ -918,7 +924,7 @@ for (const [hours, stale, expectedStatus, expectedDetail] of [
     assert.match(health.detail, expectedDetail);
     assert.match(JSON.stringify(run.node('upcoming-events').children), /Fixture workshop/);
     if (expectedStatus === 'ACTION') {
-      assert.match(JSON.stringify(run.node('operations-list').children), /Calendar sync has not run since/);
+      assert.match(JSON.stringify(run.node('briefing-priorities').children), /Calendar sync has not run since/);
     }
   });
 }

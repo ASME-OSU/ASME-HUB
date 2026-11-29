@@ -356,7 +356,7 @@ test("production parser and renderer never turn unknown metrics into public zero
   assert.equal(runtime.byId.get("budget-category-legend").children[0].textContent, "Category data is incomplete.");
   assert.match(
     runtime.byId.get("budget-freshness").textContent,
-    /No verifiable source or export timestamp/,
+    /Update time unavailable/,
   );
 });
 
@@ -376,8 +376,8 @@ test("production renderer keeps a legacy plan unconfirmed until the public statu
   });
 
   assert.equal(runtime.byId.get("budget-used-rate").textContent, "Needs confirmation");
-  assert.equal(runtime.byId.get("budget-remaining-label").textContent, "Legacy plan remaining");
-  assert.equal(runtime.byId.get("budget-used-label").textContent, "Funding confirmation");
+  assert.equal(runtime.byId.get("budget-remaining-label").textContent, "Planned balance");
+  assert.equal(runtime.byId.get("budget-used-label").textContent, "Budget used");
   assert.equal(runtime.byId.get("budget-progress-fill").parentElement.hidden, true);
 });
 
@@ -401,5 +401,5 @@ test("category pacing identifies confirmed versus legacy plans and distinguishes
   const legacyRuntime = createHubRuntime([]);
   legacyRuntime.api.renderBudget({ available: true, fundingModelStatus: "Needs confirmation", categories: [{ label: "General Meetings", actual: 20, planned: 100 }] });
   assert.match(legacyRuntime.byId.get("budget-category-bars").children[1].children[1].attributes?.["aria-label"] || "", /legacy\/reference category plan/);
-  assert.match(readFileSync(resolve(import.meta.dirname, "../index.html"), "utf8"), /A dash in this Hub means the amount is unavailable, not zero/);
+  assert.match(readFileSync(resolve(import.meta.dirname, "../index.html"), "utf8"), /A dash means no data, not \$0/);
 });

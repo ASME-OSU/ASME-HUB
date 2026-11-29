@@ -396,7 +396,7 @@ test('disposed blockers and skipped activation visibly retain missing rehearsal 
 test('rehearsal UI shows scoped GO without production approvals and keeps optional notes collapsed',async()=>{
  const p={...state.emptyProgress('2027-2028',state.createTransitionRun('Completed MOCK','rehearsal','finished')),steps:Object.fromEntries(definitions.TRANSITION_STEPS.map(s=>[s.id,s.launch?'skipped':'complete'])),checks:Object.fromEntries(definitions.TRANSITION_CHECKS.filter(c=>state.checkApplies(c,'rehearsal')).map(c=>[c.id,'passed'])),reasons:{T05:'Rehearsal only'}};
  const existing=new Map([[state.storageKey(p.year,p.run.id),JSON.stringify(p)],['asmeHubTransitionSelectedRunV2:2027-2028',p.run.id]]);
- const ui=browser(existing);assert.match(ui.$('transition-readiness').textContent,/GO — private rehearsal complete/);assert.match(ui.$('transition-launch-summary').textContent,/production activation excluded/);
+ const ui=browser(existing);assert.match(ui.$('transition-readiness').textContent,/GO — private rehearsal complete/);assert.match(ui.$('transition-launch-summary').textContent,/Practice run for 2027–28 · 21 of 21 tasks done/);assert.equal(ui.$('transition-launch-progress').value,21);assert.equal(ui.$('transition-launch-progress').max,21);
  await ui.go('T03');assert.equal(ui.$('transition-steps').find(n=>n.dataset.transitionControl==='V12'),null);
  assert.match(ui.$('transition-steps').textContent,/Production checks — not part of this rehearsal/);
  assert.doesNotMatch(ui.$('transition-steps').textContent,/V20 disposition|disposition reason/);
