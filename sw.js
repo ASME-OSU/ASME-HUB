@@ -1,4 +1,4 @@
-const SHELL_CACHE = "asme-hub-shell-v170";
+const SHELL_CACHE = "asme-hub-shell-v171";
 const SHELL_ASSETS = [
   "./assets/css/dark-readability.css?v=20261129p3b",
   "./assets/css/transition.css?v=20261128p1",
@@ -7,7 +7,7 @@ const SHELL_ASSETS = [
   "./manifest.webmanifest?v=20260919b",
   "./assets/hub-mark.svg?v=20260801b",
   "./assets/css/styles.css?v=20261129m1",
-  "./assets/css/meeting.css?v=20261129m1",
+  "./assets/css/meeting.css?v=20261129m2",
   "./assets/fonts/dm-serif-display-latin.woff2",
   "./assets/fonts/inter-latin.woff2",
   "./assets/js/config.js?v=20261129p3a",

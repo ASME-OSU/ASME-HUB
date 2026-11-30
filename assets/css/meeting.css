@@ -93,14 +93,10 @@
   body.meeting-mode .attendance-event-detail .eyebrow { display: none; }
   body.meeting-mode .attendance-event-detail h3 { margin: 0 0 3px; }
   body.meeting-mode .goal-panel { min-height: 0; }
-  body.meeting-mode .event-type-layout {
-    grid-template-columns: auto minmax(0, 1fr);
-    grid-template-rows: auto;
-    gap: 16px;
-    margin-top: 4px;
-  }
-  body.meeting-mode .donut-chart { width: 132px; height: 132px; flex-shrink: 0; }
-  /* The normal page uses a two-column legend under a large donut; meeting view's card is narrower. */
+  /* Same as the main page: a large donut filling the card, legend below.
+     One legend column, because meeting view's card is narrower than the main page's. */
+  body.meeting-mode .event-type-layout { margin-top: 4px; gap: 18px; }
+  body.meeting-mode .event-type-layout .donut-chart { width: min(100%, 230px); height: auto; }
   body.meeting-mode .event-type-layout .type-list { grid-template-columns: minmax(0, 1fr); }
   body.meeting-mode .event-types-panel,
   body.meeting-mode .funnel-panel,
@@ -219,7 +215,6 @@
   body.meeting-mode .kpi-card:last-child { grid-column: 1 / -1; }
   body.meeting-mode .panel { grid-column: 1 / -1; }
   body.meeting-mode .attendance-chart-controls { grid-template-columns: minmax(0, 1fr); }
-  body.meeting-mode .event-type-layout { grid-template-columns: minmax(0, 1fr); }
   body.meeting-mode .period-toolbar { flex-wrap: wrap; }
   body.meeting-mode .period-summary { min-width: 0; }
   body.meeting-mode .meeting-mode-toolbar > div:last-child { display: flex; }
