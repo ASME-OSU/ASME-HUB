@@ -301,3 +301,20 @@ body[data-theme="dark"] .transition-dialog {
 .transition-review-confirmation input[type="checkbox"] { flex: 0 0 18px; width: 18px; height: 18px; min-height: 18px; padding: 0; margin: 2px 0 0; accent-color: var(--flow-accent); }
 
 .transition-review-confirmation > small { grid-column: 2; }
+
+/* Guide polish: mode badge, named remaining questions, spacing and clearer controls. */
+.transition-mode-badge { display: inline-flex; vertical-align: middle; margin-left: 8px; padding: 3px 10px; border-radius: 999px; background: var(--flow-info-bg); color: var(--flow-info-fg); font: 700 12px/1.4 var(--sans); letter-spacing: 0.02em; }
+.transition-mode-badge[data-mode="production"] { background: var(--flow-success-bg); color: var(--flow-success-fg); }
+.transition-remaining-list { display: grid; gap: 4px; margin: 6px 0 0; padding: 0; list-style: none; }
+.transition-remaining-link { padding: 2px 0; border: 0; background: none; color: var(--flow-link); font: 600 13px/1.45 var(--sans); text-align: left; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.transition-remaining-link:hover { color: var(--flow-text); }
+.transition-remaining-link::before { display: inline-block; margin-right: 4px; content: "→"; text-decoration: none; }
+/* Keep a focused dropdown's outline clear of the "Details or add a note" link below it. */
+.transition-check-control + .transition-evidence, .transition-check-control + details { margin-top: 8px; }
+#transition-edit-setup { margin: 8px 0 4px; padding: 6px 12px; border: 1px solid var(--flow-border); border-radius: 8px; background: var(--flow-elevated); color: var(--flow-link); font-size: 13px; font-weight: 600; }
+#transition-edit-setup:hover { border-color: var(--flow-link); }
+.transition-check-control input[readonly] { border-style: dashed; background: var(--flow-idle-bg); color: var(--flow-secondary); cursor: not-allowed; }
+/* Phones: keep the fixed header's status to two lines so the step itself has room. */
+@media (max-width: 640px) {
+  .transition-progress-panel .transition-status { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; }
+}

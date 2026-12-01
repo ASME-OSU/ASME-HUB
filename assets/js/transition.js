@@ -928,7 +928,7 @@ if (section) {
     status.dataset.working = String(annualSetupPending);
     status.setAttribute("role", "status"); status.setAttribute("aria-live", "polite"); status.classList.toggle("is-error", session.error); panel.append(status);
     if (visibleReport && !annualSetupPending) {
-      panel.append(node("h5", visibleReport.ready && !annualSetupPending ? "transition-connection-summary is-passed" : "transition-connection-summary", visibleReport.readScope === "retirement" ? "Retired-year connection status" : visibleReport.ready ? "✓ Connections checked" : "Connections need attention"), node("p", "", `Checked ${visibleReport.checkedAt}. This does not approve launch or pass checklist reviews.`));
+      panel.append(node("h5", visibleReport.ready && !annualSetupPending ? "transition-connection-summary is-passed" : "transition-connection-summary", visibleReport.readScope === "retirement" ? "Retired-year connection status" : visibleReport.ready ? "✓ Connections checked" : "Connections need attention"), node("p", "", `Checked ${new Intl.DateTimeFormat("en-US", {month: "short", day: "numeric", hour: "numeric", minute: "2-digit"}).format(new Date(visibleReport.checkedAt))}. This does not approve launch or pass checklist reviews.`));
       const updates = visibleReport.eventUpdates;
       panel.append(node("p", "", updates.stopPending === true ? `${updates.detail || "Google removed the trigger; finish recording the stopped status."} Confirm the retired year here and choose Stop automatic event updates to finish its saved record.` : updates.status === "observed" ? `Automatic event edit delivered: ${updates.lastObservedAt}. Compare the Form choices after each approved event change.` : updates.status === "installed" ? "Automatic updates connected. Make a normal approved Events edit in Google Sheets, compare the Form choices, then check again to observe delivery." : updates.status === "error" ? `Automatic updates need attention: ${updates.detail || "Review the event list and retry."}` : visibleReport.readScope === "retirement" ? "Automatic event updates are stopped for this retired year." : "Automatic event updates are not connected yet."));
       const observations = node("ul");
@@ -1211,6 +1211,8 @@ if (section) {
     annualSettings.textContent = "Compare saved links with setup summary";
     $("transition-active-year").textContent = current.replace("-", "–");
     $("transition-guide-year").textContent = selectedYear.replace("-", "–");
+    const modeBadge = $("transition-guide-mode");
+    if (modeBadge) { modeBadge.hidden = !progress.run; modeBadge.textContent = runModeLabel(progress.run?.mode); modeBadge.dataset.mode = progress.run?.mode || ""; }
     $("transition-change-year").hidden = currentIndex === 0;
     $("transition-saved-at").textContent = progress.savedAt ? new Date(progress.savedAt).toLocaleString() : "Never";
     $("transition-position").textContent = `Current step · ${currentIndex + 1} of ${TRANSITION_STEPS.length}`;
@@ -1258,13 +1260,18 @@ if (section) {
     badge.setAttribute("aria-hidden", "true");
     const icon = document.createElementNS("http://www.w3.org/2000/svg", "svg");
     const iconUse = document.createElementNS("http://www.w3.org/2000/svg", "use");
-    iconUse.setAttribute("href", `#icon-${["calendar", "download", "check-square", "calendar", "check-square"][currentIndex]}`);
+    iconUse.setAttribute("href", `#icon-${["calendar", "download", "chart", "mail", "handoff"][currentIndex]}`);
     icon.append(iconUse); badge.append(icon); identity.append(badge);
     const title = node("div", "transition-step-title");
     title.append(node("h3", "", stepTitle(step)));
     identity.append(title);
-    const pill = node("span", "transition-step-state", step.launch && progress.run.mode === "rehearsal" && summary.rehearsal.eligible ? "Practice complete" : statusLabels[statusOf(step.id)]);
-    pill.dataset.state = statusOf(step.id);
+    // A step is only marked complete when saved, but show that work has started.
+    const workStarted = statusOf(step.id) === "not_started" && (
+      checksFor(step).some(check => checkApplies(check, progress.run.mode) && checkOf(check.id) !== "not_checked") ||
+      (step.id === "T02" && ANNUAL_LINK_FIELDS.every(([key]) => savedAnnualLinks[key])));
+    const pillState = workStarted ? "in_progress" : statusOf(step.id);
+    const pill = node("span", "transition-step-state", step.launch && progress.run.mode === "rehearsal" && summary.rehearsal.eligible ? "Practice complete" : statusLabels[pillState]);
+    pill.dataset.state = pillState;
     heading.append(identity, pill);
     card.append(heading);
     if (step.id === "T01") card.append(setupOptions);
@@ -1512,7 +1519,23 @@ if (section) {
         if (recordStepResult() && !step.launch) go(currentIndex + 1);
       }
     });
-    confirmation.append(finish, node("p", "transition-control-help", step.id === "T01" ? "Next: sign in with the chapter Google account and prepare this year’s files. No tool links need to be pasted here." : practiceEnd ? summary.rehearsal.eligible ? "Your practice results are saved." : "Finish all practice steps, cleanup and recorded practice results first." : unchecked(step).length ? `${unchecked(step).length} ${unchecked(step).length === 1 ? "confirmation" : "confirmations"} left.` : step.launch ? "Keep the President’s approval and launch plan with your handoff records." : "Your answers will be saved before the next step opens."));
+    const practiceReady = practiceEnd && !summary.rehearsal.eligible && !summary.rehearsal.missing.length && !summary.rehearsal.unchecked.length;
+    confirmation.append(finish, node("p", "transition-control-help", step.id === "T01" ? "Next: sign in with the chapter Google account and prepare this year’s files. No tool links need to be pasted here." : practiceEnd ? summary.rehearsal.eligible ? "Your practice results are saved." : practiceReady ? "Ready. Finish practice records the result; no real year will be started." : "Finish all practice steps, cleanup and recorded practice results first." : unchecked(step).length ? `${unchecked(step).length} ${unchecked(step).length === 1 ? "confirmation" : "confirmations"} left:` : step.launch ? "Keep the President’s approval and launch plan with your handoff records." : "Your answers will be saved before the next step opens."));
+    // Name each unanswered question and jump to it, opening any collapsed section it sits in.
+    if (step.id !== "T01" && !practiceEnd && unchecked(step).length) {
+      const remaining = node("ul", "transition-remaining-list");
+      for (const check of unchecked(step)) {
+        const jump = node("button", "transition-remaining-link", questionFor(check)); jump.type = "button";
+        jump.addEventListener("click", () => {
+          const control = card.querySelector?.(`[data-transition-control="${check.id}"]`);
+          if (!control) return;
+          for (let parent = control.parentElement; parent && parent !== card; parent = parent.parentElement) if (parent.tagName === "DETAILS") parent.open = true;
+          control.scrollIntoView?.({block: "center"}); control.focus?.();
+        });
+        const item = node("li"); item.append(jump); remaining.append(item);
+      }
+      confirmation.append(remaining);
+    }
     control.append(select);
     const otherResult = disclosure("Need help, skip, or add a note", "transition-tools", "step-result");
     otherResult.open = otherResult.open || pendingSkipId === step.id || (["blocked", "failed"].includes(statusOf(step.id)) || (statusOf(step.id) === "skipped" && !practiceEnd));
