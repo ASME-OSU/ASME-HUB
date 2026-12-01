@@ -1702,3 +1702,31 @@ test('connection results keep a visible stable anchor when content above it chan
  assert.equal(body.scrollTop,900,'maintains the visible action row offset after the report changes its document position');
  assert.equal(body.querySelector('[data-connection-actions="true"]').getBoundingClientRect().top,120);
 });
+
+test("unanswered reviews are named with jump links and answered work shows In progress", async () => {
+  const ui = browser(); await ui.go("T03");
+  const card = ui.$("transition-steps");
+  const links = card.find(n => n.className === "transition-remaining-list");
+  assert.ok(links, "remaining questions are listed");
+  const buttons = links.children.map(item => item.children[0]);
+  assert.ok(buttons.length > 0);
+  assert.ok(buttons.every(button => button.tagName === "button" && button.textContent.trim().length > 0));
+  const pill = () => ui.$("transition-steps").find(n => n.className === "transition-step-state");
+  assert.equal(pill().dataset.state, "not_started");
+  const first = ui.$("transition-steps").find(n => n.tagName === "select" && n.dataset.transitionControl);
+  await ui.choose(first.dataset.transitionControl, "passed");
+  assert.equal(pill().dataset.state, "in_progress");
+  assert.equal(pill().textContent, "In progress");
+});
+
+test("the step tracker names all five steps and marks the current one", async () => {
+  const ui = browser(); await ui.go("T03");
+  const items = ui.$("transition-stepper").children;
+  assert.equal(items.length, 5);
+  assert.deepEqual(items.map(item => item.children[0].children[1].textContent), ["Choose year", "Set up files", "Attendance & budget", "Calendar & messages", "Approve & start"]);
+  assert.equal(items[2].dataset.state, "current");
+  assert.equal(items[2].children[0].attrs["aria-current"], "step");
+  assert.match(ui.$("transition-position").textContent, /^Step 3 of 5 · /);
+  const who = ui.$("transition-steps").find(n => n.className === "transition-step-who");
+  assert.ok(who && who.children.length > 1, "step lists who owns it");
+});
