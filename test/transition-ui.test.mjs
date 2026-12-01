@@ -1718,3 +1718,15 @@ test("unanswered reviews are named with jump links and answered work shows In pr
   assert.equal(pill().dataset.state, "in_progress");
   assert.equal(pill().textContent, "In progress");
 });
+
+test("the step tracker names all five steps and marks the current one", async () => {
+  const ui = browser(); await ui.go("T03");
+  const items = ui.$("transition-stepper").children;
+  assert.equal(items.length, 5);
+  assert.deepEqual(items.map(item => item.children[0].children[1].textContent), ["Choose year", "Set up files", "Attendance & budget", "Calendar & messages", "Approve & start"]);
+  assert.equal(items[2].dataset.state, "current");
+  assert.equal(items[2].children[0].attrs["aria-current"], "step");
+  assert.match(ui.$("transition-position").textContent, /^Step 3 of 5 · /);
+  const who = ui.$("transition-steps").find(n => n.className === "transition-step-who");
+  assert.ok(who && who.children.length > 1, "step lists who owns it");
+});

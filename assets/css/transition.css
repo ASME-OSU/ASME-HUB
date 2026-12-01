@@ -318,3 +318,31 @@ body[data-theme="dark"] .transition-dialog {
 @media (max-width: 640px) {
   .transition-progress-panel .transition-status { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; }
 }
+
+/* Labelled five-step tracker under the progress bar. */
+.transition-stepper { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; margin: 10px 0 2px; padding: 0; list-style: none; counter-reset: none; }
+.transition-stepper-item { position: relative; min-width: 0; }
+.transition-stepper-item + .transition-stepper-item::before { position: absolute; top: 15px; right: calc(50% + 18px); left: calc(-50% + 12px); height: 2px; background: var(--flow-track); content: ""; }
+.transition-stepper-item[data-done="true"] + .transition-stepper-item::before { background: var(--flow-success-fg); }
+.transition-stepper-button { display: grid; width: 100%; padding: 0 2px; justify-items: center; gap: 4px; border: 0; background: none; color: var(--flow-secondary); font: 600 12px/1.3 var(--sans); text-align: center; cursor: pointer; }
+.transition-stepper-button:focus-visible { outline: 2px solid var(--flow-accent); outline-offset: 2px; border-radius: 8px; }
+.transition-stepper-marker { position: relative; z-index: 1; display: grid; width: 30px; height: 30px; place-items: center; border: 2px solid var(--flow-track); border-radius: 50%; background: var(--flow-surface); color: var(--flow-secondary); font-size: 13px; font-weight: 700; }
+.transition-stepper-label { overflow: hidden; max-width: 100%; text-overflow: ellipsis; white-space: nowrap; }
+.transition-stepper-item[data-state="done"] .transition-stepper-marker { border-color: var(--flow-success-fg); background: var(--flow-success-bg); color: var(--flow-success-fg); }
+.transition-stepper-item[data-state="blocked"] .transition-stepper-marker { border-color: var(--flow-warning-fg); background: var(--flow-warning-bg); color: var(--flow-warning-fg); }
+.transition-stepper-item[data-state="current"] .transition-stepper-marker { border-color: var(--flow-accent); background: var(--flow-accent); color: #fff; box-shadow: 0 0 0 4px color-mix(in srgb, var(--flow-accent) 18%, transparent); }
+.transition-stepper-item[data-state="current"] .transition-stepper-button { color: var(--flow-text); }
+.transition-stepper-button:hover .transition-stepper-label { color: var(--flow-text); text-decoration: underline; text-underline-offset: 3px; }
+/* The tracker replaces the thin bar visually; the bar stays for screen readers. */
+.transition-progress-panel #transition-progress { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+
+/* "Who" line with role chips at the top of each step. */
+.transition-step-who { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 10px 0 4px; }
+.transition-step-who-label { margin-right: 2px; color: var(--flow-secondary); font-size: 12px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; }
+.transition-role-chip { padding: 3px 10px; border: 1px solid var(--flow-border); border-radius: 999px; background: var(--flow-elevated); color: var(--flow-text); font-size: 12px; font-weight: 600; }
+
+@media (max-width: 640px) {
+  /* Phones: numbered markers only; the line above names the current step. */
+  .transition-stepper { margin-top: 8px; }
+  .transition-stepper-label { display: none; }
+}

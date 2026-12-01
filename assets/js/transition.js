@@ -579,7 +579,7 @@ if (section) {
       previousGuideRaw = null;
       progress = candidate;
       for (const [key, draft] of evidenceDrafts) if (draft.year === selectedYear && draft.runId === selectedRunId && (saveDrafts || (draft.note.trim() === (candidate.notes[draft.id] || "") && draft.reason.trim() === (candidate.reasons[draft.id] || "")))) evidenceDrafts.delete(key);
-      say("Saved on this device. Officers perform the checks in the real systems; the Hub records their reported results.");
+      say("Saved on this device. Your answers record what you checked in the real files.");
       render();
       list.querySelector(`[data-transition-control="${focusControl}"]`)?.focus();
       return true;
@@ -1215,7 +1215,7 @@ if (section) {
     if (modeBadge) { modeBadge.hidden = !progress.run; modeBadge.textContent = runModeLabel(progress.run?.mode); modeBadge.dataset.mode = progress.run?.mode || ""; }
     $("transition-change-year").hidden = currentIndex === 0;
     $("transition-saved-at").textContent = progress.savedAt ? new Date(progress.savedAt).toLocaleString() : "Never";
-    $("transition-position").textContent = `Current step · ${currentIndex + 1} of ${TRANSITION_STEPS.length}`;
+    $("transition-position").textContent = `Step ${currentIndex + 1} of ${TRANSITION_STEPS.length} · ${stepTitle(TRANSITION_STEPS[currentIndex])}`;
     $("transition-completion").textContent = `${completed} of ${TRANSITION_STEPS.length} steps done`;
     const meter = $("transition-progress");
     meter.max = summary.totalItems;
@@ -1223,6 +1223,25 @@ if (section) {
     meter.setAttribute("aria-label", `Checklist progress: ${summary.completedItems} of ${summary.totalItems} tasks complete`);
     meter.setAttribute("aria-valuetext", `${summary.checkCounts.passed} of ${summary.totalChecks} reviews passed; ${summary.completedSteps} of ${TRANSITION_STEPS.length} steps complete`);
     $("transition-progress-help").textContent = "Saved automatically on this device.";
+    // Labelled step tracker: done / current / blocked / upcoming, each one opens its step.
+    const stepper = $("transition-stepper");
+    if (stepper) {
+      const shortTitles = { T01: "Choose year", T02: "Set up files", T03: "Attendance & budget", T04: "Calendar & messages", T05: progress.run.mode === "rehearsal" ? "Finish practice" : "Approve & start" };
+      stepper.replaceChildren(...TRANSITION_STEPS.map((entry, index) => {
+        const status = statusOf(entry.id);
+        const done = status === "complete" || (entry.launch && progress.run.mode === "rehearsal" && summary.rehearsal.eligible);
+        const state = index === currentIndex ? "current" : done ? "done" : ["blocked", "failed"].includes(status) ? "blocked" : "upcoming";
+        const item = node("li", "transition-stepper-item"); item.dataset.state = state; item.dataset.done = String(done);
+        const jump = node("button", "transition-stepper-button"); jump.type = "button";
+        jump.setAttribute("aria-label", `Step ${index + 1}: ${shortTitles[entry.id]} — ${done ? "done" : state === "blocked" ? "needs attention" : state === "current" ? "current step" : "not done yet"}`);
+        if (index === currentIndex) jump.setAttribute("aria-current", "step");
+        const marker = node("span", "transition-stepper-marker", done ? "✓" : state === "blocked" ? "!" : String(index + 1)); marker.setAttribute("aria-hidden", "true");
+        jump.append(marker, node("span", "transition-stepper-label", shortTitles[entry.id]));
+        jump.addEventListener("click", () => { if (index !== currentIndex && !annualSetupPending) go(index); });
+        item.append(jump);
+        return item;
+      }));
+    }
     $("transition-summary").hidden = true;
     $("transition-readiness").hidden = true;
     $("transition-summary").textContent = `${progress.run.mode === "rehearsal" ? "Private rehearsal" : "Officer handoff"}: ${completed} of ${TRANSITION_STEPS.length} steps ${progress.run.mode === "rehearsal" ? "finished (including the activation skip when practice is complete)" : "complete"}. ${progress.run.mode === "rehearsal" ? "Cleanup" : "Records and access review"}: ${checkLabels[checkOf("V16")]}. ${progress.run.mode === "rehearsal" ? "Practice results" : "Incoming acceptance"}: ${checkLabels[checkOf("V17")]}. ${summary.stepCounts.blocked || summary.stepCounts.failed ? "Open the unfinished steps to resolve their blockers." : "Results are saved on this device."}`;
@@ -1281,6 +1300,13 @@ if (section) {
     const hasAnnualFiles = ANNUAL_LINK_FIELDS.every(([key]) => savedAnnualLinks[key]);
     const officerCopy = TRANSITION_OFFICER_COPY[step.id];
     const intro = node("p", "transition-step-intro", step.id === "T02" && hasAnnualFiles ? "Your links are saved. Open your files, then confirm the results." : progress.run.mode === "rehearsal" ? officerCopy.practiceIntro || officerCopy.intro : officerCopy.intro); intro.hidden = preparing; card.append(intro);
+    // Show which officers own this step, from the step definition's roles.
+    const roleNames = { president: "President", vice_president: "Vice President", secretary: "Secretary", treasurer: "Treasurer", webmaster: "Webmaster", social_chair: "Social Chair" };
+    if (step.roles?.length) {
+      const who = node("p", "transition-step-who");
+      who.append(node("span", "transition-step-who-label", "Who"), ...step.roles.map(role => node("span", "transition-role-chip", roleNames[role] || role)));
+      who.hidden = preparing; card.append(who);
+    }
     const shortActions = progress.run.mode === "rehearsal" ? officerCopy.practice || officerCopy.actions : officerCopy.actions;
     if (shortActions.length && !["T03", "T04"].includes(step.id)) {
       const actions = node("ol", "transition-short-actions"); actions.hidden = preparing;
