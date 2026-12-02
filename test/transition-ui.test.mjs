@@ -1820,3 +1820,11 @@ test('the current-year connection report shows nightly tidy-up without staging o
  assert.equal(readinessButton(ui,'Connect automatic event updates'),null);
  assert.deepEqual(ui.saved().checks,{});
 });
+
+test("connection report shows delivery time in plain words, not raw ISO", async () => {
+  const fixture = managedFixture(), ui = browser(new Map(), [], false, fixture.client); await readyManaged(ui);
+  fixture.action = () => Promise.resolve({ ...fixture.report("observed"), eventUpdates: { ...fixture.report("observed").eventUpdates, lastObservedAt: new Date(Date.now() - 60000).toISOString() } });
+  await readinessButton(ui, "Check connections").click();
+  const text = ui.$("transition-steps").textContent;
+  assert.doesNotMatch(text, /\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d/);
+});
