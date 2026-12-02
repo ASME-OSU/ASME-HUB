@@ -433,6 +433,10 @@ if (section) {
   const backupJobs = new Map();
   const backupScopes = new Map();
   const backupError = "Backup failed — your answers are still saved on this laptop";
+  const backupRetrying = "Google is busy — the backup will try again shortly. Your answers are saved on this laptop.";
+  // Automatic retries after a failed backup (e.g. Google busy with a connection check).
+  // Tests may shorten these through window.ASME_BACKUP_RETRY_DELAYS.
+  const backupRetryDelays = () => Array.isArray(window.ASME_BACKUP_RETRY_DELAYS) ? window.ASME_BACKUP_RETRY_DELAYS : [15000, 45000, 120000];
   let backupSignInPending = false;
 
   function googleClient() {
@@ -526,6 +530,7 @@ if (section) {
         if (summary.name !== local.run.name || summary.savedAt !== local.savedAt) throw new Error("Google confirmed a different copy.");
         updateBackupList(backupScope(job.year, job.mode), summary);
         recordBackupReceipt(job, job.raw, summary, job.raw === raw);
+        job.retries = 0;
       }
     } catch {
       job.failed = true;
@@ -533,15 +538,30 @@ if (section) {
       job.running = false;
       const newer = job.raw !== raw && !readBackupReceipt(job.raw)?.synced;
       if (newer && !job.choice && !job.failed && !job.timer) scheduleBackup(job);
+      if (job.failed) scheduleBackupRetry(job);
       renderBackups();
     }
   }
-  function scheduleBackup(job) {
+  function scheduleBackupRetry(job) {
+    const delays = backupRetryDelays();
+    job.retries = job.retries || 0;
+    if (job.retryTimer || job.retries >= delays.length || !annualSetupClient?.signedIn?.()) return;
+    const delay = delays[job.retries++];
+    job.retryTimer = setTimeout(() => {
+      job.retryTimer = null;
+      if (!job.failed || job.running) return;
+      flushBackup(job);
+    }, delay);
+  }
+  function scheduleBackup(job, delay = 650) {
     clearTimeout(job.timer);
     job.timer = setTimeout(() => {
       job.timer = null;
+      // Google runs one chapter action at a time; wait for a running setup or
+      // connection check to finish instead of failing the backup.
+      if (annualSetupPending) return scheduleBackup(job, 3000);
       return flushBackup(job);
-    }, 650);
+    }, delay);
   }
   function queueBackup(value, raw) {
     if (!raw || readBackupReceipt(raw)?.synced || !annualSetupClient?.signedIn?.()) return;
@@ -668,7 +688,7 @@ if (section) {
     const saved = Boolean(observedProgressRaw || observedLegacyRaw);
     const signedIn = Boolean(annualSetupClient?.signedIn?.());
     const backupStatus = $("transition-backup-status");
-    const status = job.choice ? "Choose which copy to keep" : job.failed ? backupError : job.running || job.timer ? "Backing up to Google…" :
+    const status = job.choice ? "Choose which copy to keep" : job.failed ? (job.retryTimer ? backupRetrying : backupError) : job.running || job.timer ? "Saved on this laptop · backing up to Google…" :
       receipt?.synced && !job.ignoreMissing ? `Backed up to Google ${new Date(receipt.updatedAt).toLocaleTimeString(undefined, {hour: "numeric", minute: "2-digit"})}` : "Not backed up yet";
     if (backupStatus.textContent !== status) backupStatus.textContent = status;
     backupToggle.textContent = !saved && !signedIn && backupPanel.hidden ? "Restore from Google" : "Google backups";
