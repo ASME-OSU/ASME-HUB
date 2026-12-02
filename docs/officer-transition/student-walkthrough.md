@@ -1,6 +1,6 @@
 # Officer handoff: start here
 
-Presidents can start with the [President quick start](president-quick-start.md).
+Presidents can start with the [President’s quick start](president-quick-start.md).
 
 Open the [Officer Hub](https://asme-osu.github.io/ASME-HUB/) → **Transition to New Year → Open transition guide**. Work through the five steps in order. You can read later steps without marking them complete. Real handoff has **20 applicable reviews** (1/4/7/5/3 by step); Practice has **16** (1/4/7/2/2). Reviews are manual observations: saved links, examples and downloads do not pass them.
 

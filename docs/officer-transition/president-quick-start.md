@@ -4,11 +4,11 @@ Use the Hub to get next year’s files ready and hand them to new officers. It w
 
 ## Before you start
 
-Get a laptop. Ask the outgoing President for the Hub password and handoff folder. Use Chrome’s **ASME** profile. Sign in only as [asmeohiostate@gmail.com](mailto:asmeohiostate@gmail.com). Try **Practice** first with test files. [Open the Officer Hub](https://asme-osu.github.io/ASME-HUB/)
+Use a laptop. Ask the outgoing President for the Hub password and handoff folder. Use Chrome’s **ASME** profile. Sign in only as [asmeohiostate@gmail.com](mailto:asmeohiostate@gmail.com). Try **Practice** first. [Open the Officer Hub](https://asme-osu.github.io/ASME-HUB/)
 
 ## Set up Real handoff once
 
-In **Real handoff**, sign in at Step 2. If the workspace is missing, choose **Open Annual Setup**. Choose **Real handoff → Change saved workspace — President**. Paste the private chapter folder and settings sheet links. Enter the member goal. Choose **Save workspace** and look for **Using the saved Real handoff folder and settings sheet**.
+Sign in during Step 2 of **Real handoff**. If the workspace is missing, choose **Open Annual Setup → Real handoff → Change saved workspace — President**. Paste the private chapter folder and settings sheet links. Enter the member goal and choose **Save workspace**. Look for **Using the saved Real handoff folder and settings sheet**. Back in the Hub, choose **Sign in again**.
 
 After the green tick from **Check connections** in Step 2, choose **Set up nightly tidy-up**. Look for **Set up. Waiting for this workbook’s first run.** Google closes check-in around 2 a.m. Eastern the night after each event.
 
@@ -44,12 +44,12 @@ In Practice, use **Open attendance form editor** in Step 3. Turn off **Accepting
 
 ## Your answers are safe
 
-Your answers save on your laptop. Sign in under **Google backups** and look for **Backed up to Google**. On another laptop, pick the same year and purpose, then **Restore from Google**. **Start fresh checklist** keeps **Earlier attempts**.
+Answers save on your laptop. Sign in under **Google backups**. Look for **Backed up to Google**. On another laptop, pick the same year and purpose, then **Restore from Google**. **Start fresh checklist** keeps **Earlier attempts**.
 
 ## If you’re stuck
 
 - Google controls won’t open? Use Chrome’s **ASME** profile with only the chapter account.
-- Google is busy? Wait for the backup to retry.
+- Google is busy? Wait. Backups retry.
 - Clock warning? In your laptop’s date and time settings, turn on **Set time automatically**.
 - Still stuck? Ask the outgoing President or Hub maintainer.
 
