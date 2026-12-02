@@ -1,0 +1,63 @@
+# President’s quick start
+
+Use the Hub to get next year’s files ready and hand them to new officers. It walks you through the checks and helps you plan when to switch on the new year.
+
+## Before you start
+
+Use a laptop. Ask the outgoing President for the Hub password and handoff folder. Use Chrome’s **ASME** profile. Sign in only as [asmeohiostate@gmail.com](mailto:asmeohiostate@gmail.com). Try **Practice** first. [Open the Officer Hub](https://asme-osu.github.io/ASME-HUB/)
+
+## Set up Real handoff once
+
+Sign in during Step 2 of **Real handoff**. If the workspace is missing, choose **Open Annual Setup → Real handoff → Change saved workspace — President**. Paste the private chapter folder and settings sheet links. Enter the member goal and choose **Save workspace**. Look for **Using the saved Real handoff folder and settings sheet**. Back in the Hub, choose **Sign in again**.
+
+After the green tick from **Check connections** in Step 2, choose **Set up nightly tidy-up**. Look for **Set up. Waiting for this workbook’s first run.** Google closes check-in around 2 a.m. Eastern the night after each event.
+
+## 1. Choose your year
+
+Choose **Transition to New Year → Open transition guide**. Below **Start here**, enter **2027** for **2027–2028**. Pick **Practice** or **Real handoff**, then **Continue to access check**. Open your folder in Google Drive. Tick the access box and choose **Continue to file setup**. Step 2 opens. Ask for help if access fails.
+
+![Step 1 shows the year, purpose and Continue to access check button.](screenshots/president-quick-start/step-1.png)
+
+## 2. Set up this year’s files
+
+Choose **Sign in with chapter Google account**. Check the member goal. Choose **Create or reopen this year’s files**. Under **Open files for review**, check the year on each file. Choose **Check connections**. If offered, choose **Allow access** in each export and **Connect automatic event updates** in the Hub. Check again for **✓ Connections checked**. Tick what you checked, then **Save and continue**. Still stuck? Open **Help and recovery**.
+
+![Step 2 shows the Practice file setup.](screenshots/president-quick-start/step-2.png)
+
+## 3. Check attendance and money
+
+Choose **Open Points Master** to check attendance. Choose **Open Budget Tracker** to check totals with the Treasurer. In Practice, use **Practice instructions**. Answer with **✓ Done**, **Need help** or **Doesn’t apply**. Add a reason when asked. Finish the checks, then choose **Save and continue**. Step 4 opens.
+
+![Step 3 shows the budget check, answer buttons and Save and continue.](screenshots/president-quick-start/step-3.png)
+
+## 4. Check dates and messages
+
+Choose **Open calendar** and **Open Newsletter Builder**. Match dates to the Hub. Preview the draft on a phone and computer. Keep it unsent. Use **Need help** for mismatches. Choose **Save and continue** to open Step 5.
+
+![Step 4 shows where to open the calendar and Newsletter Builder.](screenshots/president-quick-start/step-4.png)
+
+## 5. Record the handoff
+
+In Practice, use **Open attendance form editor** in Step 3. Turn off **Accepting responses** and note your results in Step 5. For Real handoff, record officer acceptance and the switch plan. Choose **Finish practice** or **Finish handoff**. Look for **Practice complete** or **Handoff recorded**. If the button is gray, open **See remaining items**.
+
+![Step 5 shows Finish practice after the checks are done.](screenshots/president-quick-start/step-5.png)
+
+## Your answers are safe
+
+Answers save on your laptop. Sign in under **Google backups**. Look for **Backed up to Google**. On another laptop, pick the same year and purpose, then **Restore from Google**. **Start fresh checklist** keeps **Earlier attempts**.
+
+## If you’re stuck
+
+- Google controls won’t open? Use Chrome’s **ASME** profile with only the chapter account.
+- Google is busy? Wait. Backups retry.
+- Clock warning? In your laptop’s date and time settings, turn on **Set time automatically**.
+- Still stuck? Ask the outgoing President or Hub maintainer.
+
+## Switch on the new year
+
+- Agree when to switch and who can undo it.
+- In the chapter settings sheet, make the new year active and current. Clear current for last year and keep its row.
+- Use the plan to turn on attendance. Reopen the Hub, site, form and newsletter. Look for the new year.
+- If a check fails, keep check-in closed and use the rollback plan.
+
+[Full launch and rollback plan](maintainers/finance-settings-launch.md#t05-ordered-launch-and-intake-example)
