@@ -6,9 +6,9 @@ import { validateAnnualReadiness, validAnnualRunKey, annualEventControlsUrl } fr
 
 import { runEmbeddedAnnualAction } from "./annual-controls-bridge.js?v=20261201p1";
 
-import { createAnnualSetupClient } from "./annual-setup-api.js?v=20261028a";
+import { createAnnualSetupClient } from "./annual-setup-api.js?v=20261201p2a";
 
-import { validateBackupContext, validateBackupSummary, readBackupReceipt, withBackupReceipt } from "./transition-backups.js";
+import { validateBackupContext, validateBackupSummary, readBackupReceipt, withBackupReceipt } from "./transition-backups.js?v=20261201p2a";
 
 const section = document.getElementById("transition");
 if (section) {
