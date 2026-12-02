@@ -399,3 +399,13 @@ body[data-theme="dark"] .transition-dialog {
 .transition-backups-list { list-style: none; margin: 10px 0 0; padding: 0; }
 .transition-backups-list > li { border-top: 1px solid var(--flow-border); padding: 12px 0 4px; overflow-wrap: anywhere; }
 .transition-backups [role="status"]:empty { display: none; }
+
+/* Denser desktop dialog: wider on big screens and a shorter header, so more of each step fits. */
+@media (min-width: 1081px) {
+  .transition-dialog { width: min(1240px, calc(100vw - 32px)); }
+  .transition-dialog-header { padding: 12px 22px 8px; }
+  .transition-cloud-header { margin-top: 2px; }
+  .transition-cloud-header button { min-height: 30px; padding-top: 0; padding-bottom: 0; }
+  .transition-progress-head { margin-top: 8px; }
+  .transition-stepper { margin-top: 6px; }
+}
