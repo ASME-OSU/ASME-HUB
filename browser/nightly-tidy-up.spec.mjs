@@ -126,7 +126,7 @@ for (const {name, theme, width, height} of [
   {name: "dark", theme: "dark", width: 1440, height: 1000},
   {name: "mobile", theme: "light", width: 390, height: 844},
 ]) {
-  test(`Practice nightly tidy-up in ${name}`, async ({page}) => {
+  test(`Practice auto-close past events in ${name}`, async ({page}) => {
     await page.setViewportSize({width, height});
     const mock = await simulateGoogle(page, theme);
     await page.goto(hub + hubPath + "#transition");
@@ -141,14 +141,14 @@ for (const {name, theme, width, height} of [
     const connections = page.locator(".transition-annual-readiness");
     const eventCard = connections.locator('[data-connection="eventUpdates"]');
     await connections.getByRole("button", {name: "Check connections", exact: true}).click();
-    await expect(eventCard).toContainText("Nightly tidy-up: Not set up.");
-    await eventCard.getByRole("button", {name: "Set up nightly tidy-up", exact: true}).click();
+    await expect(eventCard).toContainText("Auto-close past events: Not set up.");
+    await eventCard.getByRole("button", {name: "Turn on auto-close past events", exact: true}).click();
     await expect(eventCard).toContainText("Waiting for this workbook’s first run.");
     expect(mock.hostedChanges).toEqual([{year, mode, expectedRunKey: runKey, expectedConfigRevision: configRevision, controlKey: "a1".repeat(16), enabled: true}]);
 
     mock.finishNightly();
     await connections.getByRole("button", {name: "Check connections", exact: true}).click();
-    await expect(eventCard).toContainText(/Nightly tidy-up: ran Jun 2, 2:03 AM Eastern, closed 2 past events/);
+    await expect(eventCard).toContainText(/Auto-close past events: ran Jun 2, 2:03 AM Eastern, closed 2 past events/);
     if (process.env.ASME_TIDY_UP_SCREENSHOTS) {
       await expect(page.locator("#transition-backup-status")).toContainText("Backed up to Google");
       await eventCard.scrollIntoViewIfNeeded();
@@ -158,11 +158,11 @@ for (const {name, theme, width, height} of [
     await page.getByRole("button", {name: /Step 3: Attendance & budget/}).click();
     await page.getByText("Annual connections and event updates", {exact: true}).click();
     await expect(eventCard).toContainText("closed 2 past events");
-    const stop = eventCard.getByRole("button", {name: "Turn off nightly tidy-up", exact: true});
+    const stop = eventCard.getByRole("button", {name: "Turn off auto-close past events", exact: true});
     await expect(stop).toBeDisabled();
-    await eventCard.getByRole("checkbox", {name: "I confirm turning off nightly tidy-up for all Practice workbooks."}).check();
+    await eventCard.getByRole("checkbox", {name: "I confirm turning off auto-close past events for all Practice workbooks."}).check();
     await stop.click();
-    await expect(eventCard).toContainText("Nightly tidy-up: Not set up.");
+    await expect(eventCard).toContainText("Auto-close past events: Not set up.");
     expect(mock.hostedChanges[1]).toMatchObject({enabled: false, confirmStop: true});
     expect(mock.apiCalls).toContain("checkAnnualReadiness");
     expect(mock.apiCalls).not.toContain("setAnnualNightlyTidyUp");

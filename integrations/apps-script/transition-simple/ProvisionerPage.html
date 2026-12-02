@@ -161,7 +161,7 @@
         new Intl.DateTimeFormat('en-US', {timeZone:'America/New_York',month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}).format(new Date(nightly.lastRunAt)) : '';
       const result = nightly?.status === 'not_set_up' ? 'Not set up.' : nightly?.status === 'scheduled' ? 'Waiting for this workbook’s first run.' :
         time && Number.isInteger(nightly.closedEvents) ? 'Ran ' + time + ' Eastern. Closed ' + nightly.closedEvents + ' past event' + (nightly.closedEvents === 1 ? '.' : 's.') + (nightly.status === 'failed' ? ' Google could not finish. Ask the President to review the Points Master and Form.' : '') : 'Ask the President to review the nightly schedule.';
-      document.getElementById('nightly-tidy-up-status').textContent = nightly ? 'Nightly tidy-up: ' + result : '';
+      document.getElementById('nightly-tidy-up-status').textContent = nightly ? 'Auto-close past events: ' + result : '';
       const updates = report.eventUpdates;
       document.getElementById('event-update-status').textContent = updates.stopPending ? 'Google removed the trigger; confirm Stop to finish recording the stopped status.' : updates.status === 'observed' ? 'Automatic updates connected; a matching Events edit was observed.' : updates.status === 'installed' ? 'Automatic updates installed. Delivery awaits a normal approved Events edit.' : updates.status === 'error' ? 'Automatic updates need review. Follow the reported action.' : report.readScope === 'retirement' ? 'No managed automatic updates are installed for this retired year.' : 'Automatic updates are not connected for this year.';
     }

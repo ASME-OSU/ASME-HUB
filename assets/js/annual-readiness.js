@@ -74,10 +74,10 @@ export function validateAnnualReadiness(value, context) {
     const nightly = value.nightlyTidyUp;
     keys(nightly, ['status','lastRunAt','closedEvents']);
     const ran = ['ran','failed'].includes(nightly.status);
-    if (!ran && (!['not_set_up','scheduled','stop_pending','error'].includes(nightly.status) || nightly.lastRunAt !== undefined || nightly.closedEvents !== undefined)) throw Error('Google returned an invalid nightly tidy-up status.');
+    if (!ran && (!['not_set_up','scheduled','stop_pending','error'].includes(nightly.status) || nightly.lastRunAt !== undefined || nightly.closedEvents !== undefined)) throw Error('Google returned an invalid auto-close past events status.');
     if (ran) {
       stamp(nightly.lastRunAt, now);
-      if (Date.parse(nightly.lastRunAt) > Date.parse(value.checkedAt) || !Number.isInteger(nightly.closedEvents) || nightly.closedEvents < 0 || nightly.closedEvents > 999) throw Error('Google returned an invalid nightly tidy-up result.');
+      if (Date.parse(nightly.lastRunAt) > Date.parse(value.checkedAt) || !Number.isInteger(nightly.closedEvents) || nightly.closedEvents < 0 || nightly.closedEvents > 999) throw Error('Google returned an invalid auto-close past events result.');
     }
   }
   if (value.readScope === 'current' && (value.ready || context.mode !== 'production')) throw Error('Google returned conflicting current-year connection results.');

@@ -37,13 +37,13 @@ function asmeIssueNightlyControlKey_(input){
   return key;
 }
 function asmeUseNightlyControlKey_(input){
-  if(typeof input.controlKey!=='string'||!/^[a-f0-9]{32}$/.test(input.controlKey))throw new Error('Open nightly tidy-up from the Hub’s Google controls.');
+  if(typeof input.controlKey!=='string'||!/^[a-f0-9]{32}$/.test(input.controlKey))throw new Error('Open auto-close past events from the Hub’s Google controls.');
   var cache=CacheService.getUserCache(),key='nightly-control-'+input.controlKey;
   if(cache.get(key)!==asmeNightlyControlBinding_(input))throw new Error('The nightly controls expired or the selected files changed. Check connections before trying again.');
   cache.remove(key);
 }
 function setAnnualNightlyTidyUp(input){
-  if(!input||typeof input.enabled!=='boolean'||(!input.enabled&&input.confirmStop!==true))throw new Error('Confirm turning off nightly tidy-up for this kind of checklist before continuing.');
+  if(!input||typeof input.enabled!=='boolean'||(!input.enabled&&input.confirmStop!==true))throw new Error('Confirm turning off auto-close past events for this kind of checklist before continuing.');
   var lock=LockService.getScriptLock();
   if(!lock.tryLock(10000))throw new Error('Annual setup or event updates are busy. Try again shortly.');
   try{
@@ -147,7 +147,7 @@ function asmeNightlyTidyUp(e){
   asmeChapterActor_();
   if(!e||!e.triggerUid)return;
   var lock=LockService.getScriptLock();
-  if(!lock.tryLock(30000))throw new Error('Nightly tidy-up is busy. Google will try again at the next scheduled run.');
+  if(!lock.tryLock(30000))throw new Error('Auto-close past events is busy. Google will try again at the next scheduled run.');
   try{
     var properties=PropertiesService.getScriptProperties(),schedule=asmeNightlySchedule_(properties),record=schedule.record;
     if(!record||record.pending||record.stopping||!schedule.trigger||record.uid!==String(e.triggerUid))return;
@@ -166,7 +166,7 @@ function asmeNightlyTidyUp(e){
         if(!asmeNightlyWorkbook_(properties,key,run.state,today,result,workspaces))return;
       }catch(error){result.status='failed';}
       try{properties.setProperty(asmeNightlyResultKey_(key),JSON.stringify(result));}
-      catch(error){console.warn('Nightly tidy-up could not save a workbook result.');}
+      catch(error){console.warn('Auto-close past events could not save a workbook result.');}
     });
   }finally{lock.releaseLock();}
 }

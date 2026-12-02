@@ -36,7 +36,7 @@ After create/reopen, choose Hub **Check connections**, then **Connect automatic 
 
 The read-only API check and the Google-hosted connection/update actions accept the saved `{year, mode, expectedConfigRevision, expectedRunKey}` identity. Before stopping, the Hub first requests a read-only check with `action: "stop"`; its `readScope: "retirement"` is distinct from normal `readScope: "staging"`, allowing historical LIVE output while requiring the closed noncurrent identity. The server checks chapter ownership, private sharing, saved file identities and the matching annual run. Keep saved properties and run records intact when deploying an update. Step 5 offers retirement checks and an explicit stop confirmation in the Hub. The Google-hosted `stopAnnualEventUpdates` action additionally requires `confirmStop: true`, a closed Form and a noncurrent year; it removes only that run’s recorded trigger UID. A quota error asks officers to retire an eligible old connection explicitly; it never deletes arbitrary triggers. Other bound projects’ and other accounts’ triggers remain outside this report’s visibility.
 
-The chapter can also set up nightly tidy-up next to **Connect automatic event updates** in the Hub. See the [President’s install and use instructions](../../../docs/officer-transition/maintainers/nightly-tidy-up/README.md).
+The chapter can also set up auto-close past events next to **Connect automatic event updates** in the Hub. See the [President’s install and use instructions](../../../docs/officer-transition/maintainers/nightly-tidy-up/README.md).
 
 ## Clear Test Data
 

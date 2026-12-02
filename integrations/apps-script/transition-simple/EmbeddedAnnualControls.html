@@ -38,17 +38,17 @@
         used = true;
         const retirement = action === 'stop';
         const input = {year:binding.year, mode:binding.mode, expectedRunKey:binding.runKey, expectedConfigRevision:binding.configRevision};
-        status.textContent = nightly ? 'Checking this year before changing nightly tidy-up…' : retirement ? 'Checking this closed year before stopping updates…' : 'Checking this year before connecting updates…';
+        status.textContent = nightly ? 'Checking this year before changing auto-close past events…' : retirement ? 'Checking this closed year before stopping updates…' : 'Checking this year before connecting updates…';
         google.script.run.withSuccessHandler(report => {
           try {
             validate(report, retirement, nightly);
-            if (nightly && !report.nightlyTidyUp) throw new Error('Ask the President to update the chapter’s Google setup before changing nightly tidy-up.');
+            if (nightly && !report.nightlyTidyUp) throw new Error('Ask the President to update the chapter’s Google setup before changing auto-close past events.');
             if (retirement && (typeof report.eventUpdates.triggerUid !== 'string' || !report.eventUpdates.triggerUid)) {
               if (report.checks.find(check => check.id === 'event_updates')?.status !== 'passed') throw new Error('The retired connection needs review before it can be stopped.');
               status.textContent = 'Automatic updates are already stopped for this year.';
               send('result', {report}); return;
             }
-            status.textContent = nightly ? 'Changing the chapter’s nightly tidy-up schedule…' : retirement ? 'Stopping this year’s recorded automatic updates…' : 'Connecting this year’s automatic updates…';
+            status.textContent = nightly ? 'Changing the chapter’s auto-close schedule…' : retirement ? 'Stopping this year’s recorded automatic updates…' : 'Connecting this year’s automatic updates…';
             const mutation = google.script.run.withSuccessHandler(result => {
               try { validate(result, retirement, nightly); status.textContent = 'Google returned the connection result. Review its status in the Hub.'; send('result', {report:result}); }
               catch (error) { fail(error); }

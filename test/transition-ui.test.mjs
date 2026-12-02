@@ -1799,14 +1799,14 @@ test("the local backup receipt stays out of progress exports", () => {
  assert.equal(exported.run.id, candidate.run.id);
 });
 
-test('nightly tidy-up is optional and reports failed work without marking a checklist as passed',async()=>{
+test('auto-close past events is optional and reports failed work without marking a checklist as passed',async()=>{
  const fixture=managedFixture(),ui=browser(new Map(),[],false,fixture.client);
  await readyManaged(ui);
  fixture.action=()=>({...fixture.report(),nightlyTidyUp:{status:'failed',lastRunAt:new Date(Date.now()-60000).toISOString(),closedEvents:1}});
  await readinessButton(ui,'Check connections').click();
  assert.match(connectionCard(ui,'eventUpdates').textContent,/closed 1 past event\. Google could not finish/);
- assert.equal(readinessButton(ui,'Turn off nightly tidy-up').disabled,true);
- assert.equal(readinessButton(ui,'Set up nightly tidy-up'),null);
+ assert.equal(readinessButton(ui,'Turn off auto-close past events').disabled,true);
+ assert.equal(readinessButton(ui,'Turn on auto-close past events'),null);
  assert.deepEqual(ui.saved().checks,{});
 });
 
@@ -1815,12 +1815,12 @@ test('a malformed nightly report cannot authorize either schedule change',async(
  await readyManaged(ui);
  fixture.action=()=>({...fixture.report(),nightlyTidyUp:{status:'ran',lastRunAt:new Date().toISOString(),closedEvents:-2}});
  await readinessButton(ui,'Check connections').click();
- assert.match(ui.$('transition-status').textContent,/invalid nightly tidy-up result/);
+ assert.match(ui.$('transition-status').textContent,/invalid auto-close past events result/);
  assert.equal(eventLink(ui),null);
- assert.equal(readinessButton(ui,'Set up nightly tidy-up').disabled,true);
+ assert.equal(readinessButton(ui,'Turn on auto-close past events').disabled,true);
 });
 
-test('the current-year connection report shows nightly tidy-up without staging or launch claims',async()=>{
+test('the current-year connection report shows auto-close past events without staging or launch claims',async()=>{
  const fixture=managedFixture(),ui=browser(new Map(),[],false,fixture.client);
  await readyManaged(ui);
  fixture.action=()=>({...fixture.report('not_connected'),readScope:'current',ready:false,nightlyTidyUp:{status:'scheduled'}});
