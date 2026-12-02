@@ -2,9 +2,9 @@ import { TRANSITION_OFFICER_COPY, TRANSITION_OFFICER_QUESTIONS, TRANSITION_HOW_T
 import { MAX_TRANSITION_PROGRESS_BYTES, checkApplies, createTransitionRun, progressSummary, launchEligibility, parseProgress, TRANSITION_LEGACY_STORAGE_PREFIX, emptyProgress, exportProgress, importProgress, migrateProgress, reconcileProgress, storageKey, transitionYear, transitionYearChoices, TRANSITION_STORAGE_PREFIX, TRANSITION_PREVIOUS_GUIDE_VERSIONS, validTransitionYear, TRANSITION_CHECK_STATUSES, TRANSITION_STATUSES } from "./transition-state.js?v=20261028a";
 import { ANNUAL_HANDOFF_TYPE, PRIVATE_RECORD_FIELDS, ANNUAL_LINK_FIELDS, MOCK_ANNUAL_FIELDS, annualLinkStorageKey, importAnnualLinkDraft, validateAnnualLinkDraft, reopenAnnualChecks, reviewAnnualLinkImport } from "./annual-link-draft.js?v=20261028a";
 
-import { validateAnnualReadiness, validAnnualRunKey, annualEventControlsUrl } from "./annual-readiness.js?v=20261201p1";
+import { validateAnnualReadiness, validAnnualRunKey, annualEventControlsUrl } from "./annual-readiness.js?v=20261201p2c";
 
-import { runEmbeddedAnnualAction } from "./annual-controls-bridge.js?v=20261201p1";
+import { runEmbeddedAnnualAction } from "./annual-controls-bridge.js?v=20261201p2c";
 
 import { createAnnualSetupClient } from "./annual-setup-api.js?v=20261201p2a";
 
@@ -1267,10 +1267,13 @@ if (section) {
       catch { /* A changed checklist or old report is never displayed as a current observation. */ }
     }
     const retired = visibleReport?.readScope === "retirement";
-    panel.append(node("h4", "", retired ? "Review this closed year" : "Connect this year’s files"), node("p", "", retired ? "Use asmeohiostate@gmail.com. Review this year’s recorded event connection; no export reconnection is needed for retirement." : "Use asmeohiostate@gmail.com. Complete these three connections, then check them below."));
+    const current = visibleReport?.readScope === "current";
+    const nightly = visibleReport?.nightlyTidyUp;
+    const nightlyControls = ["T02", "T03"].includes(step.id);
+    panel.append(node("h4", "", retired ? "Review this closed year" : current ? "Current-year event connections" : "Connect this year’s files"), node("p", "", retired ? "Use asmeohiostate@gmail.com. Review this year’s recorded event connection; no export reconnection is needed for retirement." : current ? "Review automatic event updates and nightly tidy-up for the current year." : "Use asmeohiostate@gmail.com. Complete these three connections, then check them below."));
     const importHelp = node("div", "transition-import-help");
     importHelp.append(node("strong", "", "Inside each export sheet"), node("p", "", "Click a cell showing #REF! or another import error, then click Allow access if offered. Wait for calculation. If the sheet already shows values without errors, skip this approval."));
-    if (!retired) panel.append(importHelp);
+    if (!retired && !current) panel.append(importHelp);
     const connectionCards = node("div", "transition-connection-cards"); panel.append(connectionCards);
     function result(card, passed, message) {
       const result = node("p", "transition-connection-result", annualSetupPending ? "Checking…" : message);
@@ -1278,7 +1281,7 @@ if (section) {
       if (passed && !annualSetupPending) { const icon = node("span", "", "✓ "); icon.setAttribute("aria-hidden", "true"); result.prepend(icon); }
       card.append(result);
     }
-    for (const [label, field] of [["Open Points Export", "pointsExport"], ["Open Budget Export", "budgetExport"]]) if (!retired && savedAnnualLinks[field]) {
+    for (const [label, field] of [["Open Points Export", "pointsExport"], ["Open Budget Export", "budgetExport"]]) if (!retired && !current && savedAnnualLinks[field]) {
       const item = node("section", "transition-connection-card"); item.dataset.connection = field;
       item.append(resourceRow(savedAnnualLinks[field], label, "Approve its matching source inside Google Sheets if asked.", "sheet"));
       const checks = ["pointer", "output"].map(part => visibleReport?.checks.find(check => check.id === `${field}_${part}`));
@@ -1287,13 +1290,25 @@ if (section) {
       connectionCards.append(item);
     }
     const eventCard = node("section", "transition-connection-card"); eventCard.dataset.connection = "eventUpdates";
-    eventCard.append(node("h5", "", "Automatic event updates"), node("p", "", retired ? "Review the recorded connection for this closed year." : "Required once for each new year. Keeps the attendance Form’s event choices up to date when Events changes. Use the Hub in Chrome’s ASME profile, signed in only to asmeohiostate@gmail.com."));
+    eventCard.append(node("h5", "", "Automatic event updates"), node("p", "", retired ? "Review the recorded connection for this closed year." : current ? "Keeps the attendance Form’s event choices up to date when Events changes." : "Required once for each new year. Keeps the attendance Form’s event choices up to date when Events changes. Use the Hub in Chrome’s ASME profile, signed in only to asmeohiostate@gmail.com."));
     const eventPassed = retired ? visibleReport.eventUpdates.status === "not_connected" && !visibleReport.eventUpdates.triggerUid && !visibleReport.eventUpdates.stopPending && visibleReport.checks.find(check => check.id === "event_updates")?.status === "passed" : ["installed", "observed"].includes(visibleReport?.eventUpdates.status);
     result(eventCard, eventPassed, eventPassed ? retired ? "Stopped for this retired year." : "Connected" : retired ? "Retirement needs attention — open controls to finish stopping updates." : visibleReport?.eventUpdates.status === "error" ? "Needs attention — review the Google event controls." : visibleReport ? "Not connected yet." : "Not checked yet.");
     if (!visibleReport || annualSetupPending || annualDrafts.has(annualRunKey())) {
       const pendingControls = node("button", "secondary-button", retired ? "Stop automatic event updates" : "Connect automatic event updates");
       pendingControls.type = "button"; pendingControls.disabled = true; eventCard.append(pendingControls);
       eventCard.append(node("p", "transition-control-help", annualSetupPending ? "Wait for the current check to finish." : annualDrafts.has(annualRunKey()) ? "Save or discard unsaved link edits, then check connections." : !session.config?.runKey ? "Sign in below, then choose Check connections to enable this button." : "Choose Check connections below to enable this button."));
+    }
+    const practice = progress.run.mode === "rehearsal", nightlyMode = practice ? "Practice" : "Real handoff";
+    const nightlyHelp = `Around 2 AM Eastern, Google closes past events and refreshes the attendance Form choices for ${practice ? "saved Practice drafts" : "saved Real handoff drafts and the chapter’s current year"}. Set this up once for ${nightlyMode}.`;
+    if (nightlyControls) {
+      eventCard.append(node("p", "", nightlyHelp));
+      const nightlyResult = node("p", "transition-connection-result", `Nightly tidy-up: ${annualSetupPending ? "Checking…" : describeNightlyTidyUp(nightly)}`);
+      nightlyResult.dataset.state = !annualSetupPending && nightly?.status === "ran" ? "passed" : "unchecked";
+      eventCard.append(nightlyResult);
+      if (!visibleReport || annualSetupPending || annualDrafts.has(annualRunKey())) {
+        const setUpNightly = node("button", "secondary-button", "Set up nightly tidy-up"); setUpNightly.type = "button"; setUpNightly.disabled = true;
+        eventCard.append(setUpNightly);
+      }
     }
     connectionCards.append(eventCard);
     const signIn = node("button", "secondary-button", session.error ? "Sign in again" : "Sign in with chapter Google account"); signIn.type = "button";
@@ -1307,9 +1322,10 @@ if (section) {
     status.dataset.working = String(annualSetupPending);
     status.setAttribute("role", "status"); status.setAttribute("aria-live", "polite"); status.classList.toggle("is-error", session.error); panel.append(status);
     if (visibleReport && !annualSetupPending) {
-      panel.append(node("h5", visibleReport.ready && !annualSetupPending ? "transition-connection-summary is-passed" : "transition-connection-summary", visibleReport.readScope === "retirement" ? "Retired-year connection status" : visibleReport.ready ? "✓ Connections checked" : "Connections need attention"), node("p", "", `Checked ${new Intl.DateTimeFormat("en-US", {month: "short", day: "numeric", hour: "numeric", minute: "2-digit"}).format(new Date(visibleReport.checkedAt))}. This does not approve launch or pass checklist reviews.`));
+      panel.append(node("h5", visibleReport.ready && !annualSetupPending ? "transition-connection-summary is-passed" : "transition-connection-summary", visibleReport.readScope === "retirement" ? "Retired-year connection status" : current ? "Current-year connection status" : visibleReport.ready ? "✓ Connections checked" : "Connections need attention"), node("p", "", `Checked ${new Intl.DateTimeFormat("en-US", {month: "short", day: "numeric", hour: "numeric", minute: "2-digit"}).format(new Date(visibleReport.checkedAt))}. This does not approve launch or pass checklist reviews.`));
       const updates = visibleReport.eventUpdates;
       panel.append(node("p", "", updates.stopPending === true ? `${updates.detail || "Google removed the trigger; finish recording the stopped status."} Confirm the retired year here and choose Stop automatic event updates to finish its saved record.` : updates.status === "observed" ? `Automatic event edit delivered: ${updates.lastObservedAt}. Compare the Form choices after each approved event change.` : updates.status === "installed" ? "Automatic updates connected. Make a normal approved Events edit in Google Sheets, compare the Form choices, then check again to observe delivery." : updates.status === "error" ? `Automatic updates need attention: ${updates.detail || "Review the event list and retry."}` : visibleReport.readScope === "retirement" ? "Automatic event updates are stopped for this retired year." : "Automatic event updates are not connected yet."));
+      panel.append(node("p", "", `Nightly tidy-up: ${describeNightlyTidyUp(nightly)}`));
       const observations = node("ul");
       for (const item of visibleReport.checks) {
         const row = node("li", "", `${item.label}: ${item.status === "passed" ? "Checked" : item.status === "action_needed" ? "Action needed" : "Needs fixing"}. ${item.detail}`);
@@ -1332,7 +1348,7 @@ if (section) {
         const controlsContext = {...readinessContext(session.config), configRevision: session.config.configRevision};
         const href = annualEventControlsUrl(window.ASME_HUB_CONFIG?.annualProvisioner?.url, controlsContext);
         const controls = node("div", "transition-event-controls");
-        if (!retired && !eventPassed) {
+        if (!retired && !current && !eventPassed) {
           const connectUpdates = node("button", "secondary-button", "Connect automatic event updates"); connectUpdates.type = "button";
           connectUpdates.addEventListener("click", () => changeUpdates("connect")); controls.append(connectUpdates);
         }
@@ -1343,6 +1359,18 @@ if (section) {
           confirmation.addEventListener("change", () => { stopUpdates.disabled = !confirmation.checked; });
           stopUpdates.addEventListener("click", () => { if (confirmation.checked) return changeUpdates("stop", true); });
           controls.append(label, stopUpdates);
+        }
+        if (nightlyControls && nightly?.status === "not_set_up") {
+          const enableNightly = node("button", "secondary-button", "Set up nightly tidy-up"); enableNightly.type = "button";
+          enableNightly.addEventListener("click", () => changeUpdates("nightly_enable")); controls.append(enableNightly);
+        }
+        if (nightlyControls && ["scheduled", "ran", "failed", "stop_pending"].includes(nightly?.status)) {
+          const label = node("label", "transition-review-confirmation"), confirmation = node("input"); confirmation.type = "checkbox";
+          label.append(confirmation, node("span", "", `I confirm turning off nightly tidy-up for all ${nightlyMode} workbooks.`));
+          const stopNightly = node("button", "secondary-button", "Turn off nightly tidy-up"); stopNightly.type = "button"; stopNightly.disabled = true;
+          confirmation.addEventListener("change", () => { stopNightly.disabled = !confirmation.checked; });
+          stopNightly.addEventListener("click", () => { if (confirmation.checked) return changeUpdates("nightly_stop", true); });
+          controls.append(label, stopNightly);
         }
         const fallback = node("details", "transition-tools"); fallback.append(node("summary", "", "Google sign-in or connection help"));
         const controlsLink = node("a", "text-button", "Open Google setup ↗");
@@ -1363,6 +1391,16 @@ if (section) {
       checkRetired.disabled = annualSetupPending || !client?.ready || !session.config?.runKey;
       checkRetired.addEventListener("click", () => operate(true));
       retire.append(checkRetired); panel.append(retire);
+    }
+    function describeNightlyTidyUp(record) {
+      if (!record) return visibleReport ? "Ask the President to update the chapter’s Google setup." : "Not checked yet.";
+      if (record.status === "not_set_up") return "Not set up.";
+      if (record.status === "scheduled") return "Set up. Waiting for this workbook’s first run.";
+      if (record.status === "stop_pending") return "Finish turning off the nightly schedule.";
+      if (record.status === "error") return "The nightly schedule needs the President’s attention.";
+      const time = new Intl.DateTimeFormat("en-US", {timeZone: "America/New_York", month: "short", day: "numeric", hour: "numeric", minute: "2-digit"}).format(new Date(record.lastRunAt));
+      const count = `closed ${record.closedEvents} past event${record.closedEvents === 1 ? "" : "s"}`;
+      return record.status === "ran" ? `ran ${time} Eastern, ${count}.` : `ran ${time} Eastern, ${count}. Google could not finish. Ask the President to review the Points Master and Form.`;
     }
     function readinessContext(config) {
       return {year: selectedYear, mode: progress.run.mode, workspaceMode: config?.workspaceMode, runKey: config?.runKey, controlCenterId: config?.controlCenterId, rootFolderId: config?.rootFolderId, links: savedAnnualLinks};
@@ -1394,7 +1432,7 @@ if (section) {
         const result = await client.call("checkAnnualReadiness", [input]); assertSetupContext(context);
         const report = validateAnnualReadiness(result, expected);
         session.report = report; session.reportContext = context;
-        session.message = report.ready ? "Connections checked. Record your own observations and required approvals separately." : "Connections need attention. Follow the reported Google action, then check again.";
+        session.message = report.readScope === "current" ? "Current-year event connections checked." : report.ready ? "Connections checked. Record your own observations and required approvals separately." : "Connections need attention. Follow the reported Google action, then check again.";
         say(session.message);
       } catch (error) { session.error = true; session.report = null; session.message = error.message || "Connection check could not finish. Sign in again if authorization expired."; say(session.message, true); }
       finally { finish(); }
@@ -1403,7 +1441,7 @@ if (section) {
       if (annualSetupPending || !visibleReport || !session.config?.runKey) return;
       try {
         const context = captureSetupContext(), config = {...session.config};
-        const expected = {...readinessContext(config), ...(action === "stop" ? {action: "stop"} : {})};
+        const expected = {...readinessContext(config), action};
         const assertCurrent = () => {
           assertSetupContext(context);
           if (annualDrafts.has(annualRunKey())) throw Error("Save or discard your unsaved link edits before changing the connection.");
@@ -1412,12 +1450,14 @@ if (section) {
         const assertFreshReport = () => { assertCurrent(); validateAnnualReadiness(visibleReport, expected); };
         assertFreshReport();
         annualSetupPending = true; session.error = false;
-        showAnnualSetupStage(session, context, action === "stop" ? "Stopping this closed year’s automatic event updates…" : "Connecting automatic event updates…", "Google is still working. Keep this checklist open; check connections before retrying if the request stops.", ".transition-annual-readiness");
+        const messages = {stop: "Stopping this closed year’s automatic event updates…", connect: "Connecting automatic event updates…", nightly_enable: "Setting up nightly tidy-up…", nightly_stop: "Turning off nightly tidy-up…"};
+        showAnnualSetupStage(session, context, messages[action], "Google is still working. Keep this checklist open; check connections before retrying if the request stops.", ".transition-annual-readiness");
         const result = await runEmbeddedAnnualAction({url: window.ASME_HUB_CONFIG?.annualProvisioner?.url, context: {...expected, configRevision: config.configRevision}, action, confirmStop: confirmed, assertContext: assertCurrent, assertBeforeSend: assertFreshReport});
         assertCurrent(); const report = validateAnnualReadiness(result, expected);
         session.report = report; session.reportContext = context;
         const stopped = report.eventUpdates.status === "not_connected" && !report.eventUpdates.triggerUid && !report.eventUpdates.stopPending && report.checks.find(item => item.id === "event_updates")?.status === "passed";
-        session.message = action === "stop" && stopped ? "Automatic updates stopped for this closed year. Annual records were preserved." : action === "connect" && ["installed", "observed"].includes(report.eventUpdates.status) ? "Automatic event updates connected. Check delivery after your next approved Events edit." : "Google returned a result that still needs attention. Review the connection report.";
+        const nightlyStatus = report.nightlyTidyUp?.status;
+        session.message = action === "nightly_enable" && ["scheduled", "ran", "failed"].includes(nightlyStatus) ? "Nightly tidy-up is set up. Check connections after the next overnight run." : action === "nightly_stop" && nightlyStatus === "not_set_up" ? `Nightly tidy-up is off for ${nightlyMode}.` : action === "stop" && stopped ? "Automatic updates stopped for this closed year. Annual records were preserved." : action === "connect" && ["installed", "observed"].includes(report.eventUpdates.status) ? "Automatic event updates connected. Check delivery after your next approved Events edit." : "Google returned a result that still needs attention. Review the connection report.";
         say(session.message);
       } catch (error) { session.error = true; session.report = null; session.message = error.message || "Google could not confirm the action. Check connections before retrying."; say(session.message, true); }
       finally { finish(); }

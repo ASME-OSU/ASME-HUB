@@ -18,7 +18,19 @@ function asmeAnnualTargetIds_(state){
   excluded.push(state.plan.rootFolderId,state.plan.controlCenterId,'125_HEyqM4T0lrSSuBfSzPT_o0B8kScHK');
   names.forEach(function(k){var id=state.ids[k];if(typeof id!=='string'||!id||seen[id]||excluded.indexOf(id)>=0)throw new Error('Saved annual file identities do not identify distinct annual copies. Reopen the original year and review its links.');seen[id]=true;});
 }
-function asmeAnnualReadinessContext_(input,allowRetired){
+function asmeAnnualCurrentRow_(settings,rows,state){
+  if(state.workspaceMode!=='production'||!state.links)return false;
+  var matches=rows.filter(function(r){return r[0]===state.year;}),current=rows.filter(function(r){return r[11]===true;});
+  if(matches.length!==1||current.length!==1||current[0]!==matches[0]||matches[0][10]!==true)return false;
+  var expected=asmeAnnualDraftRow_(state.year,state.plan.engagementGoal,state.links,state.plan.calendarIcalUrl,state.draftTimestamp);
+  return [0,3,6,7,15,16,17].every(function(i){return matches[0][i]===expected[i];})&&!settings.getRange(rows.indexOf(matches[0])+2,1,1,20).getFormulas()[0].some(Boolean);
+}
+function asmeAnnualEventBinding_(state,master,form){
+  var config=master.getSheetByName('Config'),response=master.getSheetByName(state.responseTab),mode=config&&config.getRange('B5').getValue();
+  if(!config||['TESTING','LIVE'].indexOf(mode)<0||state.workspaceMode==='rehearsal'&&mode!=='TESTING'||config.getRange('B16').getValue()!==state.ids.attendanceForm||config.getRange('B7').getValue()!==state.responseTab||!response||!response.getFormUrl()||FormApp.openByUrl(response.getFormUrl()).getId()!==form.getId()||form.getDestinationId()!==master.getId())throw new Error('Annual Form binding or operating mode changed. Review the copied Form destination and Points Config.');
+  return config;
+}
+function asmeAnnualReadinessContext_(input,allowRetired,allowCurrent){
   asmeProvisionerActor_();
   if(!input||typeof input!=='object'||['production','rehearsal'].indexOf(input.mode)<0)throw new Error('Choose Real handoff or Practice before checking the annual files.');
   var year=String(input.year||''),parts=asmeAnnualYear_(year,'Fall '+year.slice(0,4)),properties=PropertiesService.getScriptProperties(),cfg=asmeAnnualWorkspaceConfig_(properties,input.mode);
@@ -26,24 +38,28 @@ function asmeAnnualReadinessContext_(input,allowRetired){
   var runKey=asmeAnnualRunKey_(year,cfg.rootFolderId,cfg.controlCenterId);
   if(input.expectedRunKey!==runKey)throw new Error('This request does not match the saved annual run. Reopen the selected year.');
   var state=JSON.parse(properties.getProperty(runKey)||'{}');
-  if(state.phase!=='draft_ready'||state.year!==year||state.runKey!==runKey||!state.plan||!state.ids||state.workspaceMode!==input.mode||state.plan.rootFolderId!==cfg.rootFolderId||state.plan.controlCenterId!==cfg.controlCenterId)throw new Error('Complete or reopen this year’s setup in the matching workspace first.');
+  if((state.phase!=='draft_ready'&&!allowCurrent)||state.year!==year||state.runKey!==runKey||!state.plan||!state.ids||state.workspaceMode!==input.mode||state.plan.rootFolderId!==cfg.rootFolderId||state.plan.controlCenterId!==cfg.controlCenterId)throw new Error('Complete or reopen this year’s setup in the matching workspace first.');
   asmeCheckWorkspacePurpose_(properties,cfg);asmeAnnualTargetIds_(state);
   asmeAnnualPrivateResource_(DriveApp.getFolderById(cfg.rootFolderId));
   ['annualFolder','attendanceFolder','pointsFolder','financeFolder','communicationsFolder','notesFolder'].forEach(function(k){var folder=DriveApp.getFolderById(state.ids[k]);asmeAnnualPrivateResource_(folder);asmeAnnualParent_(folder,k==='annualFolder'?cfg.rootFolderId:state.ids.annualFolder);});
   var parents={pointsMaster:'pointsFolder',attendanceForm:'attendanceFolder',pointsExport:'pointsFolder',budgetTracker:'financeFolder',budgetExport:'financeFolder'};
-  Object.keys(parents).forEach(function(k){var file=DriveApp.getFileById(state.ids[k]);if(allowRetired&&(k==='pointsExport'||k==='budgetExport'))asmeAnnualOwnedResource_(file);else asmeAnnualPrivateResource_(file);asmeAnnualParent_(file,state.ids[parents[k]]);});
   var centerFile=DriveApp.getFileById(cfg.controlCenterId);
   if(centerFile.isTrashed()||!centerFile.getOwner()||centerFile.getOwner().getEmail().toLowerCase()!=='asmeohiostate@gmail.com')throw new Error('Restore or select the chapter-owned settings sheet before continuing.');
   var settings=SpreadsheetApp.openById(cfg.controlCenterId).getSheetByName('Hub_Settings_Public');
   if(!settings||settings.getLastRow()>1000||JSON.stringify(settings.getRange(1,1,1,20).getValues()[0])!==JSON.stringify(ASME_ANNUAL_HEADERS)||settings.getRange(1,1,1,20).getFormulas()[0].some(Boolean))throw new Error('The settings sheet must keep its reviewed twenty-column headers.');
   var rows=settings.getLastRow()>1?settings.getRange(2,1,settings.getLastRow()-1,20).getValues():[],matches=[];
   rows.forEach(function(r,i){if(r[0]===year)matches.push({row:r,index:i+2});});
+  var current=!!allowCurrent&&asmeAnnualCurrentRow_(settings,rows,state);
+  Object.keys(parents).forEach(function(k){var file=DriveApp.getFileById(state.ids[k]);if((allowRetired||current)&&(k==='pointsExport'||k==='budgetExport'))asmeAnnualOwnedResource_(file);else asmeAnnualPrivateResource_(file);asmeAnnualParent_(file,state.ids[parents[k]]);});
   var expectedRow=asmeAnnualDraftRow_(year,state.plan.engagementGoal,state.links,state.plan.calendarIcalUrl,state.draftTimestamp);
-  if(matches.length!==1||matches[0].row[11]!==false||(!allowRetired&&(matches[0].row[10]!==false||JSON.stringify(matches[0].row)!==JSON.stringify(expectedRow)))||(allowRetired&&[0,3,6,7,15,16,17].some(function(i){return matches[0].row[i]!==expectedRow[i];}))||settings.getRange(matches[0].index,1,1,20).getFormulas()[0].some(Boolean))throw new Error('Readiness setup requires this run’s unchanged inactive, noncurrent annual row. Review the settings sheet; no flags were changed.');
+  if(!current&&(state.phase!=='draft_ready'||matches.length!==1||matches[0].row[11]!==false||(!allowRetired&&(matches[0].row[10]!==false||JSON.stringify(matches[0].row)!==JSON.stringify(expectedRow)))||(allowRetired&&[0,3,6,7,15,16,17].some(function(i){return matches[0].row[i]!==expectedRow[i];}))||settings.getRange(matches[0].index,1,1,20).getFormulas()[0].some(Boolean)))throw new Error('Readiness setup requires this run’s unchanged inactive, noncurrent annual row. Review the settings sheet; no flags were changed.');
   var master=SpreadsheetApp.openById(state.ids.pointsMaster),form=FormApp.openById(state.ids.attendanceForm);
-  if(!allowRetired)asmeVerifyCompletedAnnual_(state,master,form,parts);
+  if(current){
+    var config=asmeAnnualEventBinding_(state,master,form);
+    if(config.getRange('B2').getValue()!==state.plan.fallTerm||config.getRange('B3').getValue()!==parts.short)throw new Error('The Points Master year changed.');
+  }else if(!allowRetired)asmeVerifyCompletedAnnual_(state,master,form,parts);
   else {var config=master.getSheetByName('Config'),response=master.getSheetByName(state.responseTab);if(form.isAcceptingResponses()||form.getDestinationId()!==master.getId()||!config||config.getRange('B16').getValue()!==form.getId()||config.getRange('B7').getValue()!==state.responseTab||!response||!response.getFormUrl()||FormApp.openByUrl(response.getFormUrl()).getId()!==form.getId())throw new Error('Stop updates only after closing the same annual Form and verifying its saved destination.');}
-  return {properties:properties,runKey:runKey,state:state,master:master,form:form,registryKey:asmeAnnualUpdatesKey_(runKey),retired:!!allowRetired};
+  return {properties:properties,runKey:runKey,state:state,master:master,form:form,registryKey:asmeAnnualUpdatesKey_(runKey),retired:!!allowRetired,current:current};
 }
 function asmeAnnualManagedTriggers_(masterId){return ScriptApp.getProjectTriggers().filter(function(t){return t.getHandlerFunction()==='asmeAnnualEventsEdited'&&t.getTriggerSourceId()===masterId;});}
 function asmeAnnualUpdatesRecord_(ctx){
@@ -61,8 +77,9 @@ function asmeAnnualUpdatesStatus_(ctx){
 function asmeAnnualReadinessReport_(ctx){
   var checks=[],url=function(id,range){return 'https://docs.google.com/spreadsheets/d/'+id+'/edit'+(range?'#range='+encodeURIComponent(range):'');};
   function add(id,label,status,detail,target){var c={id:id,label:label,status:status,detail:detail};if(target)c.url=target;checks.push(c);}
-  add('annual_identity',ctx.retired?'Annual files and closed noncurrent year':'Annual files and closed draft settings','passed',ctx.retired?'Saved file identities and Form binding match this closed, noncurrent annual run.':'Saved file identities, Form binding, annual dates, TESTING mode and inactive/noncurrent settings match this run.');
-  if(!ctx.retired){
+  if(ctx.current)add('annual_identity','Current year’s annual files','passed','The saved current year matches this Points Master and attendance Form.');
+  else add('annual_identity',ctx.retired?'Annual files and closed noncurrent year':'Annual files and closed draft settings','passed',ctx.retired?'Saved file identities and Form binding match this closed, noncurrent annual run.':'Saved file identities, Form binding, annual dates, TESTING mode and inactive/noncurrent settings match this run.');
+  if(!ctx.retired&&!ctx.current){
   asmeSanityReport_(ctx.master).forEach(function(r,i){if(r.manual)return;add('structure_'+i,r.test,r.pass?'passed':'failed',r.pass?'Checked in this year’s Points Master.':(r.error||'Open the Points Master and review this check.'),url(ctx.master.getId()));});
 
   [['pointsExport','pointsMaster','Leaderboard_Public'],['budgetExport','budgetTracker','Budget_Public']].forEach(function(pair){
@@ -82,12 +99,13 @@ function asmeAnnualReadinessReport_(ctx){
     var status=updates.status==='error'?'failed':updates.stopPending||updates.status==='installed'||updates.status==='observed'?'action_needed':'passed';
     var detail=updates.status==='error'?updates.detail:updates.stopPending?updates.detail:updates.status==='installed'||updates.status==='observed'?'The recorded connection is still installed. Confirm Stop to retire automatic updates for this closed, noncurrent year.':'No managed automatic-update trigger is installed for this retired year. No reconnect action is needed.';
     add('event_updates','Retired automatic event updates',status,detail);
-  }else add('event_updates','Automatic event updates',updates.status==='observed'||updates.status==='installed'?'passed':updates.status==='error'?'failed':'action_needed',updates.stopPending?updates.detail:updates.status==='observed'?'A successful Events edit with this installed trigger ID was recorded.':updates.status==='installed'?'Connected. Make a normal approved Events edit in Google Sheets, then check again to observe delivery.':updates.status==='error'?updates.detail:'Choose Connect automatic event updates. This uses the already authorized chapter setup script.',url(ctx.master.getId(),'Events!A1:I10'));
-  return {version:1,year:ctx.state.year,runKey:ctx.runKey,readScope:ctx.retired?'retirement':'staging',fileIds:{pointsMaster:ctx.state.ids.pointsMaster,attendanceForm:ctx.state.ids.attendanceForm,pointsExport:ctx.state.ids.pointsExport,budgetTracker:ctx.state.ids.budgetTracker,budgetExport:ctx.state.ids.budgetExport,controlCenter:ctx.state.plan.controlCenterId},checkedAt:new Date().toISOString(),checks:checks,eventUpdates:updates,ready:checks.every(function(c){return c.status==='passed';}),readyScope:ctx.retired?'Retirement identity and stopped status only; not launch approval.':'Annual file connections and structural checks only; not launch approval.',limits:ctx.retired?['Retirement checks cover only the recorded trigger in this standalone project and chapter account. Copied bound-project and other-account triggers cannot be inspected here.','Annual records, operating mode, export visibility and Form intake were not changed by this check.']:['Structural checks do not certify every source input, scoring formula or financial balance. Review legitimate annual inputs; fictional scoring tests belong only in isolated Practice files.','Incoming officers check their own access. Funding, bank reconciliation, calendar choices, public sharing and launch approval remain officer decisions.','Installed automatic updates await a normal Events edit before delivery is observed. Copied bound-project and other-account triggers cannot be inspected here.']};
+  }else if(ctx.current)add('event_updates','Automatic event updates',updates.status==='installed'||updates.status==='observed'?'passed':'action_needed',updates.status==='installed'||updates.status==='observed'?'Automatic event updates are connected for this year.':'Review this year’s event connection with the President.');
+  else add('event_updates','Automatic event updates',updates.status==='observed'||updates.status==='installed'?'passed':updates.status==='error'?'failed':'action_needed',updates.stopPending?updates.detail:updates.status==='observed'?'A successful Events edit with this installed trigger ID was recorded.':updates.status==='installed'?'Connected. Make a normal approved Events edit in Google Sheets, then check again to observe delivery.':updates.status==='error'?updates.detail:'Choose Connect automatic event updates. This uses the already authorized chapter setup script.',url(ctx.master.getId(),'Events!A1:I10'));
+  return {version:1,year:ctx.state.year,runKey:ctx.runKey,readScope:ctx.retired?'retirement':ctx.current?'current':'staging',fileIds:{pointsMaster:ctx.state.ids.pointsMaster,attendanceForm:ctx.state.ids.attendanceForm,pointsExport:ctx.state.ids.pointsExport,budgetTracker:ctx.state.ids.budgetTracker,budgetExport:ctx.state.ids.budgetExport,controlCenter:ctx.state.plan.controlCenterId},checkedAt:new Date().toISOString(),checks:checks,eventUpdates:updates,nightlyTidyUp:asmeNightlyTidyUpStatus_(ctx),ready:!ctx.current&&checks.every(function(c){return c.status==='passed';}),readyScope:ctx.current?'Current-year event connections only.':ctx.retired?'Retirement identity and stopped status only; not launch approval.':'Annual file connections and structural checks only; not launch approval.',limits:ctx.current?['This check reads the current year’s event connections.']:ctx.retired?['Retirement checks cover only the recorded trigger in this standalone project and chapter account. Copied bound-project and other-account triggers cannot be inspected here.','Annual records, operating mode, export visibility and Form intake were not changed by this check.']:['Structural checks do not certify every source input, scoring formula or financial balance. Review legitimate annual inputs; fictional scoring tests belong only in isolated Practice files.','Incoming officers check their own access. Funding, bank reconciliation, calendar choices, public sharing and launch approval remain officer decisions.','Installed automatic updates await a normal Events edit before delivery is observed. Copied bound-project and other-account triggers cannot be inspected here.']};
 }
 function checkAnnualReadiness(input){
   var lock=LockService.getScriptLock();if(!lock.tryLock(10000))throw new Error('Annual setup or event updates are busy. Retry shortly.');
-  try{return asmeAnnualReadinessReport_(asmeAnnualReadinessContext_(input,!!input&&input.action==='stop'));}finally{lock.releaseLock();}
+  try{var retired=!!input&&input.action==='stop';return asmeAnnualReadinessReport_(asmeAnnualReadinessContext_(input,retired,!retired));}finally{lock.releaseLock();}
 }
 function enableAnnualEventUpdates(input){
   var lock=LockService.getScriptLock();if(!lock.tryLock(10000))throw new Error('Annual setup or event updates are busy. Retry shortly.');
@@ -133,8 +151,8 @@ function asmeAnnualEventsEdited(e){
     var state=JSON.parse(properties.getProperty(record.runKey)||'{}');
     if(record.version!==1||record.ids.pointsMaster!==e.source.getId()||state.phase!=='draft_ready'||state.runKey!==record.runKey||state.year!==record.year||state.workspaceMode!==record.mode||JSON.stringify(state.ids)!==JSON.stringify(record.ids)||JSON.stringify(state.plan)!==JSON.stringify(record.plan)||state.responseTab!==record.responseTab)throw new Error('Automatic event update does not match its saved annual copy.');
     asmeAnnualTargetIds_(state);
-    var config=e.source.getSheetByName('Config'),response=e.source.getSheetByName(record.responseTab),form=FormApp.openById(record.ids.attendanceForm),mode=config&&config.getRange('B5').getValue();
-    if(!config||['TESTING','LIVE'].indexOf(mode)<0||record.mode==='rehearsal'&&mode!=='TESTING'||config.getRange('B16').getValue()!==record.ids.attendanceForm||config.getRange('B7').getValue()!==record.responseTab||!response||!response.getFormUrl()||FormApp.openByUrl(response.getFormUrl()).getId()!==form.getId()||form.getDestinationId()!==e.source.getId())throw new Error('Annual Form binding or operating mode changed. Review the copied Form destination and Points Config.');
+    var form=FormApp.openById(record.ids.attendanceForm);
+    asmeAnnualEventBinding_(state,e.source,form);
     if(DriveApp.getFileById(e.source.getId()).isTrashed()||DriveApp.getFileById(e.source.getId()).getOwner().getEmail().toLowerCase()!=='asmeohiostate@gmail.com'||DriveApp.getFileById(form.getId()).isTrashed()||DriveApp.getFileById(form.getId()).getOwner().getEmail().toLowerCase()!=='asmeohiostate@gmail.com')throw new Error('Automatic updates require chapter-owned annual files outside Trash.');
     var triggers=asmeAnnualManagedTriggers_(e.source.getId());if(triggers.length!==1||triggers[0].getEventType()!==ScriptApp.EventType.ON_EDIT||String(triggers[0].getUniqueId())!==record.triggerUid)throw new Error('Automatic event-update trigger identity changed.');
     SpreadsheetApp.flush();asmeSyncEvents_(e.source);record.lastObservedAt=new Date().toISOString();delete record.lastError;properties.setProperty(key,JSON.stringify(record));

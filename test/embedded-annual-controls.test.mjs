@@ -12,7 +12,7 @@ const config={workspaceMode:binding.mode,runKey:binding.runKey,configRevision:bi
 function report(retirement=false){return {version:1,year:binding.year,runKey:binding.runKey,readScope:retirement?'retirement':'staging',fileIds:{...fileIds},checks:[{id:'event_updates',status:retirement?'action_needed':'passed',label:'Automatic updates',detail:'Observed'}],eventUpdates:{status:'installed',triggerUid:'only-managed-trigger'},limits:[]};}
 function page(overrides={}){
  const calls=[],messages=[],listeners={};
- const elements=Object.fromEntries(Object.entries({year:binding.year,mode:binding.mode,'run-key':binding.runKey,'config-revision':binding.configRevision,nonce,status:''}).map(([k,value])=>[k,{value,textContent:''}]));
+ const elements=Object.fromEntries(Object.entries({year:binding.year,mode:binding.mode,'run-key':binding.runKey,'config-revision':binding.configRevision,nonce,'nightly-control-key':'a1'.repeat(16),status:''}).map(([k,value])=>[k,{value,textContent:''}]));
  const top={postMessage:(data,target)=>messages.push({data:JSON.parse(JSON.stringify(data)),target})};
  const window={top,addEventListener:(name,fn)=>listeners[name]=fn};
  const defaults={getAnnualSetupConfig:()=>config,checkAnnualReadiness:input=>report(input.action==='stop'),enableAnnualEventUpdates:()=>report(),stopAnnualEventUpdates:()=>({...report(true),checks:[{id:'event_updates',status:'passed',label:'Automatic updates',detail:'Stopped'}],eventUpdates:{status:'not_connected'}})};
@@ -71,4 +71,30 @@ test('only complete explicitly bound embedded requests receive frame permission'
 test('embedded context values are escaped as attributes without placeholder or replacement expansion',()=>{
  const p=serverPage();const key='run"><script>$&';const out=p.get({year:binding.year,mode:binding.mode,expectedRunKey:key,expectedConfigRevision:'revision"&',embed:'hub',nonce});
  assert.match(out.content,/value="run&quot;&gt;&lt;script&gt;\$&amp;"/);assert.match(out.content,/value="revision&quot;&amp;"/);assert.doesNotMatch(out.content,/__EXPECTED_|__YEAR__|__NONCE__/);
+});
+
+test('nightly schedule changes use the checked Google frame and require stop confirmation',()=>{
+ for(const action of ['nightly_enable','nightly_stop']){
+  const enabled=action==='nightly_enable';
+  const p=page({
+   checkAnnualReadiness:()=>({...report(),nightlyTidyUp:{status:enabled?'not_set_up':'scheduled'}}),
+   setAnnualNightlyTidyUp:input=>({...report(),nightlyTidyUp:{status:input.enabled?'scheduled':'not_set_up'}}),
+  });
+  p.send({action}, {origin:'https://evil.example'});
+  if(!enabled)p.send({action});
+  assert.equal(p.calls.length,1);
+  p.send({action,...(enabled?{}:{confirmStop:true})});p.send({action,confirmStop:true});
+  assert.deepEqual(p.calls.map(call=>call.name),['getAnnualSetupConfig','checkAnnualReadiness','setAnnualNightlyTidyUp']);
+  assert.deepEqual(p.calls[2].args[0],{...p.calls[1].args[0],controlKey:'a1'.repeat(16),enabled,...(enabled?{}:{confirmStop:true})});
+  assert.equal(p.messages.at(-1).data.type,'result');
+ }
+});
+
+test('nightly mutation waits for an updated preflight bound to this workbook',()=>{
+ for(const check of [report(), {...report(),fileIds:{...fileIds,pointsMaster:'different'},nightlyTidyUp:{status:'not_set_up'}}]){
+  const p=page({checkAnnualReadiness:()=>check});
+  p.send({action:'nightly_enable'});
+  assert.deepEqual(p.calls.map(call=>call.name),['getAnnualSetupConfig','checkAnnualReadiness']);
+  assert.equal(p.messages.at(-1).data.type,'error');
+ }
 });

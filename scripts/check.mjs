@@ -55,6 +55,7 @@ for (const path of [
   "integrations/apps-script/transition-simple/TransitionBackups.gs",
   "integrations/apps-script/transition-simple/AnnualReadiness.gs",
   "integrations/apps-script/transition-simple/EventSync.gs",
+  "integrations/apps-script/transition-simple/NightlyTidyUp.gs",
   "integrations/apps-script/transition-simple/SanityCheck.gs",
   "integrations/apps-script/transition-simple/TestCleanup.gs",
   "integrations/apps-script/transition-simple/ProvisionerWeb.gs",
