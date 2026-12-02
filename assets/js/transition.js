@@ -6,7 +6,9 @@ import { validateAnnualReadiness, validAnnualRunKey, annualEventControlsUrl } fr
 
 import { runEmbeddedAnnualAction } from "./annual-controls-bridge.js?v=20261201p1";
 
-import { createAnnualSetupClient } from "./annual-setup-api.js?v=20261028a";
+import { createAnnualSetupClient } from "./annual-setup-api.js?v=20261201p2a";
+
+import { validateBackupContext, validateBackupSummary, readBackupReceipt, withBackupReceipt } from "./transition-backups.js?v=20261201p2a";
 
 const section = document.getElementById("transition");
 if (section) {
@@ -426,6 +428,355 @@ if (section) {
     if (value !== undefined) element.textContent = value;
     return element;
   }
+  const backupPanel = $("transition-backups");
+  const backupToggle = $("transition-backups-toggle");
+  const backupJobs = new Map();
+  const backupScopes = new Map();
+  const backupError = "Backup failed — your answers are still saved on this laptop";
+  let backupSignInPending = false;
+
+  function googleClient() {
+    const api = window.ASME_HUB_CONFIG?.annualProvisioner?.api;
+    if (!annualSetupClient && api) annualSetupClient = createAnnualSetupClient(api);
+    return annualSetupClient;
+  }
+  function backupScope(year = selectedYear, mode = progress.run.mode) {
+    const key = `${year}:${mode}`;
+    if (!backupScopes.has(key)) backupScopes.set(key, {year, mode, attempts: [], changes: 0, loading: false, loaded: false, choice: null, deletion: null, resetId: null, busy: false, message: ""});
+    return backupScopes.get(key);
+  }
+  function backupJob(value = progress) {
+    const {year, run: {id, mode}} = value;
+    const key = storageKey(year, id);
+    if (!backupJobs.has(key)) backupJobs.set(key, {key, year, mode, id});
+    return backupJobs.get(key);
+  }
+  function parseBackupProgress(raw, year, mode, attemptId) {
+    if (typeof raw !== "string" || raw.length > MAX_TRANSITION_PROGRESS_BYTES || new TextEncoder().encode(raw).length > MAX_TRANSITION_PROGRESS_BYTES) throw new Error("Checklist backups must be at most 1 MB.");
+    const candidate = migrateProgress(JSON.parse(raw), year, TRANSITION_STEPS, TRANSITION_CHECKS);
+    if (candidate.run.mode !== mode || candidate.run.id !== attemptId) throw new Error("Google returned a backup for a different checklist.");
+    if (candidate.savedAt !== null) candidate.savedAt = new Date(candidate.savedAt).toISOString();
+    return candidate;
+  }
+  async function readGoogleBackup(year, mode, attemptId) {
+    const result = validateBackupContext(await googleClient().call("getTransitionBackup", [year, mode, attemptId]), year, mode);
+    if (result.attempt === null && result.progressJson === null) return null;
+    const attempt = validateBackupSummary(result.attempt, attemptId);
+    const copy = parseBackupProgress(result.progressJson, year, mode, attemptId);
+    if (copy.run.name !== attempt.name || copy.savedAt !== attempt.savedAt) throw new Error("Google returned a backup with different checklist details.");
+    return {attempt, copy};
+  }
+  function updateBackupList(scope, summary, id = summary?.attemptId) {
+    scope.changes++;
+    scope.attempts = scope.attempts.filter(attempt => attempt.attemptId !== id);
+    if (summary) scope.attempts.push(summary);
+    scope.attempts.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt) || a.attemptId.localeCompare(b.attemptId));
+  }
+  function openBackups() {
+    backupPanel.hidden = false;
+    backupToggle.setAttribute("aria-expanded", "true");
+    dialog.querySelector(".transition-dialog-body").scrollTop = 0;
+  }
+  function recordBackupReceipt(job, raw, summary, synced) {
+    if (localStorage.getItem(job.key) !== raw) return false;
+    const updated = withBackupReceipt(JSON.parse(raw), summary, synced);
+    localStorage.setItem(job.key, updated);
+    if (job.raw === raw) job.raw = updated;
+    if (job.year === selectedYear && job.id === selectedRunId && observedProgressRaw === raw) observedProgressRaw = updated;
+    return true;
+  }
+  async function resolveBackupConflict(job, raw, local, remote) {
+    const scope = backupScope(job.year, job.mode);
+    let google = null;
+    if (remote) google = await readGoogleBackup(job.year, job.mode, job.id);
+    if (localStorage.getItem(job.key) !== raw) return;
+    updateBackupList(scope, google?.attempt, job.id);
+    if (google && JSON.stringify(google.copy) === JSON.stringify(local)) {
+      // The last save may have reached Google before the laptop lost its reply.
+      recordBackupReceipt(job, raw, google.attempt, true);
+      job.choice = null;
+      return;
+    }
+    job.choice = {job, raw, google};
+    if (scope === backupScope() && job.id === selectedRunId) openBackups();
+  }
+  async function flushBackup(job, expected) {
+    if (job.running || (job.choice && expected === undefined)) return;
+    const raw = job.raw;
+    if (!raw || localStorage.getItem(job.key) !== raw) return;
+    if (!annualSetupClient?.signedIn?.()) { job.failed = true; renderBackups(); return; }
+    job.running = true;
+    job.failed = false;
+    job.choice = null;
+    renderBackups();
+    try {
+      const local = parseBackupProgress(raw, job.year, job.mode, job.id);
+      const receipt = readBackupReceipt(raw);
+      const revision = expected === undefined ? receipt?.revision ?? null : expected;
+      const result = validateBackupContext(await googleClient().call("saveTransitionBackup", [job.year, job.mode, job.id, JSON.stringify(local), revision]), job.year, job.mode);
+      if (result.status === "conflict") {
+        const remote = result.attempt === null ? null : validateBackupSummary(result.attempt, job.id);
+        // Compare against the latest answers from this tab if editing continued
+        // during the request. A different tab's save will fail the local guard.
+        const latest = job.raw;
+        await resolveBackupConflict(job, latest, parseBackupProgress(latest, job.year, job.mode, job.id), remote);
+      } else {
+        if (result.status !== "saved") throw new Error("Google did not confirm the save.");
+        const summary = validateBackupSummary(result.attempt, job.id);
+        if (summary.name !== local.run.name || summary.savedAt !== local.savedAt) throw new Error("Google confirmed a different copy.");
+        updateBackupList(backupScope(job.year, job.mode), summary);
+        recordBackupReceipt(job, job.raw, summary, job.raw === raw);
+      }
+    } catch {
+      job.failed = true;
+    } finally {
+      job.running = false;
+      const newer = job.raw !== raw && !readBackupReceipt(job.raw)?.synced;
+      if (newer && !job.choice && !job.failed && !job.timer) scheduleBackup(job);
+      renderBackups();
+    }
+  }
+  function scheduleBackup(job) {
+    clearTimeout(job.timer);
+    job.timer = setTimeout(() => {
+      job.timer = null;
+      return flushBackup(job);
+    }, 650);
+  }
+  function queueBackup(value, raw) {
+    if (!raw || readBackupReceipt(raw)?.synced || !annualSetupClient?.signedIn?.()) return;
+    const job = backupJob(value);
+    if (job.ignoreMissing) return;
+    job.raw = raw;
+    if (job.choice) job.choice.raw = raw;
+    else scheduleBackup(job);
+    renderBackups();
+  }
+  async function refreshBackups() {
+    if (!annualSetupClient?.signedIn?.()) { renderBackups(); return; }
+    const scope = backupScope();
+    if (scope.loading) return;
+    scope.loading = true;
+    scope.message = "";
+    const start = {id: selectedRunId, raw: observedProgressRaw, changes: scope.changes};
+    renderBackups();
+    try {
+      const {attempts} = validateBackupContext(await googleClient().call("listTransitionBackups", [scope.year, scope.mode]), scope.year, scope.mode);
+      if (!Array.isArray(attempts)) throw new Error("Google returned an unreadable backup list.");
+      const summaries = attempts.map(attempt => validateBackupSummary(attempt));
+      if (new Set(summaries.map(attempt => attempt.attemptId)).size !== summaries.length) throw new Error("Google returned repeated backups.");
+      if (scope.changes === start.changes) scope.attempts = summaries.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt) || a.attemptId.localeCompare(b.attemptId));
+      scope.loaded = true;
+      if (scope !== backupScope() || start.id !== selectedRunId || start.raw !== observedProgressRaw || !observedProgressRaw || unreadableProgress) return;
+      const job = backupJob();
+      if (job.running || job.timer || job.choice || job.ignoreMissing) return;
+      const raw = observedProgressRaw;
+      const receipt = readBackupReceipt(raw);
+      const remote = scope.attempts.find(attempt => attempt.attemptId === job.id);
+      if (remote?.revision !== (receipt?.revision ?? undefined)) {
+        await resolveBackupConflict(job, raw, parseBackupProgress(raw, job.year, job.mode, job.id), remote);
+      } else if (!receipt?.synced) queueBackup(progress, raw);
+      job.failed = false;
+    } catch (error) {
+      scope.loaded = false;
+      scope.attempts = [];
+      const setupMissing = error.message.startsWith("Ask the President to open Google Annual Setup");
+      scope.message = setupMissing ? error.message : "Google backups could not be loaded. Try again, or sign in again if Google disconnected.";
+      if (scope === backupScope() && observedProgressRaw) backupJob().failed = true;
+    } finally {
+      scope.loading = false;
+      renderBackups();
+      if (scope === backupScope() && selectedRunId !== start.id) void refreshBackups();
+    }
+  }
+  function useGoogleCopy(job, raw, google) {
+    if (annualSetupPending || hasCurrentEvidenceDrafts()) throw new Error("Finish the current Google request and save or discard any draft notes before restoring a checklist.");
+    if (localStorage.getItem(job.key) !== raw) throw new Error("This checklist changed on this laptop. Reload it and compare the backups again.");
+    // Keep the old laptop copy in case the restore is interrupted or the
+    // officer needs to recover answers they just replaced.
+    if (raw !== null) localStorage.setItem(`${job.key}:before-google-restore-${Date.now()}-backup`, raw);
+    localStorage.setItem(job.key, withBackupReceipt(google.copy, google.attempt, true));
+    try {
+      localStorage.setItem(runSelectionKey(job.year), job.id);
+      localStorage.setItem(`${runSelectionKey(job.year)}:${job.mode}`, job.id);
+    } catch { /* The restored checklist remains selectable. */ }
+    clearTimeout(job.timer);
+    job.timer = null;
+    job.raw = null;
+    job.choice = null;
+    job.failed = false;
+    job.ignoreMissing = false;
+    annualSetupSessions.delete(`${job.year}:${job.id}:${job.mode}`);
+    readYear(job.id);
+    activeSetupRunId = job.id;
+    go(ANNUAL_LINK_FIELDS.every(([key]) => savedAnnualLinks[key]) || statusOf("T01") !== "complete" ? firstIncomplete() : 1);
+    say("Restored your checklist from Google. Open this laptop’s saved links or reopen this year’s files in Step 2 if you need them.");
+  }
+  async function restoreBackup(scope, attempt) {
+    if (scope.busy || scope !== backupScope()) return;
+    scope.busy = true;
+    scope.message = "";
+    renderBackups();
+    try {
+      const google = await readGoogleBackup(scope.year, scope.mode, attempt.attemptId);
+      if (scope !== backupScope()) return;
+      if (!google || google.attempt.revision !== attempt.revision) throw new Error("This Google backup changed. Check Google again before restoring it.");
+      const job = backupJob(google.copy);
+      if (job.running) throw new Error("Wait for this checklist to finish backing up, then check Google again.");
+      const raw = localStorage.getItem(job.key);
+      const receipt = readBackupReceipt(raw);
+      if (raw !== null && (receipt?.revision !== attempt.revision || !receipt?.synced)) {
+        parseBackupProgress(raw, job.year, job.mode, job.id);
+        scope.choice = {job, raw, google};
+      } else useGoogleCopy(job, raw, google);
+    } catch (error) {
+      scope.message = error.message;
+    } finally {
+      scope.busy = false;
+      renderBackups();
+    }
+  }
+  async function deleteEarlierBackup(scope, attempt) {
+    if (scope.busy || scope !== backupScope() || attempt.attemptId === selectedRunId) return;
+    scope.busy = true;
+    scope.message = "";
+    renderBackups();
+    try {
+      const {year, mode} = scope;
+      const {attemptId, name, revision} = attempt;
+      const result = validateBackupContext(await googleClient().call("deleteTransitionBackup", [year, mode, attemptId, {attemptId, name, revision}]), year, mode);
+      if (result.status !== "deleted" || result.attemptId !== attemptId) throw new Error("This backup changed in Google. Check Google again and confirm the current copy before deleting.");
+      updateBackupList(scope, null, attemptId);
+      scope.deletion = null;
+      scope.message = `Deleted the Google backup for “${name}”.`;
+    } catch (error) {
+      scope.message = error.message;
+    } finally {
+      scope.busy = false;
+      renderBackups();
+    }
+  }
+  function backupWhen(timestamp) {
+    return timestamp ? new Date(timestamp).toLocaleString(undefined, {dateStyle: "medium", timeStyle: "short"}) : "No saved answers yet";
+  }
+  function backupDescription(attempt) {
+    return `${backupWhen(attempt.updatedAt)} · ${attempt.stepsDone} of 5 steps done`;
+  }
+  function renderBackups() {
+    const scope = backupScope(), job = backupJob();
+    const receipt = readBackupReceipt(observedProgressRaw);
+    const saved = Boolean(observedProgressRaw || observedLegacyRaw);
+    const signedIn = Boolean(annualSetupClient?.signedIn?.());
+    const backupStatus = $("transition-backup-status");
+    const status = job.choice ? "Choose which copy to keep" : job.failed ? backupError : job.running || job.timer ? "Backing up to Google…" :
+      receipt?.synced && !job.ignoreMissing ? `Backed up to Google ${new Date(receipt.updatedAt).toLocaleTimeString(undefined, {hour: "numeric", minute: "2-digit"})}` : "Not backed up yet";
+    if (backupStatus.textContent !== status) backupStatus.textContent = status;
+    backupToggle.textContent = !saved && !signedIn && backupPanel.hidden ? "Restore from Google" : "Google backups";
+    if (backupPanel.hidden) return;
+    const focusedAction = document.activeElement?.dataset?.backupAction;
+    const heading = node("h3", "", "Google checklist backups");
+    heading.setAttribute("tabindex", "-1");
+    const button = (label, handler, key = label) => {
+      const element = node("button", "secondary-button", label);
+      element.type = "button";
+      element.disabled = scope.busy || backupSignInPending || annualSetupPending;
+      element.dataset.backupAction = key;
+      element.addEventListener("click", handler);
+      return element;
+    };
+    const actions = node("div", "transition-backups-actions");
+    const message = node("p", "transition-control-help", backupSignInPending ? "Finish signing in with Google." : scope.loading ? "Checking Google for backups…" : scope.message);
+    message.setAttribute("role", "status");
+    backupPanel.replaceChildren(heading, node("p", "transition-control-help", `${selectedYear.replace("-", "–")} · ${runModeLabel(progress.run.mode)}`), message, actions);
+    if (!googleClient()?.ready) {
+      backupPanel.append(node("p", "", "Google backups need to be set up by the President. Your answers save on this laptop."));
+      return;
+    }
+    if (!signedIn) {
+      actions.append(button("Sign in with chapter Google account", async () => {
+        if (backupSignInPending || annualSetupPending) return;
+        backupSignInPending = true;
+        renderBackups();
+        try { await googleClient().connect(); await refreshBackups(); }
+        catch { scope.message = "Could not sign in. Choose the chapter Google account and try again."; }
+        finally { backupSignInPending = false; renderBackups(); }
+      }));
+    } else {
+      actions.append(button(job.failed ? "Try backup again" : "Check Google again", refreshBackups, "refresh"));
+      const choice = job.choice || scope.choice;
+      if (choice) {
+        const {job: target, google, raw} = choice;
+        const compare = node("section", "transition-banner");
+        compare.append(node("h4", "", google ? "Choose which copy to keep" : "This checklist backup is missing in Google"));
+        if (google) {
+          const local = parseBackupProgress(raw, target.year, target.mode, target.id);
+          const localSteps = progressSummary(local, TRANSITION_STEPS, TRANSITION_CHECKS).completedSteps;
+          compare.append(node("p", "", google.attempt.name), node("p", "", `On this laptop: ${backupWhen(local.savedAt)} · ${localSteps} of 5 steps done`), node("p", "", `In Google: ${backupDescription(google.attempt)}`));
+          const choices = node("div", "transition-backups-actions");
+          choices.append(button("Keep laptop copy", async () => {
+            if (localStorage.getItem(target.key) !== raw) { scope.message = "This checklist changed on this laptop. Reload it and compare the backups again."; renderBackups(); return; }
+            scope.choice = null;
+            target.raw = raw;
+            await flushBackup(target, google.attempt.revision);
+          }), button("Use Google copy", () => {
+            if (target.running) return;
+            try { useGoogleCopy(target, raw, google); scope.choice = null; }
+            catch (error) { scope.message = error.message; }
+            renderBackups();
+          }));
+          compare.append(choices);
+        } else {
+          compare.append(node("p", "", "Your answers are on this laptop. To keep using Google backups, start a separate attempt."));
+          compare.append(button("Keep using this laptop", () => { target.choice = null; target.ignoreMissing = true; backupPanel.hidden = true; backupToggle.setAttribute("aria-expanded", "false"); renderBackups(); backupToggle.focus(); }));
+        }
+        backupPanel.append(compare);
+      }
+      const latest = !saved ? scope.attempts[0] : null;
+      if (latest) {
+        const restore = node("section", "transition-banner");
+        restore.append(node("h4", "", "Latest Google backup"), node("p", "", latest.name), node("p", "", backupDescription(latest)), button("Restore from Google", () => restoreBackup(scope, latest), `restore-${latest.attemptId}`));
+        backupPanel.append(restore);
+      }
+      const earlier = scope.attempts.filter(attempt => attempt !== latest && attempt.attemptId !== selectedRunId);
+      if (earlier.length) {
+        const history = node("section");
+        history.append(node("h4", "", "Earlier attempts"));
+        const attempts = node("ul", "transition-backups-list");
+        for (const attempt of earlier) {
+          const item = node("li");
+          const confirmation = scope.deletion?.attemptId === attempt.attemptId;
+          item.append(node("strong", "", attempt.name), node("p", "transition-control-help", backupDescription(attempt)));
+          const row = node("div", "transition-backups-actions");
+          if (confirmation) {
+            item.append(node("p", "", `Delete the Google backup for “${scope.deletion.name}”?`));
+            row.append(button("Cancel", () => { scope.deletion = null; renderBackups(); }, `delete-${attempt.attemptId}`),
+              button("Delete this Google backup", () => deleteEarlierBackup(scope, scope.deletion), `confirm-${attempt.attemptId}`));
+          } else {
+            row.append(button("Restore", () => restoreBackup(scope, attempt), `restore-${attempt.attemptId}`),
+              button("Delete backup…", () => { scope.deletion = attempt; renderBackups(); }, `delete-${attempt.attemptId}`));
+            row.children[0].setAttribute("aria-label", `Restore ${attempt.name}`);
+            row.children[1].setAttribute("aria-label", `Delete backup for ${attempt.name}`);
+          }
+          item.append(row);
+          attempts.append(item);
+        }
+        history.append(attempts);
+        backupPanel.append(history);
+      }
+      if (scope.loaded && !scope.attempts.length && !choice) backupPanel.append(node("p", "", "No Google backups for this year and purpose yet."));
+    }
+    if (saved && !unreadableProgress && !unreadableAnnualLinks) {
+      if (scope.resetId === selectedRunId) {
+        const confirm = node("section", "transition-banner");
+        const controls = node("div", "transition-backups-actions");
+        controls.append(button("Cancel", () => { scope.resetId = null; renderBackups(); }, "reset"),
+          button("Start fresh checklist", () => { scope.resetId = null; startFreshChecklist(); renderBackups(); }, "confirm-reset"));
+        confirm.append(node("p", "", freshChecklistDescription()), controls);
+        backupPanel.append(confirm);
+      } else actions.append(button("Start fresh checklist", () => { scope.resetId = selectedRunId; renderBackups(); }, "reset"));
+    }
+    if (focusedAction) (backupPanel.querySelector(`[data-backup-action="${focusedAction}"]`) || heading).focus();
+  }
   function statusOf(id) { return progress.steps[id] || "not_started"; }
   function checkOf(id) { return progress.checks[id] || "not_checked"; }
   function titleFor(check) { return progress.run.mode === "rehearsal" ? check.rehearsalTitle || check.title : check.productionTitle || check.title; }
@@ -549,6 +900,7 @@ if (section) {
     currentIndex = firstIncomplete();
     readAnnualLinks();
     render();
+    void refreshBackups();
   }
   function practiceCloseoutReason(reason) {
     return reason?.trim() || "Practice only — no launch.";
@@ -578,7 +930,7 @@ if (section) {
         return false;
       }
       if (previousGuideRaw) localStorage.setItem(`${storageKey(candidate.year, candidate.run.id)}:${JSON.parse(previousGuideRaw).guideVersion}-backup`, previousGuideRaw);
-      const savedRaw = JSON.stringify(candidate);
+      const savedRaw = withBackupReceipt(candidate, readBackupReceipt(observedProgressRaw), false);
       localStorage.setItem(key, savedRaw);
       observedProgressRaw = savedRaw;
       observedLegacyRaw = null;
@@ -586,6 +938,7 @@ if (section) {
       try { localStorage.setItem(runSelectionKey(candidate.year), candidate.run.id); } catch { /* Saved run remains discoverable. */ }
       previousGuideRaw = null;
       progress = candidate;
+      queueBackup(candidate, savedRaw);
       for (const [key, draft] of evidenceDrafts) if (draft.year === selectedYear && draft.runId === selectedRunId && (saveDrafts || (draft.note.trim() === (candidate.notes[draft.id] || "") && draft.reason.trim() === (candidate.reasons[draft.id] || "")))) evidenceDrafts.delete(key);
       say("Saved on this device. Your answers record what you checked in the real files.");
       render();
@@ -789,9 +1142,7 @@ if (section) {
     return `The President needs to set up the ${purpose} workspace once. Open Annual Setup in Chrome’s ASME profile and choose ${purpose}. Enter ${files}. Fill in the member goal, then choose Save workspace. Return here and choose Sign in again.`;
   }
   function appendConnectedSetup(card) {
-    const apiConfig = window.ASME_HUB_CONFIG?.annualProvisioner?.api;
-    if (!annualSetupClient && apiConfig) annualSetupClient = createAnnualSetupClient(apiConfig);
-    const client = annualSetupClient;
+    const client = googleClient();
     const key = `${selectedYear}:${selectedRunId}:${progress.run.mode}`;
     if (!annualSetupSessions.has(key)) annualSetupSessions.set(key, { config: null, message: progress.run.mode === "rehearsal" ? "The test account is asmeohiostate@gmail.com." : "Use the chapter Google account to get started.", error: false, receipt: "" });
     const session = annualSetupSessions.get(key);
@@ -853,6 +1204,7 @@ if (section) {
         showAnnualSetupStage(session, context, "Complete Google sign-in in the popup. Choose the chapter account and review the permissions.");
         await client.connect();
         assertSetupContext(context);
+        void refreshBackups();
         showAnnualSetupStage(session, context, "Google sign-in complete. Loading the approved workspace…", `Still loading the approved workspace for ${context.year.replace("-", "–")}. Google can take a few minutes. Keep the Hub open and wait; keep this year and workspace if you need to retry after the request finishes.`);
         const loaded = await client.call("getAnnualSetupConfig", [context.year, context.mode]);
         assertSetupContext(context);
@@ -903,9 +1255,7 @@ if (section) {
     card.append(panel);
   }
   function appendAnnualReadiness(card, step) {
-    const apiConfig = window.ASME_HUB_CONFIG?.annualProvisioner?.api;
-    if (!annualSetupClient && apiConfig) annualSetupClient = createAnnualSetupClient(apiConfig);
-    const client = annualSetupClient, key = `${selectedYear}:${selectedRunId}:${progress.run.mode}`;
+    const client = googleClient(), key = `${selectedYear}:${selectedRunId}:${progress.run.mode}`;
     if (!annualSetupSessions.has(key)) annualSetupSessions.set(key, {config: null, message: "Sign in with the chapter account to check this year’s connections.", error: false, receipt: ""});
     const session = annualSetupSessions.get(key);
     if (step.id === "T02" && !savedAnnualLinks.pointsMaster) return;
@@ -1024,6 +1374,7 @@ if (section) {
         const context = captureSetupContext(); session.config = null; session.report = null; session.error = false; annualSetupPending = true;
         showAnnualSetupStage(session, context, "Complete Google sign-in in the popup, then wait for this year’s saved workspace.", "", ".transition-annual-readiness");
         await client.connect(); assertSetupContext(context);
+        void refreshBackups();
         const config = await client.call("getAnnualSetupConfig", [context.year, context.mode]); assertSetupContext(context);
         if (config?.workspaceMode === "" && config.rootFolderId === "" && config.controlCenterId === "") throw Error(`The President needs to set up the ${runModeLabel(context.mode)} workspace once. Return to Step 2 and open Annual Setup.`);
         if (!config || config.workspaceMode !== context.mode || !/^[A-Za-z0-9_-]{20,200}$/.test(config.rootFolderId || "") || !/^[A-Za-z0-9_-]{20,200}$/.test(config.controlCenterId || "") || typeof config.configRevision !== "string" || !config.configRevision || !validAnnualRunKey(config.runKey, context.year, config.controlCenterId, config.rootFolderId)) throw Error("No matching completed annual run was loaded. Reopen this year’s files in Step 2; sign-in alone cannot match different saved links.");
@@ -1212,6 +1563,7 @@ if (section) {
   function render() {
     workLinkRefreshers.length = 0;
     stepAnnualMessage = null;
+    renderBackups();
     $("transition-export").disabled = unreadableProgress;
     $("transition-reset").disabled = unreadableProgress || unreadableAnnualLinks;
     $("transition-reset-confirmation").hidden = true;
@@ -1349,7 +1701,7 @@ if (section) {
       card.append(actions);
     }
     const detail = disclosure(step.id === "T01" ? "Help, notes and saved progress" : step.id === "T03" && progress.run.mode === "rehearsal" ? "Practice instructions" : "Detailed instructions & troubleshooting", "transition-tools transition-detailed-help", "instructions");
-    if (step.id === "T01") detail.append(moreOptions);
+    if (step.id === "T01" && !preparing) detail.append(moreOptions);
     detail.append(node("p", "transition-owner", `Team: ${step.roles.map(role => roleLabels[role] || role).join(", ")}.`));
     detail.append(node("p", "", `Before this step: ${step.needs.length ? step.needs.map(id => stepTitle(byId.get(id))).join("; ") : "Nothing else needed"}.`));
     appendGlossary(detail, step);
@@ -1659,7 +2011,20 @@ if (section) {
     render();
     dialog.showModal();
     $("transition-close").focus();
+    void refreshBackups();
   }
+  backupToggle.addEventListener("click", () => {
+    if (backupPanel.hidden) {
+      openBackups();
+      renderBackups();
+      backupPanel.querySelector("h3")?.focus();
+      void refreshBackups();
+    } else {
+      backupPanel.hidden = true;
+      backupToggle.setAttribute("aria-expanded", "false");
+      renderBackups();
+    }
+  });
   $("transition-open").addEventListener("click", open);
   $("transition-close").addEventListener("click", () => dialog.close());
   dialog.addEventListener("close", () => { if (opener?.isConnected) opener.focus(); });
@@ -1671,33 +2036,43 @@ if (section) {
   $("transition-run-mode").addEventListener("change", event => { activeSetupRunId = ""; choosePurpose(event.target.value); go(0); });
   $("transition-step-picker").addEventListener("change", event => go(TRANSITION_STEPS.findIndex(step => step.id === event.target.value)));
   $("transition-run-reload").addEventListener("click", () => readYear(selectedRunId));
+  function freshChecklistDescription() {
+    return `Start ${progress.run.name} (${selectedYear.replace("-", "–")}, ${runModeLabel(progress.run.mode)}) again with no results or notes? Its saved links carry over. Find the previous checklist under More options or, if backed up, in Earlier attempts. Save any draft notes you want to keep first.`;
+  }
   $("transition-reset").addEventListener("click", () => {
-    $("transition-reset-context").textContent = `Start ${progress.run.name} (${selectedYear.replace("-", "–")}, ${runModeLabel(progress.run.mode)}) again with no results or notes? Its saved links carry over. Your previous progress stays available under More options. Unsaved edits will not carry over. Google files and the active year are unchanged.`;
+    $("transition-reset-context").textContent = freshChecklistDescription();
     $("transition-reset-confirmation").hidden = false;
     $("transition-reset-cancel").focus();
   });
   $("transition-reset-cancel").addEventListener("click", () => { $("transition-reset-confirmation").hidden = true; $("transition-reset").focus(); });
-  $("transition-reset-confirm").addEventListener("click", () => {
+  function startFreshChecklist() {
     try {
+      if (annualSetupPending) throw new Error("Wait for the current Google request before starting again.");
       if (unreadableProgress || unreadableAnnualLinks) throw new Error("Reload and resolve the unreadable saved checklist or links first.");
       if (localStorage.getItem(storageKey(selectedYear, selectedRunId)) !== observedProgressRaw || (observedLegacyRaw !== null && localStorage.getItem(`${TRANSITION_LEGACY_STORAGE_PREFIX}${selectedYear}`) !== observedLegacyRaw)) throw new Error("This checklist changed in another tab. Reload saved checklist before resetting.");
       assertAnnualDraftUnchanged();
       // Older year-only records may exist only in memory after migration. Save
       // them (and the historical backup) so the original remains selectable.
       if (observedProgressRaw === null && !save(progress)) throw new Error("Could not preserve the previous checklist before restarting.");
+      // A previously unbacked attempt can safely create its own copy. An
+      // existing backup keeps its independent pending save or revision.
+      if (!readBackupReceipt(observedProgressRaw)) queueBackup(progress, observedProgressRaw);
       const candidate = emptyProgress(selectedYear, createTransitionRun(`${progress.run.name.slice(0, 100)} (restart)`, progress.run.mode));
       candidate.savedAt = new Date().toISOString();
       const linksRaw = observedAnnualRaw ?? observedLegacyAnnualRaw;
       // Copy only saved references; preserve the original checklist and its links.
       if (linksRaw !== null) localStorage.setItem(`${annualLinkStorageKey(selectedYear)}:${candidate.run.id}`, linksRaw);
-      localStorage.setItem(storageKey(selectedYear, candidate.run.id), JSON.stringify(candidate));
+      const raw = JSON.stringify(candidate);
+      localStorage.setItem(storageKey(selectedYear, candidate.run.id), raw);
+      queueBackup(candidate, raw);
       try { localStorage.setItem(runSelectionKey(selectedYear), candidate.run.id); } catch { /* New checklist is already saved and discoverable. */ }
       pendingSkipId = null;
       readYear(candidate.run.id);
       go(0);
-      say("Progress reset to zero in a fresh checklist. Your previous results and notes remain under More options. Saved links were copied; recheck them before recording results.");
+      say("Started a fresh checklist. Find previous results and notes under More options or in Earlier attempts if backed up. Your saved links are ready to review.");
     } catch (error) { say(`Could not reset progress: ${error.message} Your previous checklist is preserved.`, true); }
-  });
+  }
+  $("transition-reset-confirm").addEventListener("click", startFreshChecklist);
   $("transition-run-continue").addEventListener("click", () => {
     try {
       const year = transitionYear(yearInput.value);
@@ -1741,7 +2116,10 @@ if (section) {
       }
       const name = $("transition-run-name").value.trim() || `${runModeLabel(mode)} ${selectedYear} · ${new Date().toLocaleDateString()}`;
       const candidate = emptyProgress(selectedYear, createTransitionRun(name, mode));
-      localStorage.setItem(storageKey(selectedYear, candidate.run.id), JSON.stringify(candidate));
+      candidate.savedAt = new Date().toISOString();
+      const raw = JSON.stringify(candidate);
+      localStorage.setItem(storageKey(selectedYear, candidate.run.id), raw);
+      queueBackup(candidate, raw);
       try { localStorage.setItem(runSelectionKey(selectedYear), candidate.run.id); localStorage.setItem(`${runSelectionKey(selectedYear)}:${mode}`, candidate.run.id); } catch { /* The saved attempt remains discoverable. */ }
       $("transition-run-name").value = "";
       readYear(candidate.run.id);
@@ -1811,6 +2189,7 @@ if (section) {
       unreadableProgress = false;
       progress = candidate;
       observedProgressRaw = JSON.stringify(candidate);
+      queueBackup(candidate, observedProgressRaw);
       observedLegacyRaw = null;
       selectedRunId = candidate.run.id;
       pendingSkipId = null;

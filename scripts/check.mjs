@@ -32,6 +32,7 @@ for (const path of [
   "assets/js/pwa.js",
   "assets/js/transition.js",
   "assets/js/transition-state.js",
+  "assets/js/transition-backups.js",
   "assets/js/transition-steps.js",
   "assets/js/annual-link-draft.js",
   "assets/js/annual-setup-api.js",
@@ -51,6 +52,7 @@ for (const path of [
 
 for (const path of [
   "integrations/apps-script/transition-simple/AnnualProvisioner.gs",
+  "integrations/apps-script/transition-simple/TransitionBackups.gs",
   "integrations/apps-script/transition-simple/AnnualReadiness.gs",
   "integrations/apps-script/transition-simple/EventSync.gs",
   "integrations/apps-script/transition-simple/SanityCheck.gs",

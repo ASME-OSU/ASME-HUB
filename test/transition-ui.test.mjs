@@ -5,6 +5,7 @@ import { readFileSync } from "node:fs";
 import * as state from "../assets/js/transition-state.js";
 import * as definitions from "../assets/js/transition-steps.js";
 import * as links from "../assets/js/annual-link-draft.js";
+import * as backups from "../assets/js/transition-backups.js";
 import {validateAnnualReadiness, validAnnualRunKey, annualEventControlsUrl} from "../assets/js/annual-readiness.js";
 import "../assets/js/shared-resources.js";
 const html = readFileSync(new URL("../index.html", import.meta.url), "utf8");
@@ -43,7 +44,8 @@ function browser(existing = new Map(), resourceSnapshot = [], failSelection = fa
   $("transition-reset-options").append($("transition-reset"));
   const body = new Element(); body.className = "transition-dialog-body";
   const tools = $("transition-progress-tools"); tools.className = "transition-tools";
-  dialog.append(body); body.append($("transition-steps"), $("transition-saved-tools")); $("transition-saved-tools").append(tools);
+  $("transition-backups").hidden = true;
+  dialog.append(body); body.append($("transition-backups"), $("transition-steps"), $("transition-saved-tools")); $("transition-saved-tools").append(tools);
   $("transition-run-mode").value = "production";
   const localStorage = { get length() { return existing.size; }, key: index => [...existing.keys()][index], getItem: key => existing.get(key) ?? null, setItem: (key, value) => { if (faults.failAnnual && key.startsWith("asmeHubAnnualLinksV1:")) throw new Error("Annual link storage quota exceeded"); if (faults.failProgress && key.startsWith(state.TRANSITION_STORAGE_PREFIX)) throw new Error("Audit storage quota exceeded"); if (failSelection && key.startsWith("asmeHubTransitionSelectedRunV2:")) throw new Error("Selection storage unavailable"); existing.set(key, value); }, removeItem: key => existing.delete(key) };
   const documentListeners = new Map();
@@ -52,7 +54,7 @@ function browser(existing = new Map(), resourceSnapshot = [], failSelection = fa
   const document = { getElementById: $, createElement: tag => new Element(tag), createElementNS: (_ns, tag) => new Element(tag), activeElement: null, body: new Element(), addEventListener(name, callback) { documentListeners.set(name, callback); }, dispatchEvent(event) { dispatched.push(event); documentListeners.get(event.type)?.(event); } };
   const window = { ASME_SHARED_RESOURCES: globalThis.ASME_SHARED_RESOURCES, ASME_TRANSITION_RESOURCE_SNAPSHOT: !Array.isArray(resourceSnapshot) ? resourceSnapshot : null, location: {hash:""}, ASME_TRANSITION_RESOURCES: Array.isArray(resourceSnapshot) ? resourceSnapshot : resourceSnapshot.resources, ASME_HUB_CONFIG: { currentAcademicYear: "2026-2027" }, addEventListener(name, callback) { windowListeners.set(name, callback); }, print() {} };
   if (setupClient) window.ASME_HUB_CONFIG.annualProvisioner = { api: { clientId: "fixture", deploymentId: "fixture", scopes: [] } };
-  const context = { ...state, ...definitions, ...links, validateAnnualReadiness, validAnnualRunKey, annualEventControlsUrl, runEmbeddedAnnualAction: options => faults.runEmbeddedAnnualAction ? faults.runEmbeddedAnnualAction(options) : Promise.reject(Error("Embedded bridge was not stubbed")), createAnnualSetupClient: () => setupClient, document, window, localStorage, Option: function(text, value) { const node = new Element("option"); node.textContent = text; node.value = value; return node; }, Date, URL, Blob, setTimeout: faults.setTimeout || (() => {}), clearTimeout: faults.clearTimeout || (() => {}), CustomEvent: function(type, options) { this.type=type; this.detail=options?.detail; } };
+  const context = { ...state, ...definitions, ...links, ...backups, TextEncoder, validateAnnualReadiness, validAnnualRunKey, annualEventControlsUrl, runEmbeddedAnnualAction: options => faults.runEmbeddedAnnualAction ? faults.runEmbeddedAnnualAction(options) : Promise.reject(Error("Embedded bridge was not stubbed")), createAnnualSetupClient: () => setupClient, document, window, localStorage, Option: function(text, value) { const node = new Element("option"); node.textContent = text; node.value = value; return node; }, Date, URL, Blob, setTimeout: faults.setTimeout || (() => {}), clearTimeout: faults.clearTimeout || (() => {}), CustomEvent: function(type, options) { this.type=type; this.detail=options?.detail; } };
   vm.runInNewContext(source, context, { filename: "transition.js" });
   const control = id => $("transition-steps").querySelector(`[data-transition-control="${id}"]`);
   const go = async id => { $("transition-step-picker").value = id; await $("transition-step-picker").emit("change"); };
@@ -1773,4 +1775,15 @@ test("Step 1 explains the guide before a checklist starts", async () => {
   assert.ok(start);
   assert.match(start.textContent, /Practice first/);
   assert.match(start.textContent, /asmeohiostate@gmail\.com/);
+});
+
+test("the local backup receipt stays out of progress exports", () => {
+ const year = "2027-2028";
+ const candidate = state.emptyProgress(year, state.createTransitionRun("Practice fixture", "rehearsal", "verified"));
+ const summary = {revision: "36b6b5ce-dfc3-4fff-80ef-32ce0e07f11b", updatedAt: "2026-12-01T20:12:00.000Z"};
+ const local = backups.withBackupReceipt(candidate, summary, true);
+ assert.equal(backups.readBackupReceipt(local).revision, summary.revision);
+ const exported = JSON.parse(state.exportProgress(JSON.parse(local), definitions.TRANSITION_STEPS, definitions.TRANSITION_CHECKS));
+ assert.equal(exported.googleBackup, undefined);
+ assert.equal(exported.run.id, candidate.run.id);
 });

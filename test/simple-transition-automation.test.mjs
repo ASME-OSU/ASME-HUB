@@ -2,7 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
 import fs from 'node:fs';
-const scripts=['AnnualProvisioner','EventSync','SanityCheck','ProvisionerWeb','TestCleanup'].map(n=>fs.readFileSync(new URL(`../integrations/apps-script/transition-simple/${n}.gs`,import.meta.url),'utf8')).join('\n');
+import { randomUUID } from 'node:crypto';
+const scripts=['AnnualProvisioner','AnnualReadiness','EventSync','SanityCheck','ProvisionerWeb','TestCleanup','TransitionBackups'].map(n=>fs.readFileSync(new URL(`../integrations/apps-script/transition-simple/${n}.gs`,import.meta.url),'utf8')).join('\n');
 const clone=x=>JSON.parse(JSON.stringify(x));
 const workspaceKey = mode => `ANNUAL_PROVISIONER_CONFIG_${mode}`;
 function harness(){
@@ -26,6 +27,16 @@ function harness(){
     constructor(id,name,parent,folder=false,mime='sheet'){this.id=id;this.name=name;this.parent=parent;this.folder=folder;this.mime=mime;this.access='private';this.owner='asmeohiostate@gmail.com';this.trashed=false;files.set(id,this);}
     getId(){return this.id;} getName(){return this.name;} getMimeType(){return this.mime;} getOwner(){return {getEmail:()=>this.owner};}getSharingAccess(){return this.access;}isTrashed(){return this.trashed;}
     getEditors(){return this.editors||[];}getViewers(){return this.viewers||[];}getParents(){return iter(this.parent?[files.get(this.parent)]:[]);}getUrl(){return `https://drive.google.com/drive/folders/${this.id}`;}
+    getSize(){return Buffer.byteLength(this.content);}
+    getBlob(){return {getDataAsString:()=>this.content};}
+    getFiles(){return iter([...files.values()].filter(f=>f.parent===this.id&&!f.folder&&!f.trashed));}
+    setContent(content){writes.push('change backup');this.content=content;return this;}
+    createFile(name,content,mime){
+      writes.push('create backup');
+      const file=new File('backup'+ ++seq,name,this.id,false,mime);
+      file.content=content;
+      return file;
+    }
     getFoldersByName(name){return iter([...files.values()].filter(f=>f.parent===this.id&&f.folder&&f.name===name));}
     getFilesByName(name){return iter([...files.values()].filter(f=>f.parent===this.id&&!f.folder&&f.name===name));}
     createFolder(name){writes.push('create folder');return new File('folder'+ ++seq,name,this.id,true);}
@@ -38,6 +49,8 @@ function harness(){
   function book(id,sheets){const b={id,sheets:new Map(sheets.map(s=>[s.name,s])),getId:()=>id,getSheetByName:n=>b.sheets.get(n),getSheets:()=>{const list=[...b.sheets.values()];if(observationDelay>0&&list.some(s=>s.formUrl)){observationDelay--;return list.filter(s=>!s.formUrl);}return list;},insertSheet:name=>{writes.push('archive');const s=new Sheet(name);b.sheets.set(name,s);return s;},getSpreadsheetTimeZone:()=> 'America/New_York',toast:()=>{}};books.set(id,b);return b;}
   function form(id){const f={id,destination:null,accepting:false,responses:[],choices:[],choiceWrites:0,title:'template',getId:()=>id,getResponses:()=>f.responses,deleteAllResponses:()=>{throw Error('Bulk deletion must not be used');},deleteResponse:responseId=>{writes.push('delete form responses');f.responses=f.responses.filter(r=>r.getId()!==responseId);},isAcceptingResponses:()=>f.accepting,setAcceptingResponses:v=>{writes.push('intake');f.accepting=v;},setTitle:v=>{writes.push('title');f.title=v;},getDestinationId:()=>{if(!f.destination)throw Error('Exception: The form currently has no response destination.');return f.destination;},setDestination:(_,dest)=>{writes.push('destination');f.destination=dest;const s=new Sheet('Observed response 8',[clone(ctx.ASME_RESPONSE_HEADERS)]);s.formUrl='form:'+id;books.get(dest).sheets.set(s.name,s);},getPublishedUrl:()=>`https://docs.google.com/forms/d/e/${id}/viewform`,getEditUrl:()=>`https://docs.google.com/forms/d/${id}/edit`,getItems:()=>[{getTitle:()=> 'Event ID',asListItem:()=>({getChoices:()=>f.choices.map(c=>({getValue:()=>c})),setChoiceValues:a=>{f.choiceWrites++;writes.push('choices');f.choices=clone(a);}})}]};forms.set(id,f);return f;}
   const ctx=vm.createContext({console,Date,PropertiesService:{getScriptProperties:()=>({getProperty:k=>props.get(k)||null,getProperties:()=>Object.fromEntries(props),setProperty:(k,v)=>{props.set(k,v);}})},Session:{getEffectiveUser:()=>({getEmail:()=>actor}),getActiveUser:()=>({getEmail:()=>activeActor})},LockService:{getScriptLock:()=>({tryLock:()=>{if(locked)return false;locked=true;return true;},releaseLock:()=>{locked=false;}})},DriveApp:{Access:{PRIVATE:'private'},getFolderById:id=>{const f=files.get(id);if(!f?.folder)throw Error('folder missing');return f;},getFileById:id=>{const f=files.get(id);if(!f||f.folder)throw Error('file missing');return f;}},SpreadsheetApp:{ProtectionType:{SHEET:'sheet'},openById:id=>{if(!books.has(id))throw Error('book missing');return books.get(id);},getActiveSpreadsheet:()=>books.get('annual-master'),flush:()=>{}},FormApp:{DestinationType:{SPREADSHEET:'spreadsheet'},ItemType:{LIST:'list'},openById:id=>{if(!forms.has(id))throw Error('form missing');return forms.get(id);},openByUrl:url=>forms.get(url.slice(5))},Utilities:{sleep:()=>{},parseDate:(date,tz,pattern)=>{assert.equal(tz,'America/New_York');assert.equal(pattern,'yyyy-MM-dd');return date;}},ScriptApp:{EventType:{ON_EDIT:'onEdit'},getProjectTriggers:()=>triggers,newTrigger:handler=>{let id;const b={forSpreadsheet:ss=>{id=ss.getId();return b;},onEdit:()=>b,create:()=>{writes.push('trigger');const t={getHandlerFunction:()=>handler,getTriggerSourceId:()=>id,getEventType:()=> 'onEdit'};triggers.push(t);return t;}};return b;}}});
+  ctx.Utilities.getUuid = randomUUID;
+  ctx.Utilities.newBlob = text => ({getBytes: () => Buffer.from(text, 'utf8')});
   vm.runInContext(scripts,ctx);
   new File('root','chapter root',null,true);new File('center','Control Center');
   const settings=new Sheet('Hub_Settings_Public',[clone(ctx.ASME_ANNUAL_HEADERS)]);book('center',[settings]);
@@ -454,4 +467,99 @@ test('every annual README instruction cell refuses formulas before any label wri
   for(const cell of cells){const match=/([AB])(\d+)/.exec(cell),r=+match[2]-1,c=match[1]==='A'?0:1;readme.formulas[r]??=[];readme.formulas[r][c]='=1+1';h.writes.length=0;
     assert.throws(()=>h.ctx.asmeAnnualCopyLabels_(master,budget,'2027-2028'),new RegExp('README '+cell+' contains a formula'));assert.equal(h.writes.length,0);assert.equal(JSON.stringify(readme.values),before);assert.equal(JSON.stringify(master.getSheetByName('Events').values),events);readme.formulas[r][c]='';
   }
+});
+
+const backupYear = '2027-2028';
+const backupMode = 'rehearsal';
+const backupPayload = (id, fields = {}) => JSON.stringify({
+  version: 2, guideVersion: 'officer-transition-guide-14', year: backupYear,
+  run: {id, name: 'President’s practice', mode: backupMode},
+  savedAt: '2026-12-01T15:12:00.000Z', steps: {T01: 'complete'},
+  checks: {V01: 'passed'}, reasons: {}, notes: {V01: 'Fictional note'}, ...fields
+});
+
+test('checklist backups use a private Drive path and preserve independent attempts and revisions', () => {
+  const {ctx, files, writes, settings} = harness();
+  const firstId = 'practice-first';
+  const secondId = 'practice-fresh';
+  const save = (id, fields, rev = null) => clone(ctx.saveTransitionBackup(backupYear, backupMode, id, backupPayload(id, fields), rev));
+
+  assert.deepEqual(clone(ctx.listTransitionBackups(backupYear, backupMode)), {year: backupYear, mode: backupMode, attempts: []});
+  assert.deepEqual(writes, []);
+  const first = save(firstId, {privateLinks: {private: 'discard-extra-field'}});
+  const second = save(secondId, {steps: {}, checks: {}, notes: {}});
+  assert.equal(first.status, 'saved');
+  assert.equal(first.attempt.stepsDone, 1);
+  assert.equal(second.attempt.stepsDone, 0);
+  assert.notEqual(first.attempt.revision, second.attempt.revision);
+  const file = [...files.values()].find(value => value.getName() === firstId + '.json');
+  const mode = files.get(file.parent), year = files.get(mode.parent), parent = files.get(year.parent);
+  assert.equal(mode.getName(), backupMode);
+  assert.equal(year.getName(), backupYear);
+  assert.equal(parent.getName(), 'Hub checklist backups');
+  assert.equal(parent.parent, 'root');
+  assert.equal(file.getMimeType(), 'application/json');
+  assert.equal(file.getSharingAccess(), 'private');
+  assert.equal(settings.values.length, 1);
+  assert.doesNotMatch(file.content, /discard-extra-field/);
+  assert.equal(clone(ctx.getTransitionBackup(backupYear, backupMode, firstId)).progressJson, backupPayload(firstId));
+  const retry = save(firstId, {}, first.attempt.revision);
+  assert.equal(retry.attempt.revision, first.attempt.revision);
+  const changed = save(firstId, {notes: {V01: 'New answer'}}, first.attempt.revision);
+  assert.notEqual(changed.attempt.revision, first.attempt.revision);
+  const conflict = save(firstId, {notes: {V01: 'Old tab'}}, first.attempt.revision);
+  assert.equal(conflict.status, 'conflict');
+  assert.deepEqual(conflict.attempt, changed.attempt);
+  assert.equal(clone(ctx.getTransitionBackup(backupYear, backupMode, firstId)).progressJson, backupPayload(firstId, {notes: {V01: 'New answer'}}));
+  assert.equal(clone(ctx.getTransitionBackup(backupYear, backupMode, secondId)).attempt.revision, second.attempt.revision);
+  assert.equal(writes.filter(write => write === 'create backup').length, 2);
+  assert.equal(writes.filter(write => write === 'change backup').length, 1);
+});
+
+test('deletion requires the named current backup and a retry cannot resurrect a deleted copy', () => {
+  const {ctx, files} = harness();
+  const id = 'earlier', other = 'current', open = backupPayload(id);
+  const old = ctx.saveTransitionBackup(backupYear, backupMode, id, open, null).attempt;
+  ctx.saveTransitionBackup(backupYear, backupMode, other, backupPayload(other), null);
+  const current = ctx.saveTransitionBackup(backupYear, backupMode, id, backupPayload(id, {notes: {V01: 'New Google version'}}), old.revision).attempt;
+  const confirm = {attemptId: id, name: current.name, revision: current.revision};
+  assert.throws(() => ctx.deleteTransitionBackup(backupYear, backupMode, id, true), /Confirm the named/);
+  assert.equal(ctx.deleteTransitionBackup(backupYear, backupMode, id, {...confirm, name: 'Wrong name'}).status, 'conflict');
+  assert.equal(ctx.deleteTransitionBackup(backupYear, backupMode, id, {...confirm, revision: old.revision}).status, 'conflict');
+  assert.equal(ctx.deleteTransitionBackup(backupYear, backupMode, id, confirm).status, 'deleted');
+  assert.equal(ctx.deleteTransitionBackup(backupYear, backupMode, id, confirm).status, 'deleted');
+  const file = [...files.values()].find(value => value.getName() === id + '.json');
+  assert.doesNotMatch(file.content, /New Google version|President/);
+  assert.equal(ctx.getTransitionBackup(backupYear, backupMode, id).attempt, null);
+  assert.equal(ctx.saveTransitionBackup(backupYear, backupMode, id, open, null).status, 'conflict');
+  assert.deepEqual(clone(ctx.listTransitionBackups(backupYear, backupMode)).attempts.map(attempt => attempt.attemptId), [other]);
+});
+
+test('backup validates chapter account, mode, identity, byte size and private Drive access', () => {
+  const {ctx, files, writes, setActor, setActiveActor} = harness();
+  const save = (payload = backupPayload('attempt')) => ctx.saveTransitionBackup(backupYear, backupMode, 'attempt', payload, null);
+  setActor('different@example.org');
+  assert.throws(save, /chapter Google account/);
+  setActor('asmeohiostate@gmail.com');
+  setActiveActor('different@example.org');
+  assert.throws(save, /chapter Google account/);
+  setActiveActor('asmeohiostate@gmail.com');
+  assert.throws(() => ctx.listTransitionBackups('2027-2029', backupMode), /consecutive academic years/);
+  assert.throws(() => ctx.listTransitionBackups(backupYear, 'test'), /Choose Real handoff or Practice/);
+  assert.throws(() => ctx.listTransitionBackups(backupYear, 'production'), /President.*Real handoff workspace/);
+  assert.throws(() => ctx.getTransitionBackup(backupYear, backupMode, '../attempt'), /valid checklist attempt/);
+  assert.throws(() => save(backupPayload('different')), /does not match/);
+  assert.throws(() => save(backupPayload('attempt', {unused: 'é'.repeat(500001)})), /at most 1 MB/);
+  files.get('root').access = 'public';
+  assert.throws(save, /private chapter-owned/);
+  files.get('root').access = 'private';
+  assert.equal(writes.length, 0);
+  save();
+  const file = [...files.values()].find(value => value.getName() === 'attempt.json');
+  file.viewers = [{getEmail: () => 'different@example.org'}];
+  assert.throws(() => ctx.getTransitionBackup(backupYear, backupMode, 'attempt'), /private chapter-owned/);
+  file.viewers = [];
+  files.get(file.parent).access = 'public';
+  assert.throws(() => ctx.listTransitionBackups(backupYear, backupMode), /private chapter-owned/);
+  assert.throws(() => ctx.deleteTransitionBackup(backupYear, backupMode, 'attempt', {}), /Confirm the named/);
 });
