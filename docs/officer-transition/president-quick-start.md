@@ -6,12 +6,6 @@ Use the Hub to get next year’s files ready and hand them to new officers. It w
 
 Use a laptop. Ask the outgoing President for the Hub password and handoff folder. Use Chrome’s **ASME** profile. Sign in only as [asmeohiostate@gmail.com](mailto:asmeohiostate@gmail.com). Try **Practice** first. [Open the Officer Hub](https://asme-osu.github.io/ASME-HUB/)
 
-## Set up Real handoff once
-
-Sign in during Step 2 of **Real handoff**. If the workspace is missing, choose **Open Annual Setup → Real handoff → Change saved workspace — President**. Paste the private chapter folder and settings sheet links. Enter the member goal and choose **Save workspace**. Look for **Using the saved Real handoff folder and settings sheet**. Back in the Hub, choose **Sign in again**.
-
-After the green tick from **Check connections** in Step 2, choose **Set up nightly tidy-up**. Look for **Set up. Waiting for this workbook’s first run.** Google closes check-in around 2 a.m. Eastern the night after each event.
-
 ## 1. Choose your year
 
 Choose **Transition to New Year → Open transition guide**. Below **Start here**, enter **2027** for **2027–2028**. Pick **Practice** or **Real handoff**, then **Continue to access check**. Open your folder in Google Drive. Tick the access box and choose **Continue to file setup**. Step 2 opens. Ask for help if access fails.
@@ -26,7 +20,7 @@ Choose **Sign in with chapter Google account**. Check the member goal. Choose **
 
 ## 3. Check attendance and money
 
-Choose **Open Points Master** to check attendance. Choose **Open Budget Tracker** to check totals with the Treasurer. In Practice, use **Practice instructions**. Answer with **✓ Done**, **Need help** or **Doesn’t apply**. Add a reason when asked. Finish the checks, then choose **Save and continue**. Step 4 opens.
+Choose **Open Points Master** to check attendance. Choose **Open Budget Tracker** to check totals with the Treasurer. In Practice, use **Practice instructions**. When you finish, choose **Open attendance form editor** and turn off **Accepting responses**. Answer with **✓ Done**, **Need help** or **Doesn’t apply**. Add a reason when asked. Finish the checks, then choose **Save and continue**. Step 4 opens.
 
 ![Step 3 shows the budget check, answer buttons and Save and continue.](screenshots/president-quick-start/step-3.png)
 
@@ -38,9 +32,17 @@ Choose **Open calendar** and **Open Newsletter Builder**. Match dates to the Hub
 
 ## 5. Record the handoff
 
-In Practice, use **Open attendance form editor** in Step 3. Turn off **Accepting responses** and note your results in Step 5. For Real handoff, record officer acceptance and the switch plan. Choose **Finish practice** or **Finish handoff**. Look for **Practice complete** or **Handoff recorded**. If the button is gray, open **See remaining items**.
+In Practice, check the practice check-in form is closed (you turned off **Accepting responses** in Step 3) and write a short note of what worked. For Real handoff, record officer acceptance and the switch plan. Choose **Finish practice** or **Finish handoff**. Look for **Practice complete** or **Handoff recorded**. If the button is gray, open **See remaining items**.
 
 ![Step 5 shows Finish practice after the checks are done.](screenshots/president-quick-start/step-5.png)
+
+## Before your first real handoff (once)
+
+Do this after a Practice run, before you start the Real handoff checklist.
+
+Sign in during Step 2 of **Real handoff**. If the workspace is missing, choose **Open Annual Setup → Real handoff → Change saved workspace — President**. Paste the private chapter folder and settings sheet links. Enter the member goal and choose **Save workspace**. Look for **Using the saved Real handoff folder and settings sheet**. Back in the Hub, choose **Sign in again**.
+
+After the green tick from **Check connections** in Step 2, choose **Set up nightly tidy-up**. Look for **Set up. Waiting for this workbook’s first run.** Google closes check-in around 2 a.m. Eastern the night after each event.
 
 ## Your answers are safe
 

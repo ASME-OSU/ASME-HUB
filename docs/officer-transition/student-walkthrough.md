@@ -146,7 +146,7 @@ For MOCK attendance cleanup, use **ASME Tools → Clear Test Data** only after t
 
 ## Progress and starting again
 
-The progress bar counts passed reviews and completed steps. Select **Yes — checked** only for actual observations. When tasks and applicable reviews are done, **Save and continue** saves the step and opens the next one. **Preview next step** only reads ahead; it does not complete work. Failed saves stay on the current step.
+The progress bar counts passed reviews and completed steps. Select **Yes — checked** only for actual observations. When tasks and applicable reviews are done, **Save and continue** saves the step and opens the next one. **Preview without saving** only reads ahead; it does not complete work. Failed saves stay on the current step.
 
 Step 4 groups **Check events**, **Preview newsletter** and **Save backups**. **Open backup tools** expands progress and private-link backups; the editable newsletter draft is backed up separately in Newsletter Builder.
 
