@@ -23,4 +23,4 @@ Use these references if you maintain the Hub or its Google scripts. To run the h
 
 - [Separate Practice and Real handoff workspaces](separate-workspaces-update.md)
 - [Google checklist backups](google-checklist-backups.md)
-- [Nightly tidy-up](nightly-tidy-up/README.md)
+- [Auto-close past events](nightly-tidy-up/README.md)

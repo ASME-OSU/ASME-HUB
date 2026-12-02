@@ -141,7 +141,7 @@ test('Google schedules one 2 AM Eastern job and retries lost install and removal
   assert.deepEqual(f.triggers,[unrelated]);
 });
 
-test('nightly tidy-up closes only past open checkboxes and refreshes stale Forms in both workspaces and the current year',()=>{
+test('auto-close past events closes only past open checkboxes and refreshes stale Forms in both workspaces and the current year',()=>{
   const f=fixture(),real=f.addBook('draft'),practice=f.addBook('practice',{mode:'rehearsal'}),current=f.addBook('live',{year:'2026-2027',phase:'active',current:true}),other=f.addBook('incomplete',{year:'2028-2029',phase:'new'}),historical=f.addBook('old-workspace',{year:'2025-2026',phase:'active',current:true,oldWorkspace:true});
   const scoring=real.rows.map(row=>row[7]),activeRow=Array.from(current.settingsRow);
   f.change(true);

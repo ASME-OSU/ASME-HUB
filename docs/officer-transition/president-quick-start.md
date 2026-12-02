@@ -42,7 +42,9 @@ Do this after a Practice run, before you start the Real handoff checklist.
 
 Sign in during Step 2 of **Real handoff**. If the workspace is missing, choose **Open Annual Setup → Real handoff → Change saved workspace — President**. Paste the private chapter folder and settings sheet links. Enter the member goal and choose **Save workspace**. Look for **Using the saved Real handoff folder and settings sheet**. Back in the Hub, choose **Sign in again**.
 
-After the green tick from **Check connections** in Step 2, choose **Set up nightly tidy-up**. Look for **Set up. Waiting for this workbook’s first run.** Google closes check-in around 2 a.m. Eastern the night after each event.
+After the green tick from **Check connections** in Step 2, choose **Turn on auto-close past events**. Look for **Set up. Waiting for this workbook’s first run.**
+
+**Auto-close past events** means: every night around 2 a.m. Eastern, Google closes check-in for any event whose date has passed and refreshes the check-in form’s event list. It never changes points or opens new events. You can turn it off from the same card.
 
 ## Your answers are safe
 

@@ -1,4 +1,4 @@
-# Nightly tidy-up
+# Auto-close past events
 
 This guide moved to the [maintainer documentation](../maintainers/nightly-tidy-up/README.md).
 

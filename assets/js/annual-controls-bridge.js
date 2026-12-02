@@ -1,4 +1,4 @@
-import {annualEventControlsUrl} from './annual-readiness.js?v=20261201p2c';
+import {annualEventControlsUrl} from './annual-readiness.js?v=20261202a1';
 
 const CHANNEL = 'asme-annual-controls-v1';
 const HUB_ORIGIN = 'https://asme-osu.github.io';
@@ -41,7 +41,7 @@ export function runEmbeddedAnnualAction(options, environment = {}) {
       try {
         options.assertContext();
         if (data.type === 'ready' && !started) {
-          if (nightly && data.nightlyAvailable !== true) throw Error('Ask the President to update the chapter’s Google setup before changing nightly tidy-up.');
+          if (nightly && data.nightlyAvailable !== true) throw Error('Ask the President to update the chapter’s Google setup before changing auto-close past events.');
           options.assertBeforeSend?.();
           target = event.source; started = true; cancel(timer); timer = schedule(expired, 390000);
           target.postMessage({channel: CHANNEL, nonce, ...context, type: 'run', action: options.action, ...(['stop', 'nightly_stop'].includes(options.action) ? {confirmStop: true} : {})}, event.origin);
