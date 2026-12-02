@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import vm from 'node:vm';
 import {readFileSync} from 'node:fs';
 
+const provisioner=readFileSync(new URL('../integrations/apps-script/transition-simple/AnnualProvisioner.gs',import.meta.url),'utf8');
 const source=readFileSync(new URL('../integrations/apps-script/transition-simple/AnnualReadiness.gs',import.meta.url),'utf8');
 function fixture(){
   const saved={},changes={created:0,deleted:[],sync:0,locks:0},triggers=[],state={year:'2027-2028',runKey:'run',phase:'draft_ready',workspaceMode:'production',responseTab:'Actual Responses',plan:{rootFolderId:'root',controlCenterId:'center'},ids:{annualFolder:'annual',attendanceFolder:'attendance',pointsFolder:'pointsFolder',financeFolder:'finance',communicationsFolder:'communications',notesFolder:'notes',pointsMaster:'master',attendanceForm:'form',pointsExport:'points',budgetTracker:'budget',budgetExport:'budgetExport'}};
@@ -15,7 +16,9 @@ function fixture(){
   const file={isTrashed:()=>false,getOwner:()=>({getEmail:()=> 'asmeohiostate@gmail.com'})};
   let failAfterCreate=false;
   function trigger(uid,sourceId='master',handler='asmeAnnualEventsEdited',type='ON_EDIT'){return {getUniqueId:()=>uid,getTriggerSourceId:()=>sourceId,getHandlerFunction:()=>handler,getEventType:()=>type};}
-  const ctx=vm.createContext({console,Date,JSON,ScriptApp:{EventType:{ON_EDIT:'ON_EDIT'},getProjectTriggers:()=>triggers.slice(),deleteTrigger:t=>{changes.deleted.push(t.getUniqueId());triggers.splice(triggers.indexOf(t),1);},newTrigger:handler=>({forSpreadsheet:ss=>({onEdit:()=>({create:()=>{changes.created++;const t=trigger('uid-'+changes.created,ss.getId(),handler);triggers.push(t);if(failAfterCreate){failAfterCreate=false;throw Error('acknowledgement lost');}return t;}})})})},LockService:{getScriptLock:()=>({tryLock:()=>{changes.locks++;return true;},releaseLock:()=>{changes.locks--;}})},PropertiesService:{getScriptProperties:()=>props},SpreadsheetApp:{flush:()=>{}},DriveApp:{getFileById:()=>file},FormApp:{openById:()=>form,openByUrl:()=>form},asmeChapterActor_:()=>{},asmeProvisionerActor_:()=>{},ASME_ANNUAL_TEMPLATES:{pointsMaster:'canonical-master',attendanceForm:'canonical-form'},asmeSyncEvents_:ss=>{assert.equal(ss,master);changes.sync++;}});
+  const ctx=vm.createContext({console,Date,JSON,ScriptApp:{EventType:{ON_EDIT:'ON_EDIT'},getProjectTriggers:()=>triggers.slice(),deleteTrigger:t=>{changes.deleted.push(t.getUniqueId());triggers.splice(triggers.indexOf(t),1);},newTrigger:handler=>({forSpreadsheet:ss=>({onEdit:()=>({create:()=>{changes.created++;const t=trigger('uid-'+changes.created,ss.getId(),handler);triggers.push(t);if(failAfterCreate){failAfterCreate=false;throw Error('acknowledgement lost');}return t;}})})})},LockService:{getScriptLock:()=>({tryLock:()=>{changes.locks++;return true;},releaseLock:()=>{changes.locks--;}})},PropertiesService:{getScriptProperties:()=>props},SpreadsheetApp:{flush:()=>{}},DriveApp:{getFileById:()=>file},FormApp:{openById:()=>form,openByUrl:()=>form},asmeChapterActor_:()=>{},asmeProvisionerActor_:()=>{},asmeSyncEvents_:ss=>{assert.equal(ss,master);changes.sync++;}});
+  vm.runInContext(provisioner,ctx);
+  ctx.ASME_ANNUAL_TEMPLATES={pointsMaster:'canonical-master',attendanceForm:'canonical-form'};
   vm.runInContext(source,ctx);
   const annualContext={properties:props,runKey:state.runKey,state,master,form,registryKey:ctx.asmeAnnualUpdatesKey_(state.runKey)};
   const realContext=ctx.asmeAnnualReadinessContext_,realReport=ctx.asmeAnnualReadinessReport_;
@@ -79,7 +82,7 @@ test('canonical/reused/missing artifact IDs are rejected',()=>{
 function guardedFixture(){
   const f=fixture(),headers=Array.from({length:20},(_,i)=>'column-'+i),row=Array.from({length:20},()=> '');row[0]='2027-2028';row[10]=false;row[11]=false;
   f.state.plan.engagementGoal=20;f.state.plan.calendarIcalUrl='';f.state.links={};f.state.draftTimestamp='2026-10-28T00:00:00.000Z';f.saved.run=JSON.stringify(f.state);
-  const cfg={workspaceMode:'production',rootFolderId:'root',controlCenterId:'center'};f.saved.ANNUAL_PROVISIONER_CONFIG=JSON.stringify(cfg);
+  const cfg={workspaceMode:'production',rootFolderId:'root',controlCenterId:'center'};f.saved.ANNUAL_PROVISIONER_CONFIG_production=JSON.stringify(cfg);
   const access={trashed:false,owner:'asmeohiostate@gmail.com',viewers:[],publicExports:false,moved:false};const file={isTrashed:()=>access.trashed,getOwner:()=>({getEmail:()=>access.owner}),getSharingAccess:()=> 'PRIVATE',getEditors:()=>[],getViewers:()=>access.viewers.map(email=>({getEmail:()=>email}))};
   const expectedRow=[...row];
   const settings={getLastRow:()=>2,getRange:(r,c,n,w)=>({getValues:()=>[r===1?headers:row],getFormulas:()=>[Array(20).fill('')]})};
@@ -89,6 +92,13 @@ function guardedFixture(){
   f.ctx.DriveApp.Access={PRIVATE:'PRIVATE'};f.ctx.DriveApp.getFolderById=resource;f.ctx.DriveApp.getFileById=resource;f.ctx.SpreadsheetApp.openById=id=>id==='center'?{getSheetByName:()=>settings}:f.master;
   return {...f,headers,row,access,input:{year:'2027-2028',mode:'production',expectedConfigRevision:'revision',expectedRunKey:'run'}};
 }
+test('readiness selects the requested workspace when another mode was saved first',()=>{
+  const f=guardedFixture();
+  f.saved.ANNUAL_PROVISIONER_CONFIG=JSON.stringify({workspaceMode:'rehearsal',rootFolderId:'practice',controlCenterId:'practice-center'});
+  assert.equal(f.realContext(f.input).master,f.master);
+  assert.throws(()=>f.realContext({...f.input,mode:'rehearsal'}),/matching workspace/);
+  assert.equal(f.changes.created,0);
+});
 test('full readiness guard checks account-owned private files, exact headers, inactive/current flags and closed binding before any writes',()=>{
   const f=guardedFixture();assert.equal(f.realContext(f.input).master,f.master);
   for(const mutate of [()=>{f.access.owner='other@example.com';},()=>{f.access.trashed=true;},()=>{f.access.viewers=['external@example.com'];},()=>{f.row[10]=true;},()=>{f.row[11]=true;},()=>{f.headers[0]='wrong';},()=>{f.row[3]='other-source';},()=>{f.form.isAcceptingResponses=()=>true;}]){

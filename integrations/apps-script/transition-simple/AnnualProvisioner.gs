@@ -1,12 +1,40 @@
 /* Standalone chapter admin project. Run provision2027_2028() in editor, or
- * call provisionReviewedAnnualYear(year) from an authenticated chapter UI.
- * Chapter setup config: ANNUAL_PROVISIONER_CONFIG JSON {rootFolderId,
- * controlCenterId,engagementGoal,calendarIcalUrl}. No digest/ledger setup.
+ * call provisionReviewedAnnualYear(year, mode) from the editor.
+ * Chapter workspace settings are saved separately for Practice and Real handoff.
  * Does not publish files, grant access, open intake, or activate a year.
  * Include EventSync.gs, SanityCheck.gs and AnnualReadiness.gs in this standalone project as well.
  */
 var ASME_ANNUAL_HEADERS=['academic_year','display_label','engagement_goal','attendance_sheet_url','leaderboard_tab','dashboard_json_url','attendance_form_url','points_master_url','calendar_page_url','calendar_ical_url','is_active','is_current','last_updated','status_note','event_metrics_tab','budget_tracker_url','budget_export_sheet_url','budget_export_sheet_tab','banking_url','fundraising_url'];
 var ASME_ANNUAL_TEMPLATES={pointsMaster:'1UXprLAnzUjlzaojb7BDYTN9Om25xPFRYGQZIyHQRG2M',attendanceForm:'1ofRiLS_WtQpH_poxU4blyKn7pZVriUWL8dsvfCJLLYA',pointsExport:'1CESQs6sY_WC9u0wonYq_CFraFFymtTJkh9SSv2DTXuY',budgetTracker:'1KMIkxLjNMRFilpicXIqePvy6XvZxgmJrRO3VT7DiCW8',budgetExport:'1vDHoouuaWX3NvdrflUiulesHU9z1JZ383_Tnu3Wqz-s'};
+var ASME_ANNUAL_WORKSPACE_MODES = ['production', 'rehearsal'];
+var ASME_ANNUAL_WORKSPACE_PROPERTY = 'ANNUAL_PROVISIONER_CONFIG';
+function asmeAnnualWorkspaceConfig_(properties, mode) {
+  if (ASME_ANNUAL_WORKSPACE_MODES.indexOf(mode) < 0) throw new Error('Choose Real handoff or Practice.');
+  var raw = properties.getProperty(ASME_ANNUAL_WORKSPACE_PROPERTY + '_' + mode);
+  if (raw !== null) {
+    var config = JSON.parse(raw);
+    if (!config || config.workspaceMode !== mode) throw new Error('Ask the President to review the saved workspace for this checklist.');
+    return config;
+  }
+  var legacy = JSON.parse(properties.getProperty(ASME_ANNUAL_WORKSPACE_PROPERTY) || '{}');
+  return legacy.workspaceMode === mode ? legacy : {};
+}
+// Call only while holding the script lock. Keep the original setting for older
+// deployments while they are being updated. A saved slot always takes priority.
+function asmeMigrateAnnualWorkspace_(properties) {
+  var raw = properties.getProperty(ASME_ANNUAL_WORKSPACE_PROPERTY);
+  var mode = JSON.parse(raw || '{}').workspaceMode;
+  if (ASME_ANNUAL_WORKSPACE_MODES.indexOf(mode) < 0) return;
+  var key = ASME_ANNUAL_WORKSPACE_PROPERTY + '_' + mode;
+  if (properties.getProperty(key) === null) properties.setProperty(key, raw);
+}
+function asmeDefaultAnnualWorkspaceMode_(properties) {
+  var configured = ASME_ANNUAL_WORKSPACE_MODES.filter(function(mode) {
+    return asmeAnnualWorkspaceConfig_(properties, mode).workspaceMode === mode;
+  });
+  if (configured.length === 1) return configured[0];
+  throw new Error('Choose Real handoff or Practice on the Annual Setup page.');
+}
 function asmeAnnualConfigRevision_(cfg) {
   return JSON.stringify([cfg.rootFolderId || '', cfg.controlCenterId || '', cfg.workspaceMode || '', cfg.calendarIcalUrl || '', cfg.engagementGoal || '']);
 }
@@ -130,10 +158,10 @@ function asmeAnnualCopyLabels_(master,budget,targetYear){
   dash.getRange('A1').setValue(label);
   dash.getRange('A3').setValue('Private annual copy. Review funding and transactions. Practice Confirmed status is fictional only until actual Treasurer review; bank reconciliation remains separate.');
 }
-function provisionReviewedAnnualYear(year){
+function provisionReviewedAnnualYear(year, mode){
   var match=/^(20\d{2}|21\d{2})-(20\d{2}|21\d{2}|2200)$/.exec(String(year));
   if(!match)throw new Error('Use a consecutive academic year such as 2027-2028.');
-  return provisionAnnualYear(String(year),'Fall '+match[1]);
+  return provisionAnnualYear(String(year),'Fall '+match[1],null,mode);
 }
 function provision2027_2028(){return provisionReviewedAnnualYear('2027-2028');}
 function annualProvisionerConfiguredTarget(){
@@ -141,7 +169,7 @@ function annualProvisionerConfiguredTarget(){
   // project setting ANNUAL_PROVISIONER_TARGET for a simple editor run.
   var target=JSON.parse(PropertiesService.getScriptProperties().getProperty('ANNUAL_PROVISIONER_TARGET')||'{}');
   if(!target.year)throw new Error('Optional compatibility route: set ANNUAL_PROVISIONER_TARGET to {"year":"2027-2028","fallTerm":"Fall 2027"}, then run once.');
-  return provisionAnnualYear(target.year,target.fallTerm);
+  return provisionAnnualYear(target.year,target.fallTerm,null,target.mode);
 }
 // Compatibility alias for previously named editor entry point; no prompt UI.
 function annualProvisionerPrompt(){return annualProvisionerConfiguredTarget();}
@@ -171,12 +199,15 @@ function asmeObserveResponseBinding_(master,form){
   }
   throw new Error('Google response tab not uniquely observed yet; retry this same run. No name was guessed.');
 }
-function provisionAnnualYear(targetYear,fallTerm,annualAnswers){
+function provisionAnnualYear(targetYear,fallTerm,annualAnswers,workspaceMode){
   var year=asmeAnnualYear_(targetYear,fallTerm),owner='asmeohiostate@gmail.com';
   if(Session.getEffectiveUser().getEmail().toLowerCase()!==owner||Session.getActiveUser().getEmail().toLowerCase()!==owner)throw new Error('Run as the chapter Google account.');
-  var properties=PropertiesService.getScriptProperties(),configRaw=properties.getProperty('ANNUAL_PROVISIONER_CONFIG')||'{}',cfg=JSON.parse(configRaw);
+  var properties = PropertiesService.getScriptProperties();
+  var mode = annualAnswers ? annualAnswers.mode : workspaceMode;
+  if (!annualAnswers && mode === undefined) mode = asmeDefaultAnnualWorkspaceMode_(properties);
+  var cfg = asmeAnnualWorkspaceConfig_(properties, mode), configRevision = asmeAnnualConfigRevision_(cfg);
   if (annualAnswers) {
-    if (!annualAnswers || typeof annualAnswers !== 'object' || ['production','rehearsal'].indexOf(annualAnswers.mode) < 0 || cfg.workspaceMode !== annualAnswers.mode || cfg.rootFolderId !== annualAnswers.rootFolderId || cfg.controlCenterId !== annualAnswers.controlCenterId || asmeAnnualConfigRevision_(cfg) !== annualAnswers.configRevision) throw new Error('Ask the President to confirm whether the saved workspace is Real handoff or Practice before creating files.');
+    if (typeof annualAnswers !== 'object' || cfg.workspaceMode !== mode || cfg.rootFolderId !== annualAnswers.rootFolderId || cfg.controlCenterId !== annualAnswers.controlCenterId || configRevision !== annualAnswers.configRevision) throw new Error('Ask the President to confirm the saved workspace for this checklist, then reload the setup page before creating files.');
     var goal = Number(annualAnswers.engagementGoal);
     if (!Number.isInteger(goal) || goal <= 0) throw new Error('Enter a positive whole number for this year’s member goal.');
     cfg.engagementGoal = goal;
@@ -186,8 +217,9 @@ function provisionAnnualYear(targetYear,fallTerm,annualAnswers){
   var lock=LockService.getScriptLock();if(!lock.tryLock(30000))throw new Error('Annual setup is already running.');
   var key=asmeAnnualRunKey_(targetYear,cfg.rootFolderId,cfg.controlCenterId),state;
   try{
-    if ((properties.getProperty('ANNUAL_PROVISIONER_CONFIG')||'{}') !== configRaw) throw new Error('Chapter setup changed while waiting. Reload the setup page before continuing.');
-    if (annualAnswers) asmeCheckWorkspacePurpose_(properties, cfg);
+    asmeMigrateAnnualWorkspace_(properties);
+    if (asmeAnnualConfigRevision_(asmeAnnualWorkspaceConfig_(properties, mode)) !== configRevision) throw new Error('Chapter setup changed while waiting. Reload the setup page before continuing.');
+    asmeCheckWorkspacePurpose_(properties, cfg);
     var center=SpreadsheetApp.openById(cfg.controlCenterId),settings=center.getSheetByName('Hub_Settings_Public');
     if(!settings||JSON.stringify(settings.getRange(1,1,1,20).getValues()[0])!==JSON.stringify(ASME_ANNUAL_HEADERS)||settings.getRange(1,1,1,20).getFormulas()[0].some(Boolean)||settings.getLastRow()>1000)throw new Error('Control Center A:T must match exact 20-column schema.');
     state=JSON.parse(properties.getProperty(key)||'{}');

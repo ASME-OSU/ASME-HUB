@@ -773,6 +773,21 @@ if (section) {
     }, 30000);
     if (panelSelector === ".transition-annual-readiness") renderAnnualConnections(); else render();
   }
+  function annualSetupPageUrl(year, mode) {
+    try {
+      const url = new URL(window.ASME_HUB_CONFIG?.annualProvisioner?.url || "");
+      if (url.protocol !== "https:" || url.host !== "script.google.com" || !/^\/macros\/s\/[\w-]+\/exec$/.test(url.pathname) || url.username || url.password) return "";
+      url.search = "";
+      url.searchParams.set("year", year);
+      url.searchParams.set("mode", mode);
+      return url.href;
+    } catch { return ""; }
+  }
+  function workspaceSetupInstructions(mode) {
+    const purpose = runModeLabel(mode);
+    const files = mode === "rehearsal" ? "a separate private Drive folder and a copy of the settings sheet" : "the approved private Drive folder and chapter settings sheet";
+    return `The President needs to set up the ${purpose} workspace once. Open Annual Setup in Chrome’s ASME profile and choose ${purpose}. Enter ${files} and the member goal, then choose Save workspace. Return here and choose Sign in again.`;
+  }
   function appendConnectedSetup(card) {
     const apiConfig = window.ASME_HUB_CONFIG?.annualProvisioner?.api;
     if (!annualSetupClient && apiConfig) annualSetupClient = createAnnualSetupClient(apiConfig);
@@ -812,6 +827,10 @@ if (section) {
     status.dataset.working = String(annualSetupPending);
     status.setAttribute("role", "status"); status.setAttribute("aria-live", "polite"); status.classList.toggle("is-error", session.error);
     panel.append(create, status);
+    if (session.workspaceNeedsSetup) {
+      const href = annualSetupPageUrl(selectedYear, progress.run.mode);
+      if (href) panel.append(resourceRow(href, "Open Annual Setup", "Sign in with asmeohiostate@gmail.com in Chrome’s ASME profile."));
+    }
     if (session.receipt) {
       const receipt = node("details", "transition-tools transition-backup-examples");
       const download = node("button", "secondary-button", "Download setup summary"); download.type = "button";
@@ -829,21 +848,22 @@ if (section) {
       try {
         const context = captureSetupContext();
         if (session.error && statusLine.textContent === session.message) say("");
-        session.config = null; session.receipt = ""; session.goal = undefined;
+        session.config = null; session.receipt = ""; session.goal = undefined; session.workspaceNeedsSetup = false;
         annualSetupPending = true; session.error = false;
         showAnnualSetupStage(session, context, "Complete Google sign-in in the popup. Choose the chapter account and review the permissions.");
         await client.connect();
         assertSetupContext(context);
         showAnnualSetupStage(session, context, "Google sign-in complete. Loading the approved workspace…", `Still loading the approved workspace for ${context.year.replace("-", "–")}. Google can take a few minutes. Keep the Hub open and wait; keep this year and workspace if you need to retry after the request finishes.`);
-        const loaded = await client.call("getAnnualSetupConfig", [context.year]);
+        const loaded = await client.call("getAnnualSetupConfig", [context.year, context.mode]);
         assertSetupContext(context);
         if (!loaded || typeof loaded !== "object" || Array.isArray(loaded)) throw new Error("Google returned an unreadable workspace. Preserve the current files and retry the same year.");
-        session.config = loaded; session.goal = loaded.engagementGoal; session.receipt = "";
-        if (loaded.workspaceMode !== context.mode) {
-          session.message = `Google sign-in succeeded. The saved workspace is ${runModeLabel(loaded.workspaceMode)}, but this checklist is ${runModeLabel(context.mode)}. The workspace purpose does not match. For a mock run, use a separate Practice checklist under Change year. For a real handoff, ask the President to configure the approved Real handoff workspace. Signing in again will not change the workspace.`;
-          session.error = true; say(session.message, true); return;
+        if (loaded.workspaceMode === "" && loaded.rootFolderId === "" && loaded.controlCenterId === "") {
+          session.workspaceNeedsSetup = true;
+          throw new Error(workspaceSetupInstructions(context.mode));
         }
-        if (!/^[\w-]+$/.test(loaded.rootFolderId || "") || !/^[\w-]+$/.test(loaded.controlCenterId || "") || !loaded.configRevision) { session.config = null; throw new Error("The saved workspace is incomplete. Confirm the correct folder and Control Center before retrying."); }
+        if (loaded.workspaceMode !== context.mode) throw new Error(`Google did not return the ${runModeLabel(context.mode)} workspace. Ask the President to install the latest Annual Setup update and check that this workspace is saved.`);
+        if (!/^[\w-]+$/.test(loaded.rootFolderId || "") || !/^[\w-]+$/.test(loaded.controlCenterId || "") || typeof loaded.configRevision !== "string" || !loaded.configRevision) throw new Error("The saved workspace is incomplete. Confirm the correct folder and settings sheet before retrying.");
+        session.config = loaded; session.goal = loaded.engagementGoal; session.receipt = "";
         session.message = loaded.existing ? "This year already has files. Reopen them using the saved member goal." : "Workspace loaded. Check the approved member goal, then create this year’s files.";
       } catch (error) { session.error = true; session.message = error.message || "Could not connect. Choose Sign in again to reload the workspace."; say(session.message, true); }
       finally { finish(); }
@@ -852,7 +872,7 @@ if (section) {
       if (annualSetupPending || !client?.ready || !session.config) return;
       try {
         const context = captureSetupContext(), approved = session.config;
-        if (approved.workspaceMode !== context.mode) throw new Error("The saved workspace purpose does not match this checklist. Ask the President to confirm it.");
+        if (approved.workspaceMode !== context.mode) throw new Error("The workspace changed. Load this checklist’s workspace again before continuing.");
         const approvedGoal = Number(approved.existing ? approved.engagementGoal : goal.value);
         if (!Number.isInteger(approvedGoal) || approvedGoal <= 0) throw new Error("Enter a positive whole-number member goal approved by the President.");
         const answers = { engagementGoal: approvedGoal, mode: context.mode, rootFolderId: approved.rootFolderId, controlCenterId: approved.controlCenterId, configRevision: approved.configRevision };
@@ -1004,7 +1024,8 @@ if (section) {
         const context = captureSetupContext(); session.config = null; session.report = null; session.error = false; annualSetupPending = true;
         showAnnualSetupStage(session, context, "Complete Google sign-in in the popup, then wait for this year’s saved workspace.", "", ".transition-annual-readiness");
         await client.connect(); assertSetupContext(context);
-        const config = await client.call("getAnnualSetupConfig", [context.year]); assertSetupContext(context);
+        const config = await client.call("getAnnualSetupConfig", [context.year, context.mode]); assertSetupContext(context);
+        if (config?.workspaceMode === "" && config.rootFolderId === "" && config.controlCenterId === "") throw Error(`The President needs to set up the ${runModeLabel(context.mode)} workspace once. Return to Step 2 and open Annual Setup.`);
         if (!config || config.workspaceMode !== context.mode || !/^[A-Za-z0-9_-]{20,200}$/.test(config.rootFolderId || "") || !/^[A-Za-z0-9_-]{20,200}$/.test(config.controlCenterId || "") || typeof config.configRevision !== "string" || !config.configRevision || !validAnnualRunKey(config.runKey, context.year, config.controlCenterId, config.rootFolderId)) throw Error("No matching completed annual run was loaded. Reopen this year’s files in Step 2; sign-in alone cannot match different saved links.");
         session.config = config; session.message = "Chapter sign-in complete. Check connections to verify these files, then connect automatic event updates here.";
       } catch (error) { session.error = true; session.message = error.message || "Could not load connections. Sign in again if authorization expired."; say(session.message, true); }
@@ -1154,10 +1175,8 @@ if (section) {
       if (progress.run.mode === "rehearsal") help.append(resourceRow("https://github.com/ASME-OSU/ASME-HUB/blob/main/docs/officer-transition/recovery-practice.md", "Backup and restore practice — exact steps", "Download and restore Hub progress, separate private links and editable newsletter draft in a separate browser profile.", "guide"));
     }
     if (step.id === "T02") {
-      try {
-        const setupUrl = new URL(window.ASME_HUB_CONFIG?.annualProvisioner?.url || "");
-        if (setupUrl.protocol === "https:" && setupUrl.hostname === "script.google.com" && /^\/macros\/s\/[\w-]+\/exec$/.test(setupUrl.pathname) && !setupUrl.username && !setupUrl.password) { setupUrl.searchParams.set("year", selectedYear); setupUrl.searchParams.set("mode", progress.run.mode); help.append(resourceRow(setupUrl.href, "Open Annual Setup — manual fallback", "First choose Chrome’s ASME profile and confirm asmeohiostate@gmail.com is the only Google account signed in. Select this checklist’s year, then answer its questions and copy the setup results.")); }
-      } catch { /* No link is shown until the chapter setup screen is installed. */ }
+      const setupUrl = annualSetupPageUrl(selectedYear, progress.run.mode);
+      if (setupUrl) help.append(resourceRow(setupUrl, "Open Annual Setup — manual fallback", "First choose Chrome’s ASME profile and confirm asmeohiostate@gmail.com is the only Google account signed in. Select this checklist’s year, then answer its questions and copy the setup results."));
       help.append(resourceRow("https://github.com/ASME-OSU/ASME-HUB/blob/main/integrations/apps-script/transition-simple/README.md", "Annual setup screen installation", "Install the setup screen once, then create each year from its form.", "guide"));
     }
     // Officers use the provisioner's annual copies rather than copying working files.

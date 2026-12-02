@@ -14,7 +14,7 @@ function page() {
   elements.get('mode').value='production';
   const runner = {withSuccessHandler(fn){this.success=fn;return this;},withFailureHandler(fn){this.failure=fn;return this;}};
   for (const method of ['getAnnualSetupConfig','saveAnnualSetupConfig','runAnnualSetup']) runner[method] = (arg,answers) => calls.push({method,arg,answers,success:runner.success,failure:runner.failure});
-  const document = {getElementById:id=>elements.get(id),querySelectorAll:()=>[...elements.values()].filter(e=>['input','button'].includes(e.tag)),createElement:tag=>element(tag)};
+  const document = {getElementById:id=>elements.get(id),querySelectorAll:()=>[...elements.values()].filter(e=>['input','select','button'].includes(e.tag)),createElement:tag=>element(tag)};
   vm.runInNewContext(script,{document,google:{script:{run:runner}},Blob,URL:{createObjectURL:blob=>{urls.push(blob);return 'blob:receipt';},revokeObjectURL:()=>{}},setTimeout:fn=>fn()});
   return {get:id=>elements.get(id),calls,downloads,urls};
 }
@@ -83,4 +83,24 @@ test('fallback does not resume when captured year or goal changed',()=>{
 });
 test('fallback rejects stale success after the automatic resume',()=>{
  const p=page();p.calls[0].success(config);p.get('year').value='2027-2028';p.get('annual-form').submit();p.calls[1].failure({message:bindingPending});p.get('year').value='2028-2029';p.calls[2].success({targetYear:'2027-2028'});assert.equal(p.get('result').hidden,true);assert.equal(p.get('status').dataset.error,'true');
+});
+
+
+test('setup page loads and edits the selected mode with its own defaults',()=>{
+  const p=page();
+  assert.equal(p.calls[0].answers,'production');
+  p.calls[0].success({...config,configRevision:'real',engagementGoal:70,defaultEngagementGoal:25});
+  assert.equal(p.get('annualGoal').value,70);assert.equal(p.get('engagementGoal').value,25);
+  p.get('workspaceMode').value='rehearsal';p.get('workspaceMode').handlers.change();
+  assert.equal(p.get('rootFolderId').value,'');assert.equal(p.get('save-workspace').disabled,true);
+  assert.equal(p.calls[1].answers,'rehearsal');p.calls[1].success({workspaceMode:'',configRevision:'empty'});
+  assert.equal(p.get('configuration').open,true);assert.equal(p.get('create').disabled,true);
+  assert.match(p.get('status').textContent,/set up the Practice workspace once/);
+  p.get('rootFolderId').value='practice-folder';p.get('controlCenterId').value='practice-sheet';p.get('engagementGoal').value='40';p.get('config-form').submit();
+  assert.equal(p.calls[2].arg.workspaceMode,'rehearsal');assert.equal(p.calls[2].arg.expectedConfigRevision,'empty');
+  p.calls[2].success();assert.equal(p.calls[3].answers,'rehearsal');
+  p.calls[3].success({...config,workspaceMode:'rehearsal',rootFolderId:'practice-folder',configRevision:'practice'});
+  assert.equal(p.get('create').disabled,false);assert.equal(p.get('rootFolderId').value,'practice-folder');
+  p.get('workspaceMode').value='production';p.get('workspaceMode').handlers.change();
+  assert.equal(p.calls[4].answers,'production');p.calls[4].success(config);assert.equal(p.get('rootFolderId').value,'root');
 });

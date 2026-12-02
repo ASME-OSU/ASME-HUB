@@ -22,7 +22,7 @@ function page({bound=false,configValue=config()}={}){
   const document={getElementById:get,querySelectorAll:()=>[...elements.values()],createElement:()=>new Element()};
   function runner(success,failure){return new Proxy({}, {get(_,key){if(key==='withSuccessHandler')return fn=>runner(fn,failure);if(key==='withFailureHandler')return fn=>runner(success,fn);return (...args)=>{calls.push({name:key,args,success,failure});};}});}
   const ctx=vm.createContext({document,google:{script:{run:runner()}},console,URL,Blob,setTimeout,navigator:{clipboard:{writeText:async()=>{}}}});vm.runInContext(script,ctx);
-  const initial=calls.shift();assert.equal(initial.name,'getAnnualSetupConfig');initial.success(configValue);
+  const initial=calls.shift();assert.equal(initial.name,'getAnnualSetupConfig');assert.deepEqual(initial.args,['2027-2028','production']);initial.success(configValue);
   const next=()=>{assert.ok(calls.length,'expected HTML-service call');return calls.shift();};
   return {get,calls,next,ctx};
 }
@@ -38,11 +38,11 @@ test('mismatched report files or run key blocks Connect before mutation',()=>{
   for(const kind of ['file','run','scope']){const p=page();p.get('connect-updates').click();const read=p.next(),wrong=report();if(kind==='file')wrong.fileIds.pointsMaster='foreign';if(kind==='run')wrong.runKey='other';if(kind==='scope')wrong.readScope='retirement';read.success(wrong);assert.equal(p.calls.length,0);assert.match(p.get('status').textContent,/different files|incomplete report/);}
 });
 test('year or mode changes during read cannot send a mutation or render stale success',()=>{
-  for(const kind of ['year','mode']){const p=page();p.get('connect-updates').click();const read=p.next();p.get(kind).value=kind==='year'?'2028-2029':'rehearsal';read.success(report());assert.equal(p.calls.length,0);assert.match(p.get('status').textContent,/changed/);}
+  for(const kind of ['year','workspaceMode']){const p=page();p.get('connect-updates').click();const read=p.next();p.get(kind).value=kind==='year'?'2028-2029':'rehearsal';read.success(report());assert.equal(p.calls.length,0);assert.match(p.get('status').textContent,/changed/);}
   const p=page();p.get('connect-updates').click();p.next().success(report());const mutation=p.next();p.get('year').value='2028-2029';mutation.success(report(false,{status:'installed',triggerUid:'uid'}));assert.match(p.get('status').textContent,/changed/);assert.doesNotMatch(p.get('status').textContent,/Connection returned/);
 });
 test('bound page mismatch blocks all file actions before any server mutation',()=>{
-  const p=page({bound:true,configValue:{...config(),runKey:'different-run'}});assert.equal(p.get('connection-panel').hidden,true);assert.equal(p.get('create').disabled,true);p.get('connect-updates').click();assert.equal(p.calls.length,0);p.get('config-form').events.submit({preventDefault(){}});assert.equal(p.calls.length,0);assert.match(p.get('status').textContent,/matching Hub link/);
+  const p=page({bound:true,configValue:{...config(),runKey:'different-run'}});assert.equal(p.get('workspaceMode').disabled,true);assert.equal(p.get('connection-panel').hidden,true);assert.equal(p.get('create').disabled,true);p.get('connect-updates').click();assert.equal(p.calls.length,0);p.get('config-form').events.submit({preventDefault(){}});assert.equal(p.calls.length,0);assert.match(p.get('status').textContent,/matching Hub link/);
 });
 test('retirement check and Stop use retirement read, explicit checkbox and saved UID without requiring ready',()=>{
   const p=page();p.get('check-retirement').click();let call=p.next();assert.equal(call.name,'checkAnnualReadiness');assert.equal(call.args[0].action,'stop');call.success(report(true,{status:'installed',triggerUid:'uid'}));assert.equal(p.calls.length,0);
@@ -69,9 +69,10 @@ test('Google-hosted doGet escapes optional binding attributes and rejects incomp
   assert.throws(()=>ctx.doGet({parameter:{expectedRunKey:'only-key'}}),/incomplete/);assert.throws(()=>ctx.doGet({parameter:{expectedRunKey:'x'.repeat(701),expectedConfigRevision:'revision'}}),/too long/);assert.throws(()=>ctx.doGet({parameter:{expectedRunKey:'key',expectedConfigRevision:'x'.repeat(2001)}}),/too long/);
 });
 test('configuration bridge exposes trusted copy IDs only for a completed saved run',()=>{
-  const server=fs.readFileSync(new URL('../integrations/apps-script/transition-simple/ProvisionerWeb.gs',import.meta.url),'utf8'),cfg=config(),saved={phase:'draft_ready',plan:{rootFolderId:'root',controlCenterId:'center',engagementGoal:20},ids:{...fileIds},runKey:'run-key'};
-  const ctx=vm.createContext({asmeChapterActor_:()=>{},Session:{getActiveUser:()=>({getEmail:()=> 'asmeohiostate@gmail.com'})},asmeAnnualYear_:()=>({}),asmeAnnualConfigRevision_:()=> 'revision',asmeAnnualRunKey_:()=> 'run-key',PropertiesService:{getScriptProperties:()=>({getProperty:key=>JSON.stringify(key==='ANNUAL_PROVISIONER_CONFIG'?cfg:saved)})}});vm.runInContext(server,ctx);
-  const view=ctx.getAnnualSetupConfig('2027-2028');assert.deepEqual(JSON.parse(JSON.stringify(view.fileIds)),fileIds);saved.phase='new';assert.equal(ctx.getAnnualSetupConfig('2027-2028').fileIds,undefined);
+  const server=fs.readFileSync(new URL('../integrations/apps-script/transition-simple/ProvisionerWeb.gs',import.meta.url),'utf8'),cfg=config(),saved={phase:'draft_ready',workspaceMode:'production',plan:{rootFolderId:'root',controlCenterId:'center',engagementGoal:20},ids:{...fileIds},runKey:'run-key'};
+  const ctx=vm.createContext({asmeChapterActor_:()=>{},Session:{getActiveUser:()=>({getEmail:()=> 'asmeohiostate@gmail.com'})},asmeAnnualYear_:()=>({}),asmeAnnualConfigRevision_:()=> 'revision',asmeAnnualRunKey_:()=> 'run-key',PropertiesService:{getScriptProperties:()=>({getProperty:key=>key==='ANNUAL_PROVISIONER_CONFIG_production'?JSON.stringify(cfg):key==='run-key'?JSON.stringify(saved):null})}});vm.runInContext(fs.readFileSync(new URL('../integrations/apps-script/transition-simple/AnnualProvisioner.gs',import.meta.url),'utf8'),ctx);
+  ctx.asmeAnnualRunKey_=()=> 'run-key';vm.runInContext(server,ctx);
+  const view=ctx.getAnnualSetupConfig('2027-2028','production');assert.deepEqual(JSON.parse(JSON.stringify(view.fileIds)),fileIds);saved.phase='new';assert.equal(ctx.getAnnualSetupConfig('2027-2028','production').fileIds,undefined);
 });
 
 test('hosted lost-create acknowledgement retries backend pending reconciliation despite error preflight without creating a second trigger',()=>{

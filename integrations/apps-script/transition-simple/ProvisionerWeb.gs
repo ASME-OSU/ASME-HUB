@@ -22,16 +22,29 @@ function doGet(e) {
   var html = HtmlService.createHtmlOutputFromFile('ProvisionerPage').getContent();
   return HtmlService.createHtmlOutput(html.replace('value="__YEAR__"', 'value="' + year + '"').replace('value="__MODE__"', 'value="' + mode + '"').replace('value="__EXPECTED_RUN_KEY__"',function(){return 'value="'+attribute(expectedRunKey)+'"';}).replace('value="__EXPECTED_CONFIG_REVISION__"',function(){return 'value="'+attribute(expectedConfigRevision)+'"';})).setTitle('ASME Annual Setup');
 }
-function getAnnualSetupConfig(year) {
+function getAnnualSetupConfig(year, mode) {
   asmeProvisionerActor_();
-  var config = JSON.parse(PropertiesService.getScriptProperties().getProperty('ANNUAL_PROVISIONER_CONFIG') || '{}');
-  var view = {rootFolderId: config.rootFolderId || '', controlCenterId: config.controlCenterId || '', engagementGoal: config.engagementGoal || '', calendarIcalUrl: config.calendarIcalUrl || '', runKey: '', workspaceMode: config.workspaceMode || '', configRevision: asmeAnnualConfigRevision_(config), goalSource: 'Saved chapter setup', existing: false};
-  if (year && config.rootFolderId && config.controlCenterId) {
-    var parts = asmeAnnualYear_(year, 'Fall ' + String(year).slice(0,4));
-    var saved = JSON.parse(PropertiesService.getScriptProperties().getProperty(asmeAnnualRunKey_(year,config.rootFolderId,config.controlCenterId)) || '{}');
-    if (saved.plan && saved.plan.rootFolderId === config.rootFolderId && saved.plan.controlCenterId === config.controlCenterId) {
+  var parts = year ? asmeAnnualYear_(year, 'Fall ' + String(year).slice(0,4)) : null;
+  var properties = PropertiesService.getScriptProperties();
+  if (mode === undefined) mode = asmeDefaultAnnualWorkspaceMode_(properties);
+  var config = asmeAnnualWorkspaceConfig_(properties, mode);
+  var legacyMode = JSON.parse(properties.getProperty(ASME_ANNUAL_WORKSPACE_PROPERTY) || '{}').workspaceMode;
+  if (ASME_ANNUAL_WORKSPACE_MODES.indexOf(legacyMode) >= 0 && properties.getProperty(ASME_ANNUAL_WORKSPACE_PROPERTY + '_' + legacyMode) === null) {
+    var lock = LockService.getScriptLock();
+    if (lock.tryLock(1000)) {
+      try {
+        asmeMigrateAnnualWorkspace_(properties);
+        config = asmeAnnualWorkspaceConfig_(properties, mode);
+      } finally { lock.releaseLock(); }
+    }
+  }
+  var view = {rootFolderId: config.rootFolderId || '', controlCenterId: config.controlCenterId || '', engagementGoal: config.engagementGoal || '', defaultEngagementGoal: config.engagementGoal || '', calendarIcalUrl: config.calendarIcalUrl || '', runKey: '', workspaceMode: config.workspaceMode || '', configRevision: asmeAnnualConfigRevision_(config), goalSource: 'Saved chapter setup', existing: false};
+  if (parts && config.rootFolderId && config.controlCenterId) {
+    var saved = JSON.parse(properties.getProperty(asmeAnnualRunKey_(year,config.rootFolderId,config.controlCenterId)) || '{}');
+    if (saved.plan && saved.plan.rootFolderId === config.rootFolderId && saved.plan.controlCenterId === config.controlCenterId && (saved.workspaceMode === mode || (!saved.workspaceMode && mode === 'rehearsal'))) {
       view.runKey = saved.runKey || '';
-      if(saved.phase==='draft_ready'&&saved.ids)view.fileIds={pointsMaster:saved.ids.pointsMaster,attendanceForm:saved.ids.attendanceForm,pointsExport:saved.ids.pointsExport,budgetTracker:saved.ids.budgetTracker,budgetExport:saved.ids.budgetExport,controlCenter:saved.plan.controlCenterId}; view.engagementGoal = saved.plan.engagementGoal; view.goalSource = 'This year’s saved setup'; view.existing = true;
+      if(saved.phase==='draft_ready'&&saved.ids)view.fileIds={pointsMaster:saved.ids.pointsMaster,attendanceForm:saved.ids.attendanceForm,pointsExport:saved.ids.pointsExport,budgetTracker:saved.ids.budgetTracker,budgetExport:saved.ids.budgetExport,controlCenter:saved.plan.controlCenterId};
+      view.engagementGoal = saved.plan.engagementGoal; view.goalSource = 'This year’s saved setup'; view.existing = true;
     } else {
       var sheet = SpreadsheetApp.openById(config.controlCenterId).getSheetByName('Hub_Settings_Public');
       if (!sheet || sheet.getLastRow() > 1000 || JSON.stringify(sheet.getRange(1,1,1,20).getValues()[0]) !== JSON.stringify(ASME_ANNUAL_HEADERS)) throw new Error('Ask the President to check the saved settings sheet.');
@@ -56,7 +69,7 @@ function saveAnnualSetupConfig(input) {
   asmeProvisionerActor_();
   if (!input || typeof input !== 'object') throw new Error('Setup fields are required.');
   var config = {rootFolderId: asmeSetupResourceId_(input.rootFolderId, 'folder'), controlCenterId: asmeSetupResourceId_(input.controlCenterId, 'spreadsheet'), engagementGoal: Number(input.engagementGoal), calendarIcalUrl: String(input.calendarIcalUrl || '').trim(), workspaceMode: input.workspaceMode};
-  if (['production','rehearsal'].indexOf(config.workspaceMode) < 0) throw new Error('Choose whether this workspace is Real handoff or Practice.');
+  if (ASME_ANNUAL_WORKSPACE_MODES.indexOf(config.workspaceMode) < 0) throw new Error('Choose whether this workspace is Real handoff or Practice.');
   if (!Number.isInteger(config.engagementGoal) || config.engagementGoal <= 0) throw new Error('Enter a positive whole-number engagement goal.');
   if (config.calendarIcalUrl && !/^https:\/\/[^\s]+$/.test(config.calendarIcalUrl)) throw new Error('Calendar feed must be an HTTPS URL.');
   var excluded = Object.keys(ASME_ANNUAL_TEMPLATES).map(function(k) { return ASME_ANNUAL_TEMPLATES[k]; });
@@ -70,11 +83,16 @@ function saveAnnualSetupConfig(input) {
   var lock = LockService.getScriptLock();
   if (!lock.tryLock(10000)) throw new Error('Annual setup is running; wait before changing setup fields.');
   try {
-    var properties = PropertiesService.getScriptProperties(), old = JSON.parse(properties.getProperty('ANNUAL_PROVISIONER_CONFIG') || '{}');
-    var sharedIdentity = old.rootFolderId === config.rootFolderId || old.controlCenterId === config.controlCenterId;
-    if (sharedIdentity && old.workspaceMode && old.workspaceMode !== config.workspaceMode) throw new Error('Do not change an existing workspace between Practice and Real handoff. Use a separate folder and settings sheet.');
+    var properties = PropertiesService.getScriptProperties();
+    var otherMode = config.workspaceMode === 'production' ? 'rehearsal' : 'production';
+    var other = asmeAnnualWorkspaceConfig_(properties, otherMode);
+    if (other.rootFolderId === config.rootFolderId || other.controlCenterId === config.controlCenterId) throw new Error('Choose a separate folder and settings sheet for Practice and Real handoff.');
     asmeCheckWorkspacePurpose_(properties, config);
-    properties.setProperty('ANNUAL_PROVISIONER_CONFIG', JSON.stringify(config));
+    var previousRevision = asmeAnnualConfigRevision_(asmeAnnualWorkspaceConfig_(properties, config.workspaceMode));
+    var newRevision = asmeAnnualConfigRevision_(config);
+    if (input.expectedConfigRevision !== undefined && input.expectedConfigRevision !== previousRevision && newRevision !== previousRevision) throw new Error('Someone changed this workspace. Reload this page to see the saved settings, then try again.');
+    asmeMigrateAnnualWorkspace_(properties);
+    properties.setProperty(ASME_ANNUAL_WORKSPACE_PROPERTY + '_' + config.workspaceMode, JSON.stringify(config));
   }
   finally { lock.releaseLock(); }
   return config;
