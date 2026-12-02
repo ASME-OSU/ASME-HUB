@@ -4,7 +4,7 @@ import { ANNUAL_HANDOFF_TYPE, PRIVATE_RECORD_FIELDS, ANNUAL_LINK_FIELDS, MOCK_AN
 
 import { validateAnnualReadiness, validAnnualRunKey, annualEventControlsUrl } from "./annual-readiness.js?v=20261201p2c";
 
-import { runEmbeddedAnnualAction } from "./annual-controls-bridge.js?v=20261201p2c";
+import { runEmbeddedAnnualAction } from "./annual-controls-bridge.js?v=20261202f1";
 
 import { createAnnualSetupClient } from "./annual-setup-api.js?v=20261201p2a";
 
@@ -124,12 +124,12 @@ if (section) {
   const mockInputs = new Map();
   const mockLabels = new Map();
   const stepLinks = { T02: ["annualFolder", "pointsMaster", "attendanceFormEditor", "attendanceFormRespondent", "pointsExport", "budgetTracker", "budgetExport"] };
-  const setupGuide = ["annual-points-setup.md", "Open response wiring and event setup instructions"];
+  const setupGuide = ["maintainers/annual-points-setup.md", "Open response wiring and event setup instructions"];
   const budgetPracticeGuide = ["student-walkthrough.md#practice-budget-check", "Practice budget check — inputs and comparison"];
-  const financeGuide = ["finance-settings-launch.md", "Open finance, settings and launch examples"];
-  const communicationsGuide = ["communications-rollover.md", "Open calendar, newsletter and public-page instructions"];
+  const financeGuide = ["maintainers/finance-settings-launch.md", "Open finance, settings and launch examples"];
+  const communicationsGuide = ["maintainers/communications-rollover.md", "Open calendar, newsletter and public-page instructions"];
   const studentGuide = (anchor) => [`student-walkthrough.md#${anchor}`, "Student walkthrough — current steps and examples"];
-  const stepGuides = { T01: [studentGuide("1-choose-your-year"), ["README.md", "Officer instructions and current checklist template"]], T02: [studentGuide("2-prepare-this-years-files"), setupGuide, financeGuide], T03: [studentGuide("3-check-attendance-and-finances"), setupGuide, financeGuide], T04: [communicationsGuide], T05: [financeGuide] };
+  const stepGuides = { T01: [studentGuide("1-choose-your-year"), ["president-quick-start.md", "President’s quick start — the five steps on one page"]], T02: [studentGuide("2-prepare-this-years-files"), setupGuide, financeGuide], T03: [studentGuide("3-check-attendance-and-finances"), setupGuide, financeGuide], T04: [communicationsGuide], T05: [financeGuide] };
   function resourceRow(url, title, description, kind = "document") {
     const row = node("div", `transition-resource transition-resource-${kind}`);
     const tile = node("span", "transition-resource-icon");
@@ -1398,7 +1398,7 @@ if (section) {
           controls.append(label, stopNightly);
         }
         const fallback = node("details", "transition-tools"); fallback.append(node("summary", "", "Google sign-in or connection help"));
-        const controlsLink = node("a", "text-button", "Open Google setup ↗");
+        const controlsLink = node("a", "text-button", "Open event update controls ↗");
         controlsLink.href = href; controlsLink.target = "_blank"; controlsLink.rel = "noopener noreferrer";
         controlsLink.setAttribute("aria-label", "Open event update controls"); controlsLink.dataset.eventControls = "true";
         controlsLink.addEventListener("click", event => {
@@ -1585,10 +1585,10 @@ if (section) {
       const [filename, title] = budgetPracticeGuide;
       help.append(resourceRow(`https://github.com/ASME-OSU/ASME-HUB/blob/main/docs/officer-transition/${filename}`, title, "Follow the Practice-only plan, transaction and comparison procedure.", "guide"));
     }
-    if (step.id === "T01") help.append(resourceRow("https://github.com/ASME-OSU/ASME-HUB/blob/main/docs/officer-transition/private-run-checklist-template.md", "Current five-step checklist template", "The President copies and fills this for your chosen year. An empty template does not supply copied tools or approvals.", "guide"));
+    if (step.id === "T01") help.append(resourceRow("https://github.com/ASME-OSU/ASME-HUB/blob/main/docs/officer-transition/maintainers/private-run-checklist-template.md", "Current five-step checklist template", "The President copies and fills this for your chosen year. An empty template does not supply copied tools or approvals.", "guide"));
     if (step.id === "T04") {
       resources.append(resourceRow("https://org.osu.edu/asme/calendar/", "Public Events Calendar", "Use the generated event list’s Upcoming dates button. The embedded Google calendar below it is a separate live view."));
-      if (progress.run.mode === "rehearsal") help.append(resourceRow("https://github.com/ASME-OSU/ASME-HUB/blob/main/docs/officer-transition/recovery-practice.md", "Backup and restore practice — exact steps", "Download and restore Hub progress, separate private links and editable newsletter draft in a separate browser profile.", "guide"));
+      if (progress.run.mode === "rehearsal") help.append(resourceRow("https://github.com/ASME-OSU/ASME-HUB/blob/main/docs/officer-transition/maintainers/recovery-practice.md", "Backup and restore practice — exact steps", "Download and restore Hub progress, separate private links and editable newsletter draft in a separate browser profile.", "guide"));
     }
     if (step.id === "T02") {
       const setupUrl = annualSetupPageUrl(selectedYear, progress.run.mode);
@@ -1899,6 +1899,7 @@ if (section) {
     const productionChecks = node("details", "transition-production-checks");
     productionChecks.append(node("summary", "", "Production checks — not part of this rehearsal"));
     let hasProductionChecks = false;
+    let skipNoteShown = false;
     if (step.launch && progress.run.mode === "rehearsal") confirmation.append(node("p", "transition-control-help", "Finish practice records that no real year is launched. Complete cleanup and recorded practice results first."));
     for (const check of checksFor(step)) {
       if (!checkApplies(check, progress.run.mode)) {
@@ -1947,6 +1948,11 @@ if (section) {
           choices.append(answer);
         }
         answerCard.append(choices);
+        if (!skipNoteShown) {
+          skipNoteShown = true;
+          const skipNote = node("p", "transition-skip-note", "“Doesn’t apply” asks for a short reason. It isn’t saved until you add one.");
+          skipNote.id = `transition-skip-note-${check.id}`; answerCard.append(skipNote);
+        }
         const more = node("details", "transition-answer-more"); more.append(node("summary", "", "Other answers"), label);
         more.open = !["not_checked", "passed", "unable", "skipped"].includes(checkOf(check.id));
         answerCard.append(more);
@@ -1973,6 +1979,7 @@ if (section) {
         checkbox.setAttribute("aria-label", ready.textContent);
         checkbox.addEventListener("change", () => { select.value = checkbox.checked ? "passed" : "not_checked"; recordCheck(); checkbox.checked = checkOf(check.id) === "passed"; });
         ready.prepend(checkbox); confirmation.append(ready);
+        confirmation.append(node("p", "transition-control-help transition-folder-hint", progress.run.mode === "rehearsal" ? "Open the separate Practice folder in Google Drive (not the real chapter folder) and check it opens." : "Open the chapter’s officer folder in Google Drive and check you can see this year’s files."));
       }
     }
     for (const work of new Set(workTargets.values())) {
@@ -2059,7 +2066,7 @@ if (section) {
     const reason = blockingReason(step);
     list.append(card);
     $("transition-back").disabled = currentIndex === 0;
-    $("transition-next").textContent = "Preview next step";
+    $("transition-next").textContent = "Preview without saving";
     const mockMode = progress.run.mode === "rehearsal";
     dialog.dataset.mockMode = String(mockMode);
     $("transition-next").hidden = step.id === "T01" || step.launch;
