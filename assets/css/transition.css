@@ -336,13 +336,39 @@ body[data-theme="dark"] .transition-dialog {
 /* The tracker replaces the thin bar visually; the bar stays for screen readers. */
 .transition-progress-panel #transition-progress { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 
-/* "Who" line with role chips at the top of each step. */
-.transition-step-who { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 10px 0 4px; }
-.transition-step-who-label { margin-right: 2px; color: var(--flow-secondary); font-size: 12px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; }
-.transition-role-chip { padding: 3px 10px; border: 1px solid var(--flow-border); border-radius: 999px; background: var(--flow-elevated); color: var(--flow-text); font-size: 12px; font-weight: 600; }
-
 @media (max-width: 640px) {
   /* Phones: numbered markers only; the line above names the current step. */
   .transition-stepper { margin-top: 8px; }
   .transition-stepper-label { display: none; }
+}
+
+/* Only one copy of a message: hide the header copy when it's shown beside its button. */
+#transition-status.is-shown-below { display: none; }
+
+/* Start-here box on Step 1. */
+.transition-start-here { margin: 4px 0 18px; padding: 16px 18px; border: 1px solid var(--flow-border); border-left: 4px solid var(--flow-accent); border-radius: 12px; background: var(--flow-elevated); }
+.transition-start-here h4 { margin: 0 0 6px; color: var(--flow-text); font-size: 16px; }
+.transition-start-here p { margin: 0 0 8px; color: var(--flow-text); line-height: 1.55; }
+.transition-start-here ul { display: grid; gap: 6px; margin: 0; padding-left: 20px; color: var(--flow-secondary); line-height: 1.5; }
+
+/* One card per question: the question, how to check it, and three big answers. */
+.transition-answer-card { margin-top: 14px; padding: 14px 16px; border: 1px solid var(--flow-border); border-radius: 12px; background: var(--flow-surface); }
+.transition-answer-card[data-state="passed"] { border-color: var(--flow-success-fg); background: var(--flow-success-bg); }
+.transition-answer-card:is([data-state="unable"], [data-state="failed"]) { border-color: var(--flow-warning-fg); }
+.transition-answer-question { margin: 0; color: var(--flow-text); font-size: 15px; font-weight: 700; line-height: 1.45; }
+.transition-how-to { margin: 6px 0 0; color: var(--flow-secondary); font-size: 13px; line-height: 1.55; }
+.transition-how-to strong { color: var(--flow-text); font-weight: 600; }
+.transition-answer-buttons { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.transition-answer-button { min-height: 40px; padding: 8px 16px; border: 1px solid var(--flow-border); border-radius: 999px; background: var(--flow-elevated); color: var(--flow-text); font: 600 14px/1.2 var(--sans); cursor: pointer; }
+.transition-answer-button:hover { border-color: var(--flow-text); }
+.transition-answer-button:focus-visible { outline: 2px solid var(--flow-accent); outline-offset: 2px; }
+.transition-answer-button[data-answer="passed"][aria-pressed="true"] { border-color: var(--flow-success-fg); background: var(--flow-success-fg); color: var(--flow-success-bg); }
+.transition-answer-button[data-answer="unable"][aria-pressed="true"] { border-color: var(--flow-warning-fg); background: var(--flow-warning-bg); color: var(--flow-warning-fg); }
+.transition-answer-button[data-answer="skipped"][aria-pressed="true"] { border-color: var(--flow-secondary); background: var(--flow-idle-bg); color: var(--flow-text); }
+.transition-answer-more { margin-top: 10px; }
+.transition-answer-more > summary { color: var(--flow-secondary); font-size: 12px; font-weight: 600; cursor: pointer; }
+.transition-answer-more .transition-check-control { margin-top: 8px; }
+.transition-answer-card + .transition-evidence-details { margin-top: 6px; }
+@media (max-width: 640px) {
+  .transition-answer-buttons { display: grid; grid-template-columns: 1fr; }
 }
