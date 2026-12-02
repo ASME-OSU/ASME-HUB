@@ -37,3 +37,9 @@ test('Google hosted controls URL binds exact checked context and discards pre-ex
  for(const base of ['javascript:alert(1)','https://evil.test/macros/s/APP_DEPLOYMENT_123456789012345/exec','https://script.google.com.evil.test/macros/s/APP_DEPLOYMENT_123456789012345/exec','https://user:pass@script.google.com/macros/s/APP_DEPLOYMENT_123456789012345/exec','https://script.google.com/home/projects/APP_DEPLOYMENT_123456789012345/edit','http://script.google.com/macros/s/APP_DEPLOYMENT_123456789012345/exec'])assert.throws(()=>annualEventControlsUrl(base,{...context,configRevision:'revision'}));
  assert.throws(()=>annualEventControlsUrl(target,{...context,configRevision:'x'.repeat(2001)}));
 });
+
+test("a computer clock that is behind gets a plain fix-your-clock message, small drift is accepted", () => {
+  const ahead = minutes => { const v = report(); v.checkedAt = new Date(Date.now() + minutes * 60000).toISOString(); return v; };
+  assert.doesNotThrow(() => validateAnnualReadiness(ahead(3), context));
+  assert.throws(() => validateAnnualReadiness(ahead(12), context), /clock looks about 12 minutes behind/);
+});

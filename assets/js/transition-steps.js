@@ -469,7 +469,7 @@ export const TRANSITION_OFFICER_COPY = {
     "actions": []
   },
   "T03": {
-    "intro": "Open your files and check them with the Secretary and Treasurer.",
+    "intro": "Open this year’s attendance and budget files and check them. Ask the Treasurer for budget figures if needed.",
     "actions": [
       "Add this year\u2019s events in Points Master. Use Check connections, then Open event update controls to connect updates on the Google page. Compare the Form choices.",
       "Fill in the approved balances and spending plan in Budget Tracker.",
@@ -482,7 +482,7 @@ export const TRANSITION_OFFICER_COPY = {
     ]
   },
   "T04": {
-    "intro": "Check the events and messages officers will share.",
+    "intro": "Check the calendar, website and newsletter before the new year starts.",
     "actions": [
       "Check the same event in the Hub, website and newsletter.",
       "Update the newsletter draft and approved website changes. Preview both on a phone.",
@@ -495,7 +495,7 @@ export const TRANSITION_OFFICER_COPY = {
     ]
   },
   "T05": {
-    "intro": "Review the handoff with the President before starting the year.",
+    "intro": "Make sure everything is finished, then plan when to switch on the new year.",
     "practiceIntro": "Confirm cleanup and recorded practice results, then finish your practice.",
     "actions": [],
     "practice": []
@@ -511,7 +511,7 @@ export const TRANSITION_OFFICER_QUESTIONS = {
   "V04": "Did the sample check-ins earn the expected points?",
   "V05": "Does non-live Points output contain no member rows, with public fields approved separately?",
   "V06": "Do the budget totals match the Treasurer\u2019s records?",
-  "V07": "Has your team checked this year\u2019s saved settings?",
+  "V07": "Have you checked this year\u2019s saved settings?",
   "V08": "Do the events appear in all three calendars?",
   "V09": "Do the public pages and links work on a phone and computer?",
   "V10": {
@@ -531,7 +531,7 @@ export const TRANSITION_OFFICER_QUESTIONS = {
     "production": "Has the incoming team accepted the handoff?",
     "rehearsal": "Have you recorded the practice result and its limits?"
   },
-  "V18": "Has the President approved the launch and recovery plan?",
+  "V18": "Have you written down when you\u2019ll switch on the new year and how to undo it?",
   "V19": {
     "production": "Are automatic event updates connected and the Form choices correct?",
     "rehearsal": "Did a Google Sheets edit automatically update the test Form?"
@@ -549,4 +549,50 @@ export const TRANSITION_OFFICER_QUESTIONS = {
   "V24": "Do the sample budget totals match the expected amounts?",
   "V25": "Did the Newsletter fictional preview work and return to Upcoming, and did you check the live public calendar?",
   "V26": "Did all five sample check-ins arrive?"
+};
+
+// One plain sentence per review: where to look and what "done" looks like.
+// A string applies to both modes; {production, rehearsal} gives a mode-specific hint.
+export const TRANSITION_HOW_TO_CHECK = {
+  V20: "Sign in as asmeohiostate@gmail.com and open the officer folder. If anything won’t open, choose Need help and note which link.",
+  V21: "Open each file from “Open files for review”. The year in each file’s name and Config tab should be this year, not last year.",
+  V01: {
+    production: "Open the Points Master and Budget Tracker. Look for leftover rows from last year or test entries, then open both Export files and check no cell shows #REF! or an error.",
+    rehearsal: "Open the copied Points Master and Budget Tracker. They should have no member or transaction rows yet, and both Export files should load without #REF! errors."
+  },
+  V02: "Open the attendance form editor → Responses → View in Sheets. It should open this year’s Points Master, not last year’s.",
+  V07: "Open the Control Center → Hub_Settings_Public tab. This year’s row should show the right goal and calendar, with is_active and is_current set to FALSE for now.",
+  V10: "Open each file button on this step while signed in as the chapter account. Every one should open without asking for access.",
+  V26: "Open the Points Master’s response tab. You should see all five sample check-ins you submitted.",
+  V03: "In the copied Points Master, only the response tab named in Config B7 should have the five check-ins. Other response tabs should be unchanged.",
+  V04: "Open Member Totals. Member A should have 13 points and member B should have 8, with the duplicate and missing-profile entries flagged in Review Queue.",
+  V19: {
+    production: "After connecting event updates, add or rename an event in the Events tab, then open the form. The event list should update on its own.",
+    rehearsal: "Rename a MOCK event in the Events tab, then open the test form. Its event list should update on its own within a minute."
+  },
+  V23: "Set Config B5 to TESTING, then PAUSED. In both modes the Points Export’s Leaderboard_Public tab should show headers but no member names.",
+  V05: "With Points not yet LIVE, the Points Export should show no member rows. Which columns are public is a separate decision for the President.",
+  V11: "Confirm which Points Export columns are allowed to be public, and write down who approved them.",
+  V24: "Enter the three sample transactions. The Budget Tracker should show 80 approved, 70 projected and 10 pending.",
+  V06: "Compare the Budget Tracker totals with the Treasurer’s figures for this year’s approved budget.",
+  V12: "Ask the Treasurer for this year’s approved funding and note who approved it and when.",
+  V13: "Compare the Budget Tracker’s balance with the latest bank statement. Note any difference.",
+  V25: "In Newsletter Builder → Calendar, load the fictional events, preview on phone and computer, then choose “Remove fictional events”. The real upcoming events should come back.",
+  V08: "Pick one upcoming event and find it in the Hub, on the public website calendar and in the newsletter. Details should match in all three.",
+  V14: "Refresh the calendar and check each upcoming event’s title, date, time and location are correct.",
+  V09: "Open the public website pages and their links on a phone and a computer. Everything should load and look right.",
+  V15: "Check the newsletter’s subject, sender, footer address and links are approved before anything is sent.",
+  V22: {
+    production: "Save the three backups (Hub progress, private links, newsletter draft), restore them in a separate browser profile, and check they match.",
+    rehearsal: "Save the three backups, restore them in a separate browser profile, and check they match. Downloading alone doesn’t count."
+  },
+  V16: {
+    production: "Check last year’s files are kept, any test data is removed or labelled, and old officers’ access is changed on the agreed date.",
+    rehearsal: "Check the practice form is closed, Points is still TESTING, and the practice settings row is still inactive."
+  },
+  V17: {
+    production: "Ask the incoming officers to confirm they have access and accept the handoff, and record their reply.",
+    rehearsal: "Write a short note of what worked and what didn’t in this practice run."
+  },
+  V18: "Before switching the new year on, write down when you’ll do it and how to switch back to last year if something goes wrong."
 };

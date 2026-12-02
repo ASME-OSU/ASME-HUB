@@ -1,10 +1,10 @@
-import { TRANSITION_OFFICER_COPY, TRANSITION_OFFICER_QUESTIONS, TRANSITION_CHECKS, TRANSITION_STEPS, TRANSITION_TEST_CASES, TRANSITION_TEST_IDENTITIES } from "./transition-steps.js?v=20261028a";
+import { TRANSITION_OFFICER_COPY, TRANSITION_OFFICER_QUESTIONS, TRANSITION_HOW_TO_CHECK, TRANSITION_CHECKS, TRANSITION_STEPS, TRANSITION_TEST_CASES, TRANSITION_TEST_IDENTITIES } from "./transition-steps.js?v=20261201p1";
 import { MAX_TRANSITION_PROGRESS_BYTES, checkApplies, createTransitionRun, progressSummary, launchEligibility, parseProgress, TRANSITION_LEGACY_STORAGE_PREFIX, emptyProgress, exportProgress, importProgress, migrateProgress, reconcileProgress, storageKey, transitionYear, transitionYearChoices, TRANSITION_STORAGE_PREFIX, TRANSITION_PREVIOUS_GUIDE_VERSIONS, validTransitionYear, TRANSITION_CHECK_STATUSES, TRANSITION_STATUSES } from "./transition-state.js?v=20261028a";
 import { ANNUAL_HANDOFF_TYPE, PRIVATE_RECORD_FIELDS, ANNUAL_LINK_FIELDS, MOCK_ANNUAL_FIELDS, annualLinkStorageKey, importAnnualLinkDraft, validateAnnualLinkDraft, reopenAnnualChecks, reviewAnnualLinkImport } from "./annual-link-draft.js?v=20261028a";
 
-import { validateAnnualReadiness, validAnnualRunKey, annualEventControlsUrl } from "./annual-readiness.js?v=20261028a";
+import { validateAnnualReadiness, validAnnualRunKey, annualEventControlsUrl } from "./annual-readiness.js?v=20261201p1";
 
-import { runEmbeddedAnnualAction } from "./annual-controls-bridge.js?v=20261029c";
+import { runEmbeddedAnnualAction } from "./annual-controls-bridge.js?v=20261201p1";
 
 import { createAnnualSetupClient } from "./annual-setup-api.js?v=20261028a";
 
@@ -412,10 +412,10 @@ if (section) {
   });
 
   const disclosureState = new Map();
-  function disclosure(label, className, key) {
+  function disclosure(label, className, key, defaultOpen = false) {
     const item = node("details", className);
     const context = `${selectedYear}:${selectedRunId}:${TRANSITION_STEPS[currentIndex].id}:${key}`;
-    item.open = disclosureState.get(context) || false;
+    item.open = disclosureState.has(context) ? disclosureState.get(context) : defaultOpen;
     item.append(node("summary", "", label));
     item.addEventListener("toggle", () => disclosureState.set(context, item.open));
     return item;
@@ -452,6 +452,14 @@ if (section) {
   function say(message, error = false) {
     statusLine.textContent = message;
     statusLine.classList.toggle("is-error", error);
+    dedupeHeaderStatus();
+  }
+  // Show each message once: when the same text is already shown beside the
+  // button that produced it, hide the copy in the header.
+  function dedupeHeaderStatus() {
+    const text = String(statusLine.textContent || "").trim();
+    const others = list?.querySelectorAll ? [...list.querySelectorAll(".transition-status")] : [];
+    statusLine.classList.toggle("is-shown-below", Boolean(text) && others.some(other => other !== statusLine && String(other.textContent || "").trim() === text));
   }
   function blockingReason(step) {
     const missing = unmet(step);
@@ -750,6 +758,7 @@ if (section) {
     const anchor = anchors.find(item => body.querySelector(item.selector));
     if (anchor) body.scrollTop += body.querySelector(anchor.selector).getBoundingClientRect().top - anchor.top;
     else body.scrollTop = scrollTop;
+    dedupeHeaderStatus();
   }
   function showAnnualSetupStage(session, context, message, slowMessage = "", panelSelector = ".transition-connected-setup") {
     clearAnnualSetupStage();
@@ -1113,7 +1122,7 @@ if (section) {
         if (returnToSetup) returnToSetup.hidden = missing.hidden;
       };
       refresh(); workLinkRefreshers.push(refresh);
-      const team = disclosure("", "transition-tools transition-team-checks", `team-${group.key}`);
+      const team = disclosure("", "transition-tools transition-team-checks", `team-${group.key}`, true);
       const entry = { section, team, checks: group.checks };
       for (const id of group.checks) targets.set(id, entry);
       card.append(section);
@@ -1212,7 +1221,7 @@ if (section) {
     $("transition-active-year").textContent = current.replace("-", "–");
     $("transition-guide-year").textContent = selectedYear.replace("-", "–");
     const modeBadge = $("transition-guide-mode");
-    if (modeBadge) { modeBadge.hidden = !progress.run; modeBadge.textContent = runModeLabel(progress.run?.mode); modeBadge.dataset.mode = progress.run?.mode || ""; }
+    if (modeBadge) { modeBadge.hidden = !progress.run || (currentIndex === 0 && activeSetupRunId !== selectedRunId); modeBadge.textContent = runModeLabel(progress.run?.mode); modeBadge.dataset.mode = progress.run?.mode || ""; }
     $("transition-change-year").hidden = currentIndex === 0;
     $("transition-saved-at").textContent = progress.savedAt ? new Date(progress.savedAt).toLocaleString() : "Never";
     $("transition-position").textContent = `Step ${currentIndex + 1} of ${TRANSITION_STEPS.length} · ${stepTitle(TRANSITION_STEPS[currentIndex])}`;
@@ -1293,6 +1302,19 @@ if (section) {
     pill.dataset.state = pillState;
     heading.append(identity, pill);
     card.append(heading);
+    if (step.id === "T01" && activeSetupRunId !== selectedRunId) {
+      const start = node("section", "transition-start-here");
+      start.append(node("h4", "", "Start here"), node("p", "", "This guide walks the President through setting up next year’s files and handing over the chapter, one step at a time."));
+      const points = node("ul");
+      for (const text of [
+        "You’ll need: a laptop and the chapter Google account (asmeohiostate@gmail.com).",
+        "New to this? Choose Practice first. It uses separate test copies, so nothing real can break.",
+        "Your answers save on this laptop as you go. You can close the guide and come back any time.",
+        "Each question tells you how to check it. If you’re stuck, choose Need help and add a note.",
+      ]) points.append(node("li", "", text));
+      start.append(points);
+      card.append(start);
+    }
     if (step.id === "T01") card.append(setupOptions);
     const preparing = step.id === "T01" && activeSetupRunId !== selectedRunId;
     $("transition-navigation").hidden = step.id === "T01";
@@ -1300,13 +1322,7 @@ if (section) {
     const hasAnnualFiles = ANNUAL_LINK_FIELDS.every(([key]) => savedAnnualLinks[key]);
     const officerCopy = TRANSITION_OFFICER_COPY[step.id];
     const intro = node("p", "transition-step-intro", step.id === "T02" && hasAnnualFiles ? "Your links are saved. Open your files, then confirm the results." : progress.run.mode === "rehearsal" ? officerCopy.practiceIntro || officerCopy.intro : officerCopy.intro); intro.hidden = preparing; card.append(intro);
-    // Show which officers own this step, from the step definition's roles.
-    const roleNames = { president: "President", vice_president: "Vice President", secretary: "Secretary", treasurer: "Treasurer", webmaster: "Webmaster", social_chair: "Social Chair" };
-    if (step.roles?.length) {
-      const who = node("p", "transition-step-who");
-      who.append(node("span", "transition-step-who-label", "Who"), ...step.roles.map(role => node("span", "transition-role-chip", roleNames[role] || role)));
-      who.hidden = preparing; card.append(who);
-    }
+
     const shortActions = progress.run.mode === "rehearsal" ? officerCopy.practice || officerCopy.actions : officerCopy.actions;
     if (shortActions.length && !["T03", "T04"].includes(step.id)) {
       const actions = node("ol", "transition-short-actions"); actions.hidden = preparing;
@@ -1430,7 +1446,7 @@ if (section) {
     confirmation.hidden = preparing || (step.id === "T02" && !hasAnnualFiles);
     card.append(confirmation);
     confirmation.append(node("h4", "", step.id === "T01" ? "Confirm access before setting up files" : step.id === "T02" ? "Confirm your file review" : checksFor(step).some(check => checkApplies(check, progress.run.mode) && !workTargets.has(check.id)) ? "Did this work?" : "Finish this step"));
-    const teamChecks = step.id === "T02" ? node("div", "transition-team-checks transition-step2-checks") : disclosure("", "transition-tools transition-team-checks", "team");
+    const teamChecks = step.id === "T02" ? node("div", "transition-team-checks transition-step2-checks") : disclosure("", "transition-tools transition-team-checks", "team", true);
     if (step.id === "T02") { const counter = node("span"); counter.hidden = true; teamChecks.append(counter); }
     const teamIds = new Set(["V01", "V02", "V03", "V05", "V07", "V11", "V12", "V13", "V14", "V15", "V19", "V22", "V23"]);
     const applicableTeam = checksFor(step).filter(check => teamIds.has(check.id) && checkApplies(check, progress.run.mode));
@@ -1471,6 +1487,28 @@ if (section) {
       };
       select.addEventListener("change", recordCheck);
       label.append(select);
+      // Steps 3–5: three big answers; the full list of results stays under "Other answers".
+      let answerCard = null;
+      if (!step2Help && step.id !== "T01") {
+        answerCard = node("div", "transition-answer-card");
+        const question = node("p", "transition-answer-question", questionFor(check));
+        const howTo = TRANSITION_HOW_TO_CHECK?.[check.id];
+        const hint = typeof howTo === "string" ? howTo : howTo?.[progress.run.mode];
+        answerCard.append(question);
+        if (hint) { const how = node("p", "transition-how-to"); how.append(node("strong", "", "How to check: "), node("span", "", hint)); answerCard.append(how); }
+        const choices = node("div", "transition-answer-buttons"); choices.setAttribute("role", "group"); choices.setAttribute("aria-label", questionFor(check));
+        for (const [value, text] of [["passed", "✓ Done"], ["unable", "Need help"], ["skipped", "Doesn’t apply"]]) {
+          const answer = node("button", "transition-answer-button", text); answer.type = "button"; answer.dataset.answer = value; answer.dataset.answerFor = check.id;
+          answer.setAttribute("aria-pressed", String(checkOf(check.id) === value));
+          answer.addEventListener("click", () => { select.value = checkOf(check.id) === value ? "not_checked" : value; recordCheck(); });
+          choices.append(answer);
+        }
+        answerCard.append(choices);
+        const more = node("details", "transition-answer-more"); more.append(node("summary", "", "Other answers"), label);
+        more.open = !["not_checked", "passed", "unable", "skipped"].includes(checkOf(check.id));
+        answerCard.append(more);
+        answerCard.dataset.state = checkOf(check.id);
+      }
       if (step2Help) label.hidden = !hasAnnualFiles;
       if (step2Help) {
         const review = node("label", "transition-review-confirmation", questionFor(check));
@@ -1483,7 +1521,7 @@ if (section) {
           result.id = `transition-review-state-${check.id}`; checked.setAttribute("aria-describedby", result.id); review.append(result);
         }
         checkTarget.append(review);
-      } else checkTarget.append(label);
+      } else checkTarget.append(answerCard || label);
       appendEvidence(step2Help || checkTarget, check.id, titleFor(check), step2Help ? `Review result and notes: ${questionFor(check)}` : "", step2Help ? label : null);
       if (step2Help && (pendingSkipId === check.id || evidenceDrafts.has(evidenceKey(check.id)))) step2Help.open = true;
       if (step.id === "T01" && check.id === "V20") {
@@ -1496,7 +1534,7 @@ if (section) {
     }
     for (const work of new Set(workTargets.values())) {
       const required = applicableTeam.filter(check => work.checks.includes(check.id));
-      work.team.children[0].textContent = `More checks (${required.filter(check => checkOf(check.id) !== "passed").length} remaining)`;
+      work.team.children[0].textContent = `Also check (${required.filter(check => checkOf(check.id) !== "passed").length} left)`;
       if (required.some(check => pendingSkipId === check.id)) work.team.open = true;
       if (required.length) work.section.append(work.team);
     }
@@ -1586,6 +1624,7 @@ if (section) {
     $("transition-next").setAttribute("aria-disabled", String(step.id === "T01"));
     $("transition-next-reason").hidden = !reason || step.launch;
     $("transition-next-reason").textContent = reason || (currentIndex === TRANSITION_STEPS.length - 1 ? mockMode ? "Record cleanup and your practice results here. Rehearsal activation stays skipped." : "Record incoming acceptance and the President’s separate launch decision. Finish review shows anything still needed." : "You may read the next step and record its own result.");
+    dedupeHeaderStatus();
   }
   function go(index) {
     currentIndex = index;

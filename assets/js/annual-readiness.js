@@ -18,7 +18,11 @@ function keys(value, allowed) {
 }
 function stamp(value, now) {
   text(value, 40);
-  if (!/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{1,3})?Z$/.test(value) || !Number.isFinite(Date.parse(value)) || new Date(Date.parse(value)).toISOString() !== value || Date.parse(value) > now + 60000) throw Error('Google returned an invalid connection time. Check again.');
+  if (!/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{1,3})?Z$/.test(value) || !Number.isFinite(Date.parse(value)) || new Date(Date.parse(value)).toISOString() !== value) throw Error('Google returned an invalid connection time. Check again.');
+  // A Google time ahead of this computer usually means the computer's clock is behind.
+  // Allow a few minutes of drift, then say plainly how to fix it.
+  const ahead = Date.parse(value) - now;
+  if (ahead > 300000) throw Error(`Your computer’s clock looks about ${Math.round(ahead / 60000)} minutes behind Google’s. Turn on “Set time automatically” in your computer’s date and time settings, then check again.`);
 }
 export function annualFileId(value, kind = 'spreadsheets') {
   if (typeof value !== 'string') return '';
@@ -35,7 +39,7 @@ export function validateAnnualReadiness(value, context) {
   if (value.readScope !== (context.action === 'stop' ? 'retirement' : 'staging')) throw Error('The connection report has the wrong action scope. Check again before continuing.');
   const now = context.now ?? Date.now();
   stamp(value.checkedAt, now);
-  if (now - Date.parse(value.checkedAt) > 600000) throw Error('The connection report is old. Check connections again.');
+  if (now - Date.parse(value.checkedAt) > 600000) throw Error('The connection report is old. Check connections again. If this happens right after checking, your computer’s clock may be ahead: turn on “Set time automatically” in its date and time settings.');
   keys(value.fileIds, ['pointsMaster','attendanceForm','pointsExport','budgetTracker','budgetExport','controlCenter']);
   const expected = Object.fromEntries(['pointsMaster','pointsExport','budgetTracker','budgetExport'].map(key => [key, annualFileId(context.links?.[key])]));
   expected.attendanceForm = annualFileId(context.links?.attendanceFormEditor, 'forms'); expected.controlCenter = context.controlCenterId;

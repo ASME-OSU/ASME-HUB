@@ -1727,6 +1727,29 @@ test("the step tracker names all five steps and marks the current one", async ()
   assert.equal(items[2].dataset.state, "current");
   assert.equal(items[2].children[0].attrs["aria-current"], "step");
   assert.match(ui.$("transition-position").textContent, /^Step 3 of 5 · /);
-  const who = ui.$("transition-steps").find(n => n.className === "transition-step-who");
-  assert.ok(who && who.children.length > 1, "step lists who owns it");
+});
+
+test("Steps 3–5 answer with Done / Need help / Doesn’t apply and show how to check", async () => {
+  const ui = browser(); await ui.go("T03");
+  const card = ui.$("transition-steps");
+  const answers = card.find(n => n.className === "transition-answer-card");
+  assert.ok(answers, "question shown as an answer card");
+  assert.ok(answers.find(n => n.className === "transition-how-to"), "how-to-check hint shown");
+  const id = answers.find(n => n.tagName === "select").dataset.transitionControl;
+  const button = value => ui.$("transition-steps").find(n => n.dataset?.answerFor === id && n.dataset.answer === value);
+  assert.deepEqual(["passed", "unable", "skipped"].map(v => button(v).textContent), ["✓ Done", "Need help", "Doesn’t apply"]);
+  await button("passed").click();
+  assert.equal(ui.saved().checks[id], "passed");
+  assert.equal(button("passed").attrs["aria-pressed"], "true");
+  await button("passed").click();
+  assert.equal(ui.saved().checks[id], undefined, "clicking Done again undoes it");
+  for (const group of ui.$("transition-steps").findAll?.(n => n.className?.includes("transition-team-checks")) || []) assert.equal(group.open, true);
+});
+
+test("Step 1 explains the guide before a checklist starts", async () => {
+  const ui = browser(); await ui.go("T01");
+  const start = ui.$("transition-steps").find(n => n.className === "transition-start-here");
+  assert.ok(start);
+  assert.match(start.textContent, /Practice first/);
+  assert.match(start.textContent, /asmeohiostate@gmail\.com/);
 });

@@ -1,7 +1,7 @@
-const SHELL_CACHE = "asme-hub-shell-v172";
+const SHELL_CACHE = "asme-hub-shell-v173";
 const SHELL_ASSETS = [
   "./assets/css/dark-readability.css?v=20261129p3b",
-  "./assets/css/transition.css?v=20261201t1",
+  "./assets/css/transition.css?v=20261201p1",
   "./",
   "./index.html",
   "./manifest.webmanifest?v=20260919b",
@@ -15,13 +15,13 @@ const SHELL_ASSETS = [
   "./assets/js/settings-readback.js?v=20261002a",
   "./assets/js/social-health.js?v=20261129p2a",
   "./assets/js/app.js?v=20261129m1",
-  "./assets/js/transition.js?v=20261201t1",
+  "./assets/js/transition.js?v=20261201p1",
   "./assets/js/annual-setup-api.js?v=20261028a",
-  "./assets/js/annual-readiness.js?v=20261028a",
-  "./assets/js/annual-controls-bridge.js?v=20261029c",
+  "./assets/js/annual-readiness.js?v=20261201p1",
+  "./assets/js/annual-controls-bridge.js?v=20261201p1",
   "./assets/js/annual-link-draft.js?v=20261028a",
   "./assets/js/annual-settings-input.js?v=20261028a",
-  "./assets/js/transition-steps.js?v=20261028a",
+  "./assets/js/transition-steps.js?v=20261201p1",
   "./assets/js/transition-state.js?v=20261028a",
   "./assets/js/pwa.js?v=20261027a",
   "./assets/icons/icon-192.png?v=20260919b",
