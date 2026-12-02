@@ -2,6 +2,7 @@
 const GIS_URL = "https://accounts.google.com/gsi/client";
 const MIN_TOKEN_LIFETIME = 360000;
 const SIGN_IN_TIMEOUT = 120000;
+const backupFunctions = ["listTransitionBackups", "saveTransitionBackup", "getTransitionBackup", "deleteTransitionBackup"];
 let identityLoading;
 function loadIdentity() {
   if (globalThis.google?.accounts?.oauth2) return Promise.resolve();
@@ -78,9 +79,11 @@ export function createAnnualSetupClient(config = {}, environment = {}) {
       } catch { fail("Google sign-in could not open. Choose Sign in to try again."); }
     });
   }
+  const signedIn = () => Boolean(token && Number.isFinite(expiresAt) && expiresAt - now() >= MIN_TOKEN_LIFETIME);
   async function call(functionName, parameters) {
-    if (!["getAnnualSetupConfig", "runAnnualSetup", "checkAnnualReadiness"].includes(functionName)) throw new Error("Unsupported Annual Setup operation.");
-    if (!token || !Number.isFinite(expiresAt) || expiresAt - now() < MIN_TOKEN_LIFETIME) { token = ""; throw new Error("Choose Sign in again before continuing Annual Setup."); }
+    const backupAction = backupFunctions.includes(functionName);
+    if (!backupAction && !["getAnnualSetupConfig", "runAnnualSetup", "checkAnnualReadiness"].includes(functionName)) throw new Error("Unsupported Annual Setup operation.");
+    if (!signedIn()) { token = ""; throw new Error("Choose Sign in again before continuing Annual Setup."); }
     const requestToken = token;
     const connectionAction = !["getAnnualSetupConfig", "runAnnualSetup"].includes(functionName);
     const abort = new AbortController();
@@ -103,9 +106,9 @@ export function createAnnualSetupClient(config = {}, environment = {}) {
       if (payload.done !== true || !Object.hasOwn(payload.response || {}, "result")) throw new Error("Google did not return a completed setup result. Reopen the same year to resume; do not create a different year.");
       return payload.response.result;
     } catch (error) {
-      if (error?.name === "AbortError" || error instanceof TypeError) throw new Error(connectionAction ? "The connection stopped before the action was confirmed. Check connections again before retrying; sign in again if authorization expired." : "The connection stopped before setup was confirmed. Files may already exist. Sign in and reopen the same year to resume.");
+      if (error?.name === "AbortError" || error instanceof TypeError) throw new Error(backupAction ? "Google did not confirm the backup. Try again when your connection is back." : connectionAction ? "The connection stopped before the action was confirmed. Check connections again before retrying; sign in again if authorization expired." : "The connection stopped before setup was confirmed. Files may already exist. Sign in and reopen the same year to resume.");
       throw error;
     } finally { cancelTimer(timer); }
   }
-  return {ready, connect, call};
+  return {ready, connect, call, signedIn};
 }

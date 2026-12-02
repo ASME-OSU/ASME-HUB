@@ -14,6 +14,8 @@ For an already installed project, follow [How to install this update](../../../d
 
 The editor routes `provisionReviewedAnnualYear('2027-2028')` and `provision2027_2028()` work when only one workspace is saved. With both saved, use Annual Setup or supply the purpose explicitly, for example `provisionReviewedAnnualYear('2027-2028', 'rehearsal')`.
 
+For checklist backups, also add **TransitionBackups.gs** to the same project. See [How to install Google checklist backups](../../../docs/officer-transition/google-checklist-backups.md#how-to-install-this-update).
+
 ## Five officer steps
 
 Use the [student walkthrough](../../../docs/officer-transition/student-walkthrough.md) as the primary officer guide. **Real handoff has 20 reviews; Practice has 16.** Complete source cleanup, configuration, authorization and deployment before handoff. Routine officers use the connected Hub actions; they do not install scripts in each annual copy.

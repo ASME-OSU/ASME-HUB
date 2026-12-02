@@ -59,6 +59,8 @@ For **Practice — Close and review your practice run**, keep TESTING, closed in
 
 ## Keep the records together
 
+Sign in under **Google backups** to back up your checklist answers and notes. See [Google checklist backups](google-checklist-backups.md) for restoring, starting fresh and installing the update.
+
 Step 1 contains the year and purpose questions. **Change year** returns there from later steps. **Record results** stores observations on this device; the President names who transfers notes or exported progress to the shared private checklist. For example, copy “Secretary edit access blocked; President to arrange access” to the shared record. **Add a note or evidence** records an explanation or private evidence link. **Saved links and backup tools** holds that checklist's links and separate backups. Private record fields take full HTTPS document or folder links, not a person's name or email. Review imported link fields before **Save**: the private handoff folder and a saved links backup serve different purposes.
 
 The President supplies a completed copy of the [private handoff checklist](private-run-checklist-template.md). Use the [practice cleanup template](selective-mock-cleanup-template.md) only if practice data needs disposition. Keep exact file inventories, member/test data and approvals in the chapter-controlled private folder. Credentials and recovery codes belong in the authorized credential system.

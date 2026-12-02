@@ -273,3 +273,17 @@ test('connection API allowlist is read-only for trigger operations',async()=>{
 test('an interrupted readonly check asks for recheck rather than implying new files',async()=>{
  const h=harness({response:{ok:true,status:200,json:async()=>{throw new DOMException('stopped','AbortError');}}});await h.client.connect();await assert.rejects(h.client.call('checkAnnualReadiness',[]),/action was confirmed.*Check connections again/);
 });
+
+test('allows only the four checklist backup functions with the active chapter token', async () => {
+ const h = harness();
+ await h.client.connect();
+ assert.equal(h.client.signedIn(), true);
+ for (const functionName of ['listTransitionBackups', 'saveTransitionBackup', 'getTransitionBackup', 'deleteTransitionBackup']) {
+  await h.client.call(functionName, ['2027-2028', 'rehearsal']);
+  assert.equal(JSON.parse(h.sent.request.body).function, functionName);
+ }
+ await assert.rejects(h.client.call('deleteAnyGoogleFile', []), /Unsupported/);
+ h.expire();
+ assert.equal(h.client.signedIn(), false);
+ await assert.rejects(h.client.call('listTransitionBackups', []), /Sign in again/);
+});
