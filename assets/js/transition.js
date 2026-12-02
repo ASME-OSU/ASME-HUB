@@ -1899,7 +1899,6 @@ if (section) {
     const productionChecks = node("details", "transition-production-checks");
     productionChecks.append(node("summary", "", "Production checks — not part of this rehearsal"));
     let hasProductionChecks = false;
-    let skipNoteShown = false;
     if (step.launch && progress.run.mode === "rehearsal") confirmation.append(node("p", "transition-control-help", "Finish practice records that no real year is launched. Complete cleanup and recorded practice results first."));
     for (const check of checksFor(step)) {
       if (!checkApplies(check, progress.run.mode)) {
@@ -1948,11 +1947,6 @@ if (section) {
           choices.append(answer);
         }
         answerCard.append(choices);
-        if (!skipNoteShown) {
-          skipNoteShown = true;
-          const skipNote = node("p", "transition-skip-note", "“Doesn’t apply” asks for a short reason. It isn’t saved until you add one.");
-          skipNote.id = `transition-skip-note-${check.id}`; answerCard.append(skipNote);
-        }
         const more = node("details", "transition-answer-more"); more.append(node("summary", "", "Other answers"), label);
         more.open = !["not_checked", "passed", "unable", "skipped"].includes(checkOf(check.id));
         answerCard.append(more);
@@ -1993,6 +1987,13 @@ if (section) {
     if (otherTeam.length) confirmation.append(teamChecks);
     if (hasProductionChecks) detail.append(productionChecks);
     detail.hidden = preparing; (step2Help || card).append(detail);
+    // Explain "Doesn't apply" once, on the first answer card shown in this step.
+    const firstAnswer = card.querySelector(".transition-answer-card");
+    if (firstAnswer) {
+      const skipNote = node("p", "transition-skip-note", "“Doesn’t apply” asks for a short reason. It isn’t saved until you add one.");
+      const more = firstAnswer.querySelector(".transition-answer-more");
+      if (more?.before) more.before(skipNote); else firstAnswer.append(skipNote);
+    }
     const control = node("label", "transition-status-control", "Step result");
     const select = node("select");
     select.dataset.transitionControl = step.id;
