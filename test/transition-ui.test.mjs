@@ -852,11 +852,32 @@ test("connected setup preserves concurrent saved links and unsaved field edits",
 
 test("connected setup blocks mismatched workspace and keeps existing annual goals readonly", async()=>{
  const mismatch=connectedFixture({config:{workspaceMode:"rehearsal"}});const ui=browser(new Map(),[],false,mismatch.client);await ui.go("T02");await connectSetup(ui);
- assert.match(connectedPanel(ui).textContent,/Google sign-in succeeded.*workspace purpose does not match.*Signing in again will not change/s);
+ assert.match(connectedPanel(ui).textContent,/Google did not return the Real handoff workspace.*install the latest Annual Setup update/s);
+ assert.equal(connectedPanel(ui).find(n=>n.href?.includes('fixture_folder')),null);
  assert.equal(setupButton(ui,"Create or reopen this year’s files").disabled,true);await runSetup(ui);assert.equal(mismatch.calls.filter(c=>c.name==="runAnnualSetup").length,0);
- assert.match(connectedPanel(ui).textContent,/workspace purpose does not match/);
+ assert.match(connectedPanel(ui).textContent,/Google did not return the Real handoff workspace/);
  const existing=connectedFixture({config:{existing:true,engagementGoal:88}});const resumed=browser(new Map(),[],false,existing.client);await resumed.go("T02");await connectSetup(resumed);
  const goal=connectedPanel(resumed).find(n=>n.tagName==="input");assert.equal(goal.readOnly,true);goal.value="999";await runSetup(resumed);assert.equal(existing.calls[1].parameters[1].engagementGoal,88);
+});
+
+test("Hub loads the workspace for the selected checklist and offers setup only when that workspace is missing", async()=>{
+ const fixture=connectedFixture(),ui=browser(new Map(),[],false,fixture.client);
+ ui.window.ASME_HUB_CONFIG.annualProvisioner.url="https://script.google.com/macros/s/fictional_setup/exec";
+ const real={...fixture.config,rootFolderId:"real-folder",controlCenterId:"real-settings"};
+ const practice={...real,workspaceMode:"rehearsal",rootFolderId:"practice-folder",controlCenterId:"practice-settings",engagementGoal:45};
+ let practiceSaved=false;
+ fixture.client.call=async(name,parameters)=>{fixture.calls.push({name,parameters});return parameters[1]==="production"?real:practiceSaved?practice:{workspaceMode:"",rootFolderId:"",controlCenterId:""};};
+ await ui.go("T02");await connectSetup(ui);
+ assert.ok(connectedPanel(ui).find(n=>n.href?.endsWith('/real-folder')));
+ ui.$("transition-run-mode").value="rehearsal";await startRun(ui);await ui.go("T02");await connectSetup(ui);
+ assert.match(connectedPanel(ui).textContent,/The President needs to set up the Practice workspace once.*separate private Drive folder and a copy of the settings sheet.*Save workspace/s);
+ assert.equal(setupButton(ui,"Create or reopen this year’s files").disabled,true);
+ const link=connectedPanel(ui).find(n=>n.href?.includes("fictional_setup"));assert.equal(link.href,"https://script.google.com/macros/s/fictional_setup/exec?year=2027-2028&mode=rehearsal");
+ practiceSaved=true;await connectSetup(ui);
+ assert.ok(connectedPanel(ui).find(n=>n.href?.endsWith('/practice-folder')));
+ assert.equal(connectedPanel(ui).find(n=>n.href?.endsWith('/real-folder')),null);
+ assert.equal(connectedPanel(ui).find(n=>n.href?.includes('fictional_setup')),null);
+ assert.deepEqual(fixture.calls.map(c=>Array.from(c.parameters)),[["2027-2028","production"],["2027-2028","rehearsal"],["2027-2028","rehearsal"]]);
 });
 
 test("connected setup failure restores controls and retry uses the same annual identities", async()=>{

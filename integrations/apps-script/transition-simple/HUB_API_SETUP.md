@@ -62,7 +62,7 @@ api: {
 
 The full configuration path is **`ASME_HUB_CONFIG.annualProvisioner.api`**, with exactly `clientId`, `deploymentId` and `scopes`. The five scopes above match `oauthScopes` in `appsscript.json.example`: Drive files/folders, Sheets, Forms, script/trigger operations and chapter-account email identification. Compare the installed project's **Overview → Project OAuth Scopes** too. If the reviewed installed manifest changes, reconcile this list and consent configuration before release; do not remove a required scope to bypass consent.
 
-Client and deployment IDs are connection identifiers, not credentials. Tokens, OAuth client secrets, passwords and private workspace IDs do not belong in this public configuration. Workspace roots/settings remain in the existing private `ANNUAL_PROVISIONER_CONFIG` property and its approved setup process.
+Client and deployment IDs are connection identifiers, not credentials. Tokens, OAuth client secrets, passwords and private workspace IDs do not belong in this public configuration. Workspace roots and settings are saved separately in private project properties for Real handoff and Practice. The first lookup copies a previously labeled workspace into its matching property. Existing run keys remain based on the year, folder and settings sheet.
 
 ## 5. Verify the direct flow and existing guards
 

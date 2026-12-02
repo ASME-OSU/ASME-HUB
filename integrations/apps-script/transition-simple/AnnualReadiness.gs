@@ -21,7 +21,7 @@ function asmeAnnualTargetIds_(state){
 function asmeAnnualReadinessContext_(input,allowRetired){
   asmeProvisionerActor_();
   if(!input||typeof input!=='object'||['production','rehearsal'].indexOf(input.mode)<0)throw new Error('Choose Real handoff or Practice before checking the annual files.');
-  var year=String(input.year||''),parts=asmeAnnualYear_(year,'Fall '+year.slice(0,4)),properties=PropertiesService.getScriptProperties(),cfg=JSON.parse(properties.getProperty('ANNUAL_PROVISIONER_CONFIG')||'{}');
+  var year=String(input.year||''),parts=asmeAnnualYear_(year,'Fall '+year.slice(0,4)),properties=PropertiesService.getScriptProperties(),cfg=asmeAnnualWorkspaceConfig_(properties,input.mode);
   if(input.expectedConfigRevision!==asmeAnnualConfigRevision_(cfg)||cfg.workspaceMode!==input.mode)throw new Error('Saved chapter setup changed. Reload this year before checking or connecting updates.');
   var runKey=asmeAnnualRunKey_(year,cfg.rootFolderId,cfg.controlCenterId);
   if(input.expectedRunKey!==runKey)throw new Error('This request does not match the saved annual run. Reopen the selected year.');

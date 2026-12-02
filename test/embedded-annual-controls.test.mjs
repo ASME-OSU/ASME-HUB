@@ -28,7 +28,7 @@ function page(overrides={}){
  return {calls,messages,elements,send,top};
 }
 test('embedded page loads only configuration and waits for a trusted explicit command',()=>{
- const p=page();assert.deepEqual(p.calls.map(c=>c.name),['getAnnualSetupConfig']);assert.equal(p.messages[0].data.type,'ready');assert.equal(p.messages[0].target,origin);
+ const p=page();assert.deepEqual(p.calls,[{name:'getAnnualSetupConfig',args:[binding.year,binding.mode]}]);assert.equal(p.messages[0].data.type,'ready');assert.equal(p.messages[0].target,origin);
  assert.doesNotMatch(html,/<form|saveAnnualSetupConfig|runAnnualSetup|<button/i);
 });
 test('spoofed origins, sources, nonces, years, actions and confirmations cannot dispatch',()=>{

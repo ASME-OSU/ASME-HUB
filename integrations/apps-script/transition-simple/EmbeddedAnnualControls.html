@@ -56,7 +56,7 @@
       google.script.run.withSuccessHandler(result => {
         if (!result || result.workspaceMode !== binding.mode || result.runKey !== binding.runKey || result.configRevision !== binding.configRevision || !validFileIds(result.fileIds)) { fail(new Error('The chapter setup changed. Check the selected year again before connecting updates.')); return; }
         config = result; ready = true; status.textContent = 'Chapter Google controls ready.'; send('ready');
-      }).withFailureHandler(fail).getAnnualSetupConfig(binding.year);
+      }).withFailureHandler(fail).getAnnualSetupConfig(binding.year,binding.mode);
     })();
   </script>
 </body></html>

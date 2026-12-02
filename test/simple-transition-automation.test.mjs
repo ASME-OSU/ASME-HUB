@@ -4,6 +4,7 @@ import vm from 'node:vm';
 import fs from 'node:fs';
 const scripts=['AnnualProvisioner','EventSync','SanityCheck','ProvisionerWeb','TestCleanup'].map(n=>fs.readFileSync(new URL(`../integrations/apps-script/transition-simple/${n}.gs`,import.meta.url),'utf8')).join('\n');
 const clone=x=>JSON.parse(JSON.stringify(x));
+const workspaceKey = mode => `ANNUAL_PROVISIONER_CONFIG_${mode}`;
 function harness(){
   const files=new Map(),books=new Map(),forms=new Map(),props=new Map(),triggers=[],writes=[];
   let observationDelay=0;let seq=0,failCopy=false,failAppend=false,actor='asmeohiostate@gmail.com',activeActor='asmeohiostate@gmail.com',locked=false;
@@ -77,18 +78,57 @@ test('actual provisioner creates five private copies, observed pointer, six date
 test('committed copy with lost acknowledgement resumes without duplicate copies',()=>{const h=harness();h.loseCopy();assert.throws(h.run,/acknowledgement/);assert.equal(h.state().pending.key,'pointsMaster');h.run();assert.equal(h.writes.filter(x=>x==='copy').length,5);assert.equal(h.settings.values.length,2);});
 test('committed append with lost acknowledgement reconciles exact draft without duplicate row',()=>{const h=harness();h.loseAppend();assert.throws(h.run,/acknowledgement/);const stamp=h.settings.values[1][12];h.run();assert.equal(h.settings.values.length,2);assert.equal(h.settings.values[1][12],stamp);assert.equal(h.triggers.length,0);});
 test('unrelated same-name folder cannot be silently adopted',()=>{const h=harness();new h.File('intruder','ASME 2027-2028','root',true);assert.throws(h.run,/not owned by this run/);assert.equal(h.writes.length,0);});
-test('configuration changes and changed inactive draft reject before file mutations',()=>{for(const kind of ['goal','row','active']){const h=harness();h.run();h.writes.length=0;if(kind==='goal'){const cfg=JSON.parse(h.props.get('ANNUAL_PROVISIONER_CONFIG'));cfg.engagementGoal=30;h.props.set('ANNUAL_PROVISIONER_CONFIG',JSON.stringify(cfg));}else h.settings.values[1][kind==='row'?6:10]=kind==='row'?'https://wrong.example':'TRUE';assert.throws(h.run,/configuration changed|no longer matches|active\/current/);assert.equal(h.writes.length,0);}});
-test('same-year practice and production workspaces keep independent resumable receipts',()=>{
-  const h=harness(),practice=h.run().receipt,practiceKey=h.runKey();
+test('configuration changes and changed inactive draft reject before file mutations',()=>{for(const kind of ['goal','row','active']){const h=harness();h.run();h.writes.length=0;if(kind==='goal'){const cfg=JSON.parse(h.props.get(workspaceKey('rehearsal')));cfg.engagementGoal=30;h.props.set(workspaceKey('rehearsal'),JSON.stringify(cfg));}else h.settings.values[1][kind==='row'?6:10]=kind==='row'?'https://wrong.example':'TRUE';assert.throws(h.run,/configuration changed|no longer matches|active\/current/);assert.equal(h.writes.length,0);}});
+test('separately saved Practice and Real workspaces keep independent same-year runs and settings',()=>{
+  const h=harness(),year='2027-2028',practice=h.run().receipt,practiceKey=h.runKey();
   new h.File('production-root','production root',null,true);new h.File('production-center','production center');
   h.book('production-center',[new h.Sheet('Hub_Settings_Public',[clone(h.ctx.ASME_ANNUAL_HEADERS)])]);
-  const config=JSON.parse(h.props.get('ANNUAL_PROVISIONER_CONFIG'));
-  h.ctx.saveAnnualSetupConfig({...config,rootFolderId:'production-root',controlCenterId:'production-center'});
-  const production=h.run().receipt;
-  assert.notEqual(h.runKey(),practiceKey);assert.notEqual(production.ids.pointsMaster,practice.ids.pointsMaster);
+  const config=JSON.parse(h.props.get(workspaceKey('rehearsal')));
+  h.ctx.saveAnnualSetupConfig({...config,rootFolderId:'production-root',controlCenterId:'production-center',engagementGoal:45,workspaceMode:'production'});
+  const realConfig=h.ctx.getAnnualSetupConfig(year,'production'),practiceConfig=h.ctx.getAnnualSetupConfig(year,'rehearsal');
+  assert.equal(realConfig.engagementGoal,45);assert.equal(practiceConfig.engagementGoal,25);
+  const production=h.runSetup(year,{...realConfig,mode:'production'});
+  assert.notEqual(production.runKey,practiceKey);assert.notEqual(production.fileIds.pointsMaster,practice.ids.pointsMaster);
   assert.equal(h.settings.values.length,2);assert.equal(h.books.get('production-center').getSheetByName('Hub_Settings_Public').values.length,2);
-  const before=h.writes.length;h.run();assert.equal(h.writes.length,before);
-  h.ctx.saveAnnualSetupConfig(config);assert.equal(h.run().receipt.ids.pointsMaster,practice.ids.pointsMaster);
+  const before=h.writes.length;
+  for(const [mode,key,id] of [['rehearsal',practiceKey,practice.ids.pointsMaster],['production',production.runKey,production.fileIds.pointsMaster]]){
+    const view=h.ctx.getAnnualSetupConfig(year,mode);
+    assert.equal(view.runKey,key);assert.equal(view.fileIds.pointsMaster,id);
+    assert.equal(h.runSetup(year,{...view,mode}).runKey,key);
+  }
+  assert.equal(h.writes.length,before);
+  assert.throws(()=>h.ctx.getAnnualSetupConfig(year),/Choose Real handoff or Practice/);
+  assert.throws(h.run,/Choose Real handoff or Practice/);
+  assert.equal(h.ctx.provisionReviewedAnnualYear(year,'production').receipt.runKey,production.runKey);
+});
+
+test('a classified legacy setting migrates to its matching slot and preserves the old run key',()=>{
+  for(const mode of ['production','rehearsal']){
+    const h=harness(),year='2027-2028',key=workspaceKey(mode),legacyKey='ANNUAL_PROVISIONER_CONFIG';
+    const cfg=JSON.parse(h.props.get(legacyKey));cfg.workspaceMode=mode;h.props.set(legacyKey,JSON.stringify(cfg));
+    const receipt=h.run().receipt,saved=h.props.get(receipt.runKey);h.props.delete(key);h.writes.length=0;
+    const otherMode=mode==='production'?'rehearsal':'production',empty=h.ctx.getAnnualSetupConfig(year,otherMode);
+    assert.equal(empty.workspaceMode,'');assert.equal(empty.rootFolderId,'');assert.equal(empty.runKey,'');assert.equal(empty.fileIds,undefined);
+    assert.equal(h.props.get(key),h.props.get(legacyKey));assert.equal(h.props.has(workspaceKey(otherMode)),false);
+    const view=h.ctx.getAnnualSetupConfig(year,mode);
+    assert.equal(view.runKey,receipt.runKey);assert.equal(view.fileIds.pointsMaster,receipt.ids.pointsMaster);
+    assert.equal(h.props.get(receipt.runKey),saved);assert.equal(h.writes.length,0);
+  }
+});
+
+test('changing one workspace preserves the other and guards stale changes in the same workspace',()=>{
+  const h=harness(),year='2027-2028';
+  new h.File('newroot','New root',null,true);new h.File('newcenter','New center');
+  h.book('newcenter',[new h.Sheet('Hub_Settings_Public',[clone(h.ctx.ASME_ANNUAL_HEADERS)])]);
+  const real=h.ctx.getAnnualSetupConfig(year,'production'),practice=h.ctx.getAnnualSetupConfig(year,'rehearsal');
+  const save={...real,expectedConfigRevision:real.configRevision,workspaceMode:'production',rootFolderId:'newroot',controlCenterId:'newcenter',engagementGoal:44};
+  h.ctx.saveAnnualSetupConfig(save);h.ctx.saveAnnualSetupConfig(save);
+  assert.throws(()=>h.ctx.saveAnnualSetupConfig({...save,engagementGoal:50}),/Someone changed this workspace/);
+  assert.equal(h.ctx.getAnnualSetupConfig(year,'production').defaultEngagementGoal,44);
+  h.ctx.saveAnnualSetupConfig({...practice,expectedConfigRevision:practice.configRevision,engagementGoal:27});
+  assert.equal(h.ctx.getAnnualSetupConfig(year,'rehearsal').defaultEngagementGoal,27);
+  assert.equal(h.ctx.getAnnualSetupConfig(year,'production').defaultEngagementGoal,44);
+  assert.equal(h.writes.length,0);
 });
 test('legacy year-only state migrates only when its full plan matches the chosen workspace',()=>{
   for(const matching of [true,false]){
@@ -317,7 +357,7 @@ test('annual questions use a per-year goal, preserve saved chapter defaults and 
 test('goal suggestion reads last year without copying old annual destinations or approving the goal',()=>{
  const h=harness();const previous=Array(20).fill('');previous[0]='2026-2027';previous[2]=65;previous[3]='old-export';h.settings.values.push(previous);
  const before=h.props.get('ANNUAL_PROVISIONER_CONFIG'),view=h.ctx.getAnnualSetupConfig('2027-2028');
- assert.equal(view.engagementGoal,65);assert.match(view.goalSource,/2026-2027/);assert.equal(view.existing,false);assert.equal(h.writes.length,0);assert.equal(h.props.get('ANNUAL_PROVISIONER_CONFIG'),before);
+ assert.equal(view.engagementGoal,65);assert.equal(view.defaultEngagementGoal,25);assert.match(view.goalSource,/2026-2027/);assert.equal(view.existing,false);assert.equal(h.writes.length,0);assert.equal(h.props.get('ANNUAL_PROVISIONER_CONFIG'),before);
  const result=h.runSetup('2027-2028',{engagementGoal:70,mode:'rehearsal',rootFolderId:'root',controlCenterId:'center',configRevision:'["root","center","rehearsal","https://example.org/calendar.ics",25]'});assert.notEqual(result.links.pointsExport,'old-export');assert.equal(h.state().plan.engagementGoal,70);
 });
 
@@ -332,22 +372,25 @@ test('real handoff cannot silently reuse Practice or unconfirmed workspace; inva
 test('workspace purpose is immutable and stored on created runs',()=>{
  const h=harness(),cfg=h.ctx.getAnnualSetupConfig();h.runSetup('2027-2028',{...cfg,mode:'rehearsal'});
  assert.equal(h.state().workspaceMode,'rehearsal');const writes=h.writes.length;
- assert.throws(()=>h.ctx.saveAnnualSetupConfig({...cfg,workspaceMode:'production'}),/Do not change/);assert.equal(h.writes.length,writes);
+ assert.throws(()=>h.ctx.saveAnnualSetupConfig({...cfg,workspaceMode:'production'}),/separate folder and settings sheet/);assert.equal(h.writes.length,writes);
  // Even external property changes cannot reclassify the previously created files.
- h.props.set('ANNUAL_PROVISIONER_CONFIG',JSON.stringify({...JSON.parse(h.props.get('ANNUAL_PROVISIONER_CONFIG')),workspaceMode:'production'}));
- const changed=h.ctx.getAnnualSetupConfig();assert.throws(()=>h.runSetup('2027-2028',{...changed,mode:'production'}),/Existing files/);assert.equal(h.writes.length,writes);
+ h.props.set(workspaceKey('production'),JSON.stringify({...JSON.parse(h.props.get(workspaceKey('rehearsal'))),workspaceMode:'production'}));
+ const changed=h.ctx.getAnnualSetupConfig('2027-2028','production');assert.throws(()=>h.runSetup('2027-2028',{...changed,mode:'production'}),/Existing files/);assert.equal(h.writes.length,writes);
 });
 
 test('stale page refuses changed workspace or calendar before writing files',()=>{
  for(const change of [{rootFolderId:'other-root'},{calendarIcalUrl:'https://example.org/new.ics'}]) {
-  const h=harness(),shown=h.ctx.getAnnualSetupConfig();h.props.set('ANNUAL_PROVISIONER_CONFIG',JSON.stringify({...JSON.parse(h.props.get('ANNUAL_PROVISIONER_CONFIG')),...change}));
+  const h=harness(),shown=h.ctx.getAnnualSetupConfig();h.props.set(workspaceKey('rehearsal'),JSON.stringify({...JSON.parse(h.props.get(workspaceKey('rehearsal'))),...change}));
   assert.throws(()=>h.runSetup('2027-2028',{...shown,mode:'rehearsal'}),/confirm/);assert.equal(h.writes.length,0);
  }
 });
 
 test('old workspace with existing unclassified files cannot be relabeled real',()=>{
- const h=harness();h.run();const cfg=JSON.parse(h.props.get('ANNUAL_PROVISIONER_CONFIG'));delete cfg.workspaceMode;h.props.set('ANNUAL_PROVISIONER_CONFIG',JSON.stringify(cfg));
+ const h=harness(),year='2027-2028';h.run();const cfg=JSON.parse(h.props.get('ANNUAL_PROVISIONER_CONFIG')),saved=h.state();
+ delete cfg.workspaceMode;delete saved.workspaceMode;h.props.set('ANNUAL_PROVISIONER_CONFIG',JSON.stringify(cfg));h.props.set(h.runKey(),JSON.stringify(saved));h.props.delete(workspaceKey('rehearsal'));
+ for(const mode of ['production','rehearsal'])assert.equal(h.ctx.getAnnualSetupConfig(year,mode).rootFolderId,'');
  assert.throws(()=>h.ctx.saveAnnualSetupConfig({...cfg,workspaceMode:'production'}),/unconfirmed workspace/);
+ h.ctx.saveAnnualSetupConfig({...cfg,workspaceMode:'rehearsal'});assert.equal(h.ctx.getAnnualSetupConfig(year,'rehearsal').runKey,saved.runKey);
 });
 
 test('Real and Practice cannot share either root or settings sheet even after changing current config',()=>{

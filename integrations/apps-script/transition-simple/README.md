@@ -6,11 +6,13 @@ The standalone provisioner creates six folders and five annual template copies, 
 
 1. Sign in as `asmeohiostate@gmail.com`. In a separate standalone Apps Script project, install `AnnualProvisioner.gs`, `AnnualReadiness.gs`, `EventSync.gs`, `SanityCheck.gs` and `ProvisionerWeb.gs`. Create an HTML file named **ProvisionerPage** with `ProvisionerPage.html`. Use the supplied `appsscript.json.example` manifest. Keep this project separate from the older settings service, which has another `doGet`.
 2. Deploy as a web app with **execute as the user accessing the app**, **access only myself**. Open it as the chapter account and authorize the Google services. Use a browser profile signed in only to the chapter account; Google documents that multiple simultaneous Google sign-ins are unsupported for Apps Script web apps (https://developers.google.com/apps-script/guides/support/troubleshooting).
-3. Open **Change saved workspace — chapter account** and paste the private annual workspace folder, intended Control Center, approved positive engagement goal and optional HTTPS calendar feed. Explicitly choose Real handoff or Practice only and save the setup. Existing workspace purpose cannot be switched. For rehearsal, use a private practice root and copied Control Center. No manually entered script properties are needed.
+3. In Annual Setup, choose **Real handoff** or **Practice**, then open **Change saved workspace — President**. Enter the private folder, settings sheet, approved member goal and optional calendar feed. Choose **Save workspace**. Set up the other purpose separately with its own folder and settings sheet. Practice uses a copy of the settings sheet.
 4. Put the app's verified `/exec` URL in `ASME_HUB_CONFIG.annualProvisioner.url`, separate from `annualSettingsSave.url`. Step 2 then offers **Open Annual Setup — manual fallback** under its help. Enable the connected sign-in route separately with [HUB_API_SETUP.md](HUB_API_SETUP.md).
 5. For optional Practice cleanup and legacy menu compatibility, install `EventSync.gs`, `SanityCheck.gs` and **TestCleanup.gs** in the Points template's bound project before handoff. Routine new-year connection checks and automatic event updates run from the standalone project and do not require copied-menu consent. Preserve existing scoring handlers and reconcile any existing `onOpen` into one menu handler. The bound project needs the supplied OAuth scopes; only the standalone project needs the `webapp` manifest entry. Annual copies inherit the bound files. Reload a copy to see **ASME Tools**.
 
-The existing editor routes remain `provisionReviewedAnnualYear('2027-2028')` and `provision2027_2028()`.
+For an already installed project, follow [How to install this update](../../../docs/officer-transition/separate-workspaces-update.md#how-to-install-this-update).
+
+The editor routes `provisionReviewedAnnualYear('2027-2028')` and `provision2027_2028()` work when only one workspace is saved. With both saved, use Annual Setup or supply the purpose explicitly, for example `provisionReviewedAnnualYear('2027-2028', 'rehearsal')`.
 
 ## Five officer steps
 
@@ -54,7 +56,7 @@ Use [the student walkthrough](../../../docs/officer-transition/student-walkthrou
 
 The private setup app receives only year and purpose in its URL. It reads the previous-year goal from its configured settings sheet, or the saved setup for an existing year. The annual goal is used for that year without changing the chapter default. It checks the loaded configuration identity and revision before writes and again under its script lock; another tab’s changes require reloading.
 
-Older unclassified workspaces are not automatically trusted as Real handoff. The President confirms Practice explicitly or configures a separate reviewed Real workspace. New saved runs retain their purpose; Practice files cannot be relabeled as Real. These confirmations do not activate the year or approve funding, access or launch.
+The saved Practice and Real handoff configurations are private project settings. The update copies a previously labeled workspace into the corresponding setting and keeps its saved runs. If the old workspace had no purpose, the President can save the Practice settings explicitly or configure a separate reviewed Real handoff workspace. Practice files keep their original purpose.
 
 
 ### Run setup inside Hub Step 2
