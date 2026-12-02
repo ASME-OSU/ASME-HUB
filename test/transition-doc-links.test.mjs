@@ -37,3 +37,10 @@ test("Hub wording matches the President's quick start", () => {
   assert.match(source, /isn’t saved until you add one/);
   assert.match(source, /separate Practice folder in Google Drive/);
 });
+
+test("answer cards offer only the three main answers", () => {
+  const source = readFileSync(new URL("../assets/js/transition.js", import.meta.url), "utf8");
+  assert.doesNotMatch(source, /"Other answers"/);
+  assert.match(source, /\["passed", "✓ Done"\], \["unable", "Need help"\], \["skipped", "Doesn’t apply"\]/);
+  assert.match(source, /needs_recheck: "Check again: something changed after you answered/);
+});

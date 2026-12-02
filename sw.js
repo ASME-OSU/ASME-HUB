@@ -1,7 +1,7 @@
-const SHELL_CACHE = "asme-hub-shell-v183";
+const SHELL_CACHE = "asme-hub-shell-v184";
 const SHELL_ASSETS = [
   "./assets/css/dark-readability.css?v=20261129p3b",
-  "./assets/css/transition.css?v=20261202d1",
+  "./assets/css/transition.css?v=20261202t1",
   "./",
   "./index.html",
   "./manifest.webmanifest?v=20260919b",
@@ -15,7 +15,7 @@ const SHELL_ASSETS = [
   "./assets/js/settings-readback.js?v=20261002a",
   "./assets/js/social-health.js?v=20261129p2a",
   "./assets/js/app.js?v=20261129m1",
-  "./assets/js/transition.js?v=20261202a1",
+  "./assets/js/transition.js?v=20261202t1",
   "./assets/js/annual-setup-api.js?v=20261201p2a",
   "./assets/js/annual-readiness.js?v=20261202a1",
   "./assets/js/annual-controls-bridge.js?v=20261202a1",
