@@ -786,7 +786,7 @@ if (section) {
   function workspaceSetupInstructions(mode) {
     const purpose = runModeLabel(mode);
     const files = mode === "rehearsal" ? "a separate private Drive folder and a copy of the settings sheet" : "the approved private Drive folder and chapter settings sheet";
-    return `The President needs to set up the ${purpose} workspace once. Open Annual Setup in Chrome’s ASME profile and choose ${purpose}. Enter ${files} and the member goal, then choose Save workspace. Return here and choose Sign in again.`;
+    return `The President needs to set up the ${purpose} workspace once. Open Annual Setup in Chrome’s ASME profile and choose ${purpose}. Enter ${files}. Fill in the member goal, then choose Save workspace. Return here and choose Sign in again.`;
   }
   function appendConnectedSetup(card) {
     const apiConfig = window.ASME_HUB_CONFIG?.annualProvisioner?.api;
