@@ -6683,3 +6683,72 @@ body[data-theme="dark"] .command-center-actions > span {
   align-items: end;
   gap: 10px;
 }
+
+/* Denser desktop layout: less nested padding and smaller display headings so more fits on screen.
+   Body text sizes are unchanged; phones and tablets keep their existing spacing. */
+@media (min-width: 1081px) {
+  main {
+    width: min(100%, 1880px);
+    padding: 22px clamp(18px, 2vw, 32px) 0;
+  }
+
+  .hero-panel {
+    min-height: 0;
+    padding: 22px 28px;
+  }
+
+  .hero-panel h1 {
+    font-size: clamp(1.75rem, 2.4vw, 2.5rem);
+  }
+
+  .hero-action-list {
+    margin-top: 10px;
+  }
+
+  .hero-action-list a {
+    min-height: 38px;
+    padding: 6px 0;
+  }
+
+  .dashboard-band {
+    margin: 18px 0;
+    padding: clamp(16px, 1.5vw, 22px);
+  }
+
+  .dashboard-band-heading {
+    margin-bottom: 14px;
+    padding-bottom: 12px;
+  }
+
+  .dashboard-band-heading h2 {
+    font-size: 1.35rem;
+  }
+
+  .panel {
+    padding: clamp(16px, 1.5vw, 22px);
+  }
+
+  .panel-heading h2,
+  .section-heading h2 {
+    font-size: 1.4rem;
+  }
+
+  .kpi-grid {
+    gap: 12px;
+    margin: 14px 0;
+  }
+
+  .kpi-card {
+    min-height: 118px;
+    padding: 16px;
+  }
+
+  .dashboard-grid {
+    gap: 14px;
+    margin-bottom: 14px;
+  }
+
+  .analytics-summary {
+    gap: 12px;
+  }
+}

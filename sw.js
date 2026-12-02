@@ -1,12 +1,12 @@
-const SHELL_CACHE = "asme-hub-shell-v182";
+const SHELL_CACHE = "asme-hub-shell-v183";
 const SHELL_ASSETS = [
   "./assets/css/dark-readability.css?v=20261129p3b",
-  "./assets/css/transition.css?v=20261202u1",
+  "./assets/css/transition.css?v=20261202d1",
   "./",
   "./index.html",
   "./manifest.webmanifest?v=20260919b",
   "./assets/hub-mark.svg?v=20260801b",
-  "./assets/css/styles.css?v=20261129m1",
+  "./assets/css/styles.css?v=20261202d1",
   "./assets/css/meeting.css?v=20261129m2",
   "./assets/fonts/dm-serif-display-latin.woff2",
   "./assets/fonts/inter-latin.woff2",
