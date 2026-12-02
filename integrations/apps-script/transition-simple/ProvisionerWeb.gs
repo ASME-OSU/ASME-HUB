@@ -15,7 +15,8 @@ function doGet(e) {
     // Only this minimal message-gated page may be embedded. The full setup page
     // retains its default frame protection and its workspace configuration UI.
     var embedded=HtmlService.createHtmlOutputFromFile('EmbeddedAnnualControls').getContent();
-    var replacements={YEAR:year,MODE:mode,EXPECTED_RUN_KEY:expectedRunKey,EXPECTED_CONFIG_REVISION:expectedConfigRevision,NONCE:String(input.nonce)};
+    var nightlyKey=input.nightly==='1'?asmeIssueNightlyControlKey_({year:year,mode:mode,expectedRunKey:expectedRunKey,expectedConfigRevision:expectedConfigRevision}):'';
+    var replacements={YEAR:year,MODE:mode,EXPECTED_RUN_KEY:expectedRunKey,EXPECTED_CONFIG_REVISION:expectedConfigRevision,NONCE:String(input.nonce),NIGHTLY_CONTROL_KEY:nightlyKey};
     Object.keys(replacements).forEach(function(key){embedded=embedded.replace('value="__'+key+'__"',function(){return 'value="'+attribute(replacements[key])+'"';});});
     return HtmlService.createHtmlOutput(embedded).setTitle('ASME annual connection').setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL);
   }

@@ -37,3 +37,12 @@ test('timeouts distinguish no action from an unconfirmed started action and clea
 });
 test('changed checklist rejects before any command is sent',async()=>{const h=harness({stale:true});await assert.rejects(h.promise,/Changed checklist/);assert.equal(h.sent.length,0);});
 test('source ancestry is bounded and refuses inaccessible and unrelated windows',()=>{const root={};root.parent=root;assert.equal(annualControlsSourceMatches({parent:root},root),true);assert.equal(annualControlsSourceMatches(root,{}),false);assert.equal(annualControlsSourceMatches({get parent(){throw Error('blocked');}},root),false);});
+
+test('nightly changes require a Google frame that advertises the updated controls',async()=>{
+ const old=harness({options:{action:'nightly_enable'}});old.emit('ready');
+ await assert.rejects(old.promise,/update the chapter/);assert.equal(old.sent.length,0);
+ const next=harness({options:{action:'nightly_stop',confirmStop:true}});next.emit('ready',{nightlyAvailable:true});
+ assert.equal(new URL(next.frame.src).searchParams.get('nightly'),'1');
+ assert.equal(next.sent[0].data.action,'nightly_stop');assert.equal(next.sent[0].data.confirmStop,true);
+ next.emit('result',{report:true});assert.equal(await next.promise,true);
+});

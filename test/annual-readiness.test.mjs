@@ -4,7 +4,7 @@ import vm from 'node:vm';
 import {readFileSync} from 'node:fs';
 
 const provisioner=readFileSync(new URL('../integrations/apps-script/transition-simple/AnnualProvisioner.gs',import.meta.url),'utf8');
-const source=readFileSync(new URL('../integrations/apps-script/transition-simple/AnnualReadiness.gs',import.meta.url),'utf8');
+const source=['AnnualReadiness.gs','NightlyTidyUp.gs'].map(name=>readFileSync(new URL('../integrations/apps-script/transition-simple/'+name,import.meta.url),'utf8')).join('\n');
 function fixture(){
   const saved={},changes={created:0,deleted:[],sync:0,locks:0},triggers=[],state={year:'2027-2028',runKey:'run',phase:'draft_ready',workspaceMode:'production',responseTab:'Actual Responses',plan:{rootFolderId:'root',controlCenterId:'center'},ids:{annualFolder:'annual',attendanceFolder:'attendance',pointsFolder:'pointsFolder',financeFolder:'finance',communicationsFolder:'communications',notesFolder:'notes',pointsMaster:'master',attendanceForm:'form',pointsExport:'points',budgetTracker:'budget',budgetExport:'budgetExport'}};
   const props={getProperty:k=>saved[k]??null,setProperty:(k,v)=>{saved[k]=v;},getProperties:()=>({...saved})};
@@ -167,4 +167,23 @@ test('successful intentional stop report excludes staging failures and never inv
   const f=guardedFixture();f.ctx.asmeAnnualReadinessContext_=(input,retired)=>f.realContext(input,retired);f.ctx.enableAnnualEventUpdates(f.input);f.row[10]=true;f.configValues.B5='LIVE';f.access.publicExports=true;
   f.ctx.asmeAnnualReadinessReport_=f.realReport;f.ctx.asmeSanityReport_=()=>{throw Error('staging sanity must not run for retirement');};
   const report=f.ctx.stopAnnualEventUpdates({...f.input,confirmStop:true});assert.equal(report.readScope,'retirement');assert.equal(report.eventUpdates.status,'not_connected');assert.equal(report.ready,true);assert.deepEqual(Array.from(report.checks,c=>c.id),['annual_identity','event_updates']);assert.ok(report.checks.every(c=>c.status==='passed'));assert.match(report.checks[1].detail,/No reconnect action is needed/);assert.doesNotMatch(JSON.stringify(report.checks),/Choose Connect|TESTING mode|suppressed|Allow access/);assert.deepEqual(f.changes.deleted,['uid-1']);assert.equal(f.configValues.B5,'LIVE');assert.equal(f.access.publicExports,true);
+});
+
+test('current-year inspection checks the saved LIVE workbook and keeps regular installation restricted to staging',()=>{
+  const f=guardedFixture();
+  f.ctx.asmeAnnualReadinessContext_=(input,retired,current)=>f.realContext(input,retired,current);
+  f.ctx.asmeAnnualReadinessReport_=f.realReport;
+  f.ctx.asmeAnnualYear_=()=>({start:2027,end:2028,short:'2027-28'});
+  f.state.plan.fallTerm='Fall 2027';
+  f.saved.run=JSON.stringify(f.state);
+  Object.assign(f.configValues,{B2:'Fall 2027',B3:'2027-28',B5:'LIVE'});
+  f.row[10]=true;f.row[11]=true;f.access.publicExports=true;f.form.isAcceptingResponses=()=>true;
+  const report=f.ctx.checkAnnualReadiness(f.input);
+  assert.equal(report.readScope,'current');assert.equal(report.ready,false);
+  assert.equal(report.nightlyTidyUp.status,'not_set_up');
+  assert.deepEqual(Array.from(report.checks,item=>item.id),['annual_identity','event_updates']);
+  assert.throws(()=>f.ctx.enableAnnualEventUpdates(f.input),/private|inactive/);
+  f.row[7]='another workbook';
+  assert.throws(()=>f.ctx.checkAnnualReadiness(f.input),/private|inactive/);
+  assert.equal(f.changes.created,0);assert.deepEqual(f.changes.deleted,[]);
 });

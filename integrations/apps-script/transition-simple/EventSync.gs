@@ -23,7 +23,7 @@ function asmeEventChoices_(rows) {
   if(choices.length>500)throw new Error('More than 500 open events; review the list.');
   return choices;
 }
-function asmeSyncEvents_(ss) {
+function asmeEventSyncTarget_(ss) {
   asmeChapterActor_();
   if(!ss)throw new Error('Open the copied Points Master first.');
   var config=ss.getSheetByName('Config'),events=ss.getSheetByName('Events');
@@ -35,13 +35,23 @@ function asmeSyncEvents_(ss) {
   if(form.getDestinationId()!==ss.getId())throw new Error('Form destination is not this Points Master. No choices were changed.');
   var matches=form.getItems(FormApp.ItemType.LIST).filter(function(item){return item.getTitle()===title;});
   if(matches.length!==1)throw new Error('Exactly one matching Event ID dropdown is required.');
-  if(events.getLastRow()>1000)throw new Error('Events exceeds the reviewed 999-event template bound.');
-  var choices=asmeEventChoices_(events.getRange(1,1,Math.max(1,events.getLastRow()),9).getValues());
-  var wanted=choices.length?choices:['No events currently open for attendance'],item=matches[0].asListItem();
+  return {ss:ss,id:id,config:config,events:events,item:matches[0].asListItem()};
+}
+function asmeEventRows_(events){
+  var lastRow=events.getLastRow();
+  if(lastRow>1000)throw new Error('Events exceeds the reviewed 999-event template bound.');
+  return events.getRange(1,1,Math.max(1,lastRow),9).getValues();
+}
+function asmeWriteEventChoices_(target,choices){
+  var wanted=choices.length?choices:['No events currently open for attendance'],item=target.item,config=target.config;
   if(JSON.stringify(item.getChoices().map(function(c){return c.getValue();}))!==JSON.stringify(wanted))item.setChoiceValues(wanted);
   config.getRange('B18').setValue(new Date());
   config.getRange('B19').setValue('SYNCED: '+choices.length+' open scored events');
-  return {events:choices.length,spreadsheetId:ss.getId(),formId:id};
+  return {events:choices.length,spreadsheetId:target.ss.getId(),formId:target.id};
+}
+function asmeSyncEvents_(ss){
+  var target=asmeEventSyncTarget_(ss);
+  return asmeWriteEventChoices_(target,asmeEventChoices_(asmeEventRows_(target.events)));
 }
 function syncEventsToForm() {
   var lock=LockService.getScriptLock();if(!lock.tryLock(10000))throw new Error('Event sync busy; retry shortly.');

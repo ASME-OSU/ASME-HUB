@@ -7,13 +7,14 @@
   <input id="run-key" type="hidden" value="__EXPECTED_RUN_KEY__">
   <input id="config-revision" type="hidden" value="__EXPECTED_CONFIG_REVISION__">
   <input id="nonce" type="hidden" value="__NONCE__">
+  <input id="nightly-control-key" type="hidden" value="__NIGHTLY_CONTROL_KEY__">
   <p id="status" role="status" aria-live="polite">Connecting the chapter’s Google controls…</p>
   <script>
     (() => {
       const origin = 'https://asme-osu.github.io', channel = 'asme-annual-controls-v1';
       const value = id => document.getElementById(id).value;
       const binding = {year:value('year'), mode:value('mode'), runKey:value('run-key'), configRevision:value('config-revision')};
-      const nonce = value('nonce'), fileKeys = ['pointsMaster','attendanceForm','pointsExport','budgetTracker','budgetExport','controlCenter'];
+      const nonce = value('nonce'), controlKey = value('nightly-control-key'), nightlyAvailable = /^[a-f0-9]{32}$/.test(controlKey), fileKeys = ['pointsMaster','attendanceForm','pointsExport','budgetTracker','budgetExport','controlCenter'];
       let config = null, ready = false, used = false;
       const status = document.getElementById('status');
       const send = (type, payload = {}) => window.top.postMessage({...binding, channel, nonce, type, ...payload}, origin);
@@ -23,40 +24,46 @@
         send('error', {message});
       }
       function validFileIds(ids) { return !!ids && fileKeys.every(key => typeof ids[key] === 'string' && /^[\w-]+$/.test(ids[key])); }
-      function validate(report, retirement) {
-        if (!report || report.version !== 1 || report.year !== binding.year || report.runKey !== binding.runKey || report.readScope !== (retirement ? 'retirement' : 'staging') || !config || !validFileIds(report.fileIds) || !fileKeys.every(key => report.fileIds[key] === config.fileIds[key]) || !Array.isArray(report.checks) || !report.checks.every(check => check && ['passed','action_needed','failed'].includes(check.status) && typeof check.label === 'string' && typeof check.detail === 'string') || !report.eventUpdates || !['not_connected','installed','observed','error'].includes(report.eventUpdates.status) || !Array.isArray(report.limits)) throw new Error('Google returned a report for different annual files. Check the selected year again.');
+      function validate(report, retirement, nightly) {
+        if (!report || report.version !== 1 || report.year !== binding.year || report.runKey !== binding.runKey || !(retirement ? ['retirement'] : nightly && binding.mode === 'production' ? ['staging','current'] : ['staging']).includes(report.readScope) || !config || !validFileIds(report.fileIds) || !fileKeys.every(key => report.fileIds[key] === config.fileIds[key]) || !Array.isArray(report.checks) || !report.checks.every(check => check && ['passed','action_needed','failed'].includes(check.status) && typeof check.label === 'string' && typeof check.detail === 'string') || !report.eventUpdates || !['not_connected','installed','observed','error'].includes(report.eventUpdates.status) || !Array.isArray(report.limits)) throw new Error('Google returned a report for different annual files. Check the selected year again.');
       }
       // A URL load only reads configuration. A trusted top-level Hub command
       // is required before any trigger installation or removal is requested.
       window.addEventListener('message', event => {
         const data = event.data;
-        if (event.source !== window.top || event.origin !== origin || !data || typeof data !== 'object' || data.channel !== channel || data.nonce !== nonce || data.type !== 'run' || !Object.keys(binding).every(key => data[key] === binding[key]) || !['connect','stop'].includes(data.action) || (data.action === 'stop' && data.confirmStop !== true) || !ready || used) return;
+        const action = data?.action, nightly = ['nightly_enable','nightly_stop'].includes(action);
+        const confirmStop = ['stop','nightly_stop'].includes(action);
+        if (nightly && !nightlyAvailable) return;
+        if (event.source !== window.top || event.origin !== origin || !data || typeof data !== 'object' || data.channel !== channel || data.nonce !== nonce || data.type !== 'run' || !Object.keys(binding).every(key => data[key] === binding[key]) || !['connect','stop','nightly_enable','nightly_stop'].includes(action) || (confirmStop && data.confirmStop !== true) || !ready || used) return;
         used = true;
-        const retirement = data.action === 'stop';
+        const retirement = action === 'stop';
         const input = {year:binding.year, mode:binding.mode, expectedRunKey:binding.runKey, expectedConfigRevision:binding.configRevision};
-        status.textContent = retirement ? 'Checking this closed year before stopping updates…' : 'Checking this year before connecting updates…';
+        status.textContent = nightly ? 'Checking this year before changing nightly tidy-up…' : retirement ? 'Checking this closed year before stopping updates…' : 'Checking this year before connecting updates…';
         google.script.run.withSuccessHandler(report => {
           try {
-            validate(report, retirement);
+            validate(report, retirement, nightly);
+            if (nightly && !report.nightlyTidyUp) throw new Error('Ask the President to update the chapter’s Google setup before changing nightly tidy-up.');
             if (retirement && (typeof report.eventUpdates.triggerUid !== 'string' || !report.eventUpdates.triggerUid)) {
               if (report.checks.find(check => check.id === 'event_updates')?.status !== 'passed') throw new Error('The retired connection needs review before it can be stopped.');
               status.textContent = 'Automatic updates are already stopped for this year.';
               send('result', {report}); return;
             }
-            status.textContent = retirement ? 'Stopping this year’s recorded automatic updates…' : 'Connecting this year’s automatic updates…';
+            status.textContent = nightly ? 'Changing the chapter’s nightly tidy-up schedule…' : retirement ? 'Stopping this year’s recorded automatic updates…' : 'Connecting this year’s automatic updates…';
             const mutation = google.script.run.withSuccessHandler(result => {
-              try { validate(result, retirement); status.textContent = 'Google returned the connection result. Review its status in the Hub.'; send('result', {report:result}); }
+              try { validate(result, retirement, nightly); status.textContent = 'Google returned the connection result. Review its status in the Hub.'; send('result', {report:result}); }
               catch (error) { fail(error); }
             }).withFailureHandler(fail);
-            if (retirement) mutation.stopAnnualEventUpdates({...input, confirmStop:true}); else mutation.enableAnnualEventUpdates(input);
+            if (nightly) mutation.setAnnualNightlyTidyUp({...input, controlKey, enabled:action === 'nightly_enable', ...(confirmStop ? {confirmStop:true} : {})});
+            else if (retirement) mutation.stopAnnualEventUpdates({...input, confirmStop:true});
+            else mutation.enableAnnualEventUpdates(input);
           } catch (error) { fail(error); }
         }).withFailureHandler(fail).checkAnnualReadiness(retirement ? {...input, action:'stop'} : input);
       });
       if (!/^[a-f0-9]{64}$/.test(nonce)) { status.textContent = 'Open these controls from the Hub.'; return; }
       google.script.run.withSuccessHandler(result => {
         if (!result || result.workspaceMode !== binding.mode || result.runKey !== binding.runKey || result.configRevision !== binding.configRevision || !validFileIds(result.fileIds)) { fail(new Error('The chapter setup changed. Check the selected year again before connecting updates.')); return; }
-        config = result; ready = true; status.textContent = 'Chapter Google controls ready.'; send('ready');
-      }).withFailureHandler(fail).getAnnualSetupConfig(binding.year,binding.mode);
+        config = result; ready = true; status.textContent = 'Chapter Google controls ready.'; send('ready', {nightlyAvailable});
+      }).withFailureHandler(fail).getAnnualSetupConfig(binding.year, binding.mode);
     })();
   </script>
 </body></html>

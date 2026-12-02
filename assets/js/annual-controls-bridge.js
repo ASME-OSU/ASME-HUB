@@ -32,6 +32,7 @@ export function runEmbeddedAnnualAction(options, environment = {}) {
       if (error) reject(error); else resolve(value);
     };
     const expired = () => finish(Error(started ? 'Google has not confirmed the action. Check connections before retrying; keep the same year and files.' : 'Google could not open the in-Hub controls. Use Chrome’s ASME profile with only the chapter account, or choose Open Google setup under Google sign-in or connection help. No connection action was sent.'));
+    const nightly = ['nightly_enable', 'nightly_stop'].includes(options.action);
     const context = Object.fromEntries(fields.map(key => [key, options.context?.[key]]));
     function receive(event) {
       const data = event.data;
@@ -40,9 +41,10 @@ export function runEmbeddedAnnualAction(options, environment = {}) {
       try {
         options.assertContext();
         if (data.type === 'ready' && !started) {
+          if (nightly && data.nightlyAvailable !== true) throw Error('Ask the President to update the chapter’s Google setup before changing nightly tidy-up.');
           options.assertBeforeSend?.();
           target = event.source; started = true; cancel(timer); timer = schedule(expired, 390000);
-          target.postMessage({channel: CHANNEL, nonce, ...context, type: 'run', action: options.action, ...(options.action === 'stop' ? {confirmStop: true} : {})}, event.origin);
+          target.postMessage({channel: CHANNEL, nonce, ...context, type: 'run', action: options.action, ...(['stop', 'nightly_stop'].includes(options.action) ? {confirmStop: true} : {})}, event.origin);
         } else if (started && data.type === 'result') finish(null, data.report);
         else if (data.type === 'error') finish(Error(typeof data.message === 'string' ? data.message.slice(0, 2000) : 'Google could not complete this action. Check connections before retrying.'));
       } catch (error) { finish(error); }
@@ -50,11 +52,12 @@ export function runEmbeddedAnnualAction(options, environment = {}) {
     let nonce;
     try {
       if (win.location.origin !== HUB_ORIGIN) throw Error('In-Hub Google controls are available on the live Officer Hub. Use the manual fallback for a local preview.');
-      if (!['connect', 'stop'].includes(options.action) || (options.action === 'stop' && options.confirmStop !== true)) throw Error('Confirm the selected action before continuing.');
+      if (!['connect', 'stop', 'nightly_enable', 'nightly_stop'].includes(options.action) || (['stop', 'nightly_stop'].includes(options.action) && options.confirmStop !== true)) throw Error('Confirm the selected action before continuing.');
       options.assertContext();
       nonce = Array.from(random.getRandomValues(new Uint8Array(32)), byte => byte.toString(16).padStart(2, '0')).join('');
       const url = new URL(annualEventControlsUrl(options.url, options.context));
       url.searchParams.set('embed', 'hub'); url.searchParams.set('nonce', nonce);
+      if (nightly) url.searchParams.set('nightly', '1');
       frame = doc.createElement('iframe'); frame.hidden = true; frame.title = 'Google annual connection'; frame.referrerPolicy = 'no-referrer';
       frame.setAttribute('sandbox', 'allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox');
       frame.src = url.href;
