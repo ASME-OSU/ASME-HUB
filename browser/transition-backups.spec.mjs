@@ -36,6 +36,11 @@ async function mockGoogle(context, baseURL) {
     const identity = {year, mode};
     let result;
     switch (operation) {
+      case "getAnnualSetupConfig":
+        // A slow Google setup call, so a backup queued meanwhile has to wait for it.
+        await new Promise(done => setTimeout(done, 2500));
+        calls.push({operation: "getAnnualSetupConfig:done"});
+        return route.fulfill({headers, json: {done: true, error: {message: "Simulated workspace not configured"}}});
       case "listTransitionBackups":
         result = {...identity, attempts: [...backups.entries()].filter(([key, value]) => key.startsWith(`${year}:${mode}:`) && !value.deleted).map(([, value]) => value.attempt)};
         break;
@@ -107,7 +112,7 @@ test("saves a debounced copy, keeps earlier attempts after reset and requires na
   google.failSaves(true);
   await page.getByRole("checkbox", {name: "I have the chapter account and separate private Practice folder."}).check();
   await page.getByRole("button", {name: "Continue to file setup"}).click();
-  await expect(status(page)).toHaveText("Backup failed — your answers are still saved on this laptop");
+  await expect(status(page)).toHaveText("Google is busy — the backup will try again shortly. Your answers are saved on this laptop.");
   expect(saveCalls()).toHaveLength(2);
   expect(JSON.parse(saveCalls()[1].input)).not.toHaveProperty("googleBackup");
   expect(JSON.parse(saveCalls()[1].input)).not.toHaveProperty("links");
@@ -234,3 +239,59 @@ for (const [name, theme, width] of [["light", "light", 1440], ["dark", "dark", 1
     expect(await page.pageErrors()).toEqual([]);
   });
 }
+
+test("a failed backup retries by itself and recovers without a click", async ({page, context, baseURL}) => {
+  const google = await mockGoogle(context, baseURL);
+  await page.addInitScript(() => { window.ASME_BACKUP_RETRY_DELAYS = [400, 400]; });
+  await openGuide(page);
+  await page.locator("#transition-run-mode").selectOption(mode);
+  await page.locator("#transition-start-continue").click();
+  await toggle(page).click();
+  await signIn(page);
+  await expect(status(page)).toHaveText("Backed up to Google 2:12 PM");
+  const saves = () => google.calls.filter(call => call.operation === "saveTransitionBackup").length;
+  google.failSaves(true);
+  await page.getByRole("checkbox", {name: "I have the chapter account and separate private Practice folder."}).check();
+  await expect(status(page)).toHaveText(/Google is busy — the backup will try again shortly/);
+  google.failSaves(false);
+  await expect(status(page)).toHaveText("Backed up to Google 2:12 PM");
+  expect(saves()).toBeGreaterThanOrEqual(3);
+});
+
+test("after every automatic retry fails, the backup says so and offers Try backup again", async ({page, context, baseURL}) => {
+  const google = await mockGoogle(context, baseURL);
+  await page.addInitScript(() => { window.ASME_BACKUP_RETRY_DELAYS = [200, 200]; });
+  await openGuide(page);
+  await page.locator("#transition-run-mode").selectOption(mode);
+  await page.locator("#transition-start-continue").click();
+  await toggle(page).click();
+  await signIn(page);
+  await expect(status(page)).toHaveText("Backed up to Google 2:12 PM");
+  google.failSaves(true);
+  await page.getByRole("checkbox", {name: "I have the chapter account and separate private Practice folder."}).check();
+  await expect(status(page)).toHaveText("Backup failed — your answers are still saved on this laptop");
+  const saves = google.calls.filter(call => call.operation === "saveTransitionBackup").length;
+  expect(saves).toBe(4); // first save, the failed save, then two automatic retries
+  await expect(panel(page).getByRole("button", {name: "Try backup again"})).toBeVisible();
+});
+
+test("a backup waits while Google is busy with setup instead of failing", async ({page, context, baseURL}) => {
+  const google = await mockGoogle(context, baseURL);
+  await openGuide(page);
+  await page.locator("#transition-run-mode").selectOption(mode);
+  await page.locator("#transition-start-continue").click();
+  await toggle(page).click();
+  await signIn(page);
+  await expect(status(page)).toHaveText("Backed up to Google 2:12 PM");
+  const before = google.calls.length;
+  // Saving Step 1 queues a backup; starting Step 2 sign-in right away keeps Google busy.
+  await page.getByRole("checkbox", {name: "I have the chapter account and separate private Practice folder."}).check();
+  await page.getByRole("button", {name: "Continue to file setup"}).click();
+  await page.locator(".transition-connected-setup").getByRole("button", {name: "Sign in with chapter Google account"}).click();
+  await expect(status(page)).toHaveText("Backed up to Google 2:12 PM", {timeout: 15000});
+  const order = google.calls.slice(before).map(call => call.operation).filter(op => op !== "listTransitionBackups");
+  const setupDone = order.indexOf("getAnnualSetupConfig:done"), lastSave = order.lastIndexOf("saveTransitionBackup");
+  expect(setupDone).toBeGreaterThanOrEqual(0);
+  expect(lastSave).toBeGreaterThan(setupDone);
+  await expect(status(page)).not.toHaveText(/Backup failed|Google is busy/);
+});
