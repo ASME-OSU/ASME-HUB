@@ -1777,6 +1777,17 @@ test("Step 1 explains the guide before a checklist starts", async () => {
   assert.match(start.textContent, /asmeohiostate@gmail\.com/);
 });
 
+test("Step 1 opens the President’s quick start in a new tab without an opener", async () => {
+  const ui = browser();
+  await ui.go("T01");
+  const start = ui.$("transition-steps").find(node => node.className === "transition-start-here");
+  const guide = start.find(node => node.tagName === "a" && node.textContent === "Read the 1-page guide");
+  assert.ok(guide);
+  assert.equal(guide.href, "https://github.com/ASME-OSU/ASME-HUB/blob/main/docs/officer-transition/president-quick-start.md");
+  assert.equal(guide.target, "_blank");
+  assert.equal(guide.rel, "noopener");
+});
+
 test("the local backup receipt stays out of progress exports", () => {
  const year = "2027-2028";
  const candidate = state.emptyProgress(year, state.createTransitionRun("Practice fixture", "rehearsal", "verified"));

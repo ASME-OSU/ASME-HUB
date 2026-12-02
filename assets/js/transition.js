@@ -1741,6 +1741,13 @@ if (section) {
     if (step.id === "T01" && activeSetupRunId !== selectedRunId) {
       const start = node("section", "transition-start-here");
       start.append(node("h4", "", "Start here"), node("p", "", "This guide walks the President through setting up next year’s files and handing over the chapter, one step at a time."));
+      const guide = node("a", "", "Read the 1-page guide");
+      guide.href = "https://github.com/ASME-OSU/ASME-HUB/blob/main/docs/officer-transition/president-quick-start.md";
+      guide.target = "_blank";
+      guide.rel = "noopener";
+      const guideLine = node("p");
+      guideLine.append(guide);
+      start.append(guideLine);
       const points = node("ul");
       for (const text of [
         "You’ll need: a laptop and the chapter Google account (asmeohiostate@gmail.com).",

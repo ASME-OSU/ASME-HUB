@@ -10,11 +10,11 @@ The standalone provisioner creates six folders and five annual template copies, 
 4. Put the app's verified `/exec` URL in `ASME_HUB_CONFIG.annualProvisioner.url`, separate from `annualSettingsSave.url`. Step 2 then offers **Open Annual Setup — manual fallback** under its help. Enable the connected sign-in route separately with [HUB_API_SETUP.md](HUB_API_SETUP.md).
 5. For optional Practice cleanup and legacy menu compatibility, install `EventSync.gs`, `SanityCheck.gs` and **TestCleanup.gs** in the Points template's bound project before handoff. Routine new-year connection checks and automatic event updates run from the standalone project and do not require copied-menu consent. Preserve existing scoring handlers and reconcile any existing `onOpen` into one menu handler. The bound project needs the supplied OAuth scopes; only the standalone project needs the `webapp` manifest entry. Annual copies inherit the bound files. Reload a copy to see **ASME Tools**.
 
-For an already installed project, follow [How to install this update](../../../docs/officer-transition/separate-workspaces-update.md#how-to-install-this-update).
+For an already installed project, follow [How to install this update](../../../docs/officer-transition/maintainers/separate-workspaces-update.md#how-to-install-this-update).
 
 The editor routes `provisionReviewedAnnualYear('2027-2028')` and `provision2027_2028()` work when only one workspace is saved. With both saved, use Annual Setup or supply the purpose explicitly, for example `provisionReviewedAnnualYear('2027-2028', 'rehearsal')`.
 
-For checklist backups, also add **TransitionBackups.gs** to the same project. See [How to install Google checklist backups](../../../docs/officer-transition/google-checklist-backups.md#how-to-install-this-update).
+For checklist backups, also add **TransitionBackups.gs** to the same project. See [How to install Google checklist backups](../../../docs/officer-transition/maintainers/google-checklist-backups.md#how-to-install-this-update).
 
 ## Five officer steps
 
@@ -36,7 +36,7 @@ After create/reopen, choose Hub **Check connections**, then **Connect automatic 
 
 The read-only API check and the Google-hosted connection/update actions accept the saved `{year, mode, expectedConfigRevision, expectedRunKey}` identity. Before stopping, the Hub first requests a read-only check with `action: "stop"`; its `readScope: "retirement"` is distinct from normal `readScope: "staging"`, allowing historical LIVE output while requiring the closed noncurrent identity. The server checks chapter ownership, private sharing, saved file identities and the matching annual run. Keep saved properties and run records intact when deploying an update. Step 5 offers retirement checks and an explicit stop confirmation in the Hub. The Google-hosted `stopAnnualEventUpdates` action additionally requires `confirmStop: true`, a closed Form and a noncurrent year; it removes only that run’s recorded trigger UID. A quota error asks officers to retire an eligible old connection explicitly; it never deletes arbitrary triggers. Other bound projects’ and other accounts’ triggers remain outside this report’s visibility.
 
-The chapter can also set up nightly tidy-up next to **Connect automatic event updates** in the Hub. See the [President’s install and use instructions](../../../docs/officer-transition/nightly-tidy-up/README.md).
+The chapter can also set up nightly tidy-up next to **Connect automatic event updates** in the Hub. See the [President’s install and use instructions](../../../docs/officer-transition/maintainers/nightly-tidy-up/README.md).
 
 ## Clear Test Data
 

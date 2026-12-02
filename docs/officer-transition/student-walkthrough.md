@@ -1,5 +1,7 @@
 # Officer handoff: start here
 
+Presidents can start with the [President quick start](president-quick-start.md).
+
 Open the [Officer Hub](https://asme-osu.github.io/ASME-HUB/) → **Transition to New Year → Open transition guide**. Work through the five steps in order. You can read later steps without marking them complete. Real handoff has **20 applicable reviews** (1/4/7/5/3 by step); Practice has **16** (1/4/7/2/2). Reviews are manual observations: saved links, examples and downloads do not pass them.
 
 ## 1. Choose your year
@@ -108,7 +110,7 @@ Use a clean isolated practice copy or inventory prior entries and starting balan
 2. **Transactions:** enter three dated MOCK rows within the selected academic year for the same OSU Bank Account: **Income 100 Approved**, **Expense 20 Approved**, **Expense 10 Pending Approval**. Preserve calculated Semester and Signed Cash Flow columns.
 3. **Comparison:** with the intended zero opening baseline, the approved ledger is **80** (100 − 20); projected ledger is **70** after the pending expense; pending expense is **10**; approved spending-plan remaining is **80** (100 plan − 20 approved expense). Compare Tracker and Budget Export separately. **Setup & Lists B7** is Huntington’s opening balance, not an allocation input; do not change an existing balance to force these totals.
 
-The Tracker category table can read legacy **Budgets** and display numeric zero as a dash. The confirmed export plan reads **Category Budgets**. Label the source when comparing; a dash in the legacy table does not disprove the approved 100 plan. Preserve formulas. See [finance source distinctions](finance-settings-launch.md#legacy-category-table-and-confirmed-plan).
+The Tracker category table can read legacy **Budgets** and display numeric zero as a dash. The confirmed export plan reads **Category Budgets**. Label the source when comparing; a dash in the legacy table does not disprove the approved 100 plan. Preserve formulas. See [finance source distinctions](maintainers/finance-settings-launch.md#legacy-category-table-and-confirmed-plan).
 
 Choose **Check connections** in the Hub and save the actual report. It checks connections and structure, not actual scoring, funding approval or public-sharing permission. Record differences as Blocked with observed result and responsible officer.
 
@@ -118,7 +120,7 @@ Choose **Check connections** in the Hub and save the actual report. It checks co
 
 Compare actual approved calendar records, titles, descriptions, dates, times, time zones and locations. Review the description before importing: changing an event’s title or date does not automatically rewrite its description. Open **Newsletter Builder** from Step 4 and preserve the draft with **Templates → Export Draft .json** before editing. Update **Settings → Email Subject Line / Preheader Text**, **Links** for annual quick links, **Design → Footer Org Name / Footer Address Line**, and **Announce → Message / Author Attribution** for issue text and officer signature. The President supplies approved sender/reply-to, full postal address, links and dated facts; missing inputs stay Blocked.
 
-The authorized Webmaster uses **WordPress Admin Login → Pages → Leadership** or the intended page, preserves existing content, edits the approved draft, chooses **Save Draft**, reloads and checks **Preview** on desktop/phone. Links can belong to other pages; use the [public-page map](communications-rollover.md#webmaster-t04-public-page-source-and-publication-map). Obtain content-owner approval before publishing or sending.
+The authorized Webmaster uses **WordPress Admin Login → Pages → Leadership** or the intended page, preserves existing content, edits the approved draft, chooses **Save Draft**, reloads and checks **Preview** on desktop/phone. Links can belong to other pages; use the [public-page map](maintainers/communications-rollover.md#webmaster-t04-public-page-source-and-publication-map). Obtain content-owner approval before publishing or sending.
 
 ### Practice only
 
@@ -126,7 +128,7 @@ Use a clearly labeled MOCK newsletter and preserve the existing draft before edi
 
 ### Shared backup and recovery instructions
 
-Keep three distinct backups: Hub **Export progress**, Hub **Download private links backup**, and Newsletter **Templates → Export Draft .json**. Follow the [three-file recovery procedure](recovery-practice.md) for field examples and a restore in a separate persistent browser profile. In either mode, restore into a separate profile and compare the result with the original; preserve any existing work before importing. A download alone is not restoration evidence.
+Keep three distinct backups: Hub **Export progress**, Hub **Download private links backup**, and Newsletter **Templates → Export Draft .json**. Follow the [three-file recovery procedure](maintainers/recovery-practice.md) for field examples and a restore in a separate persistent browser profile. In either mode, restore into a separate profile and compare the result with the original; preserve any existing work before importing. A download alone is not restoration evidence.
 
 ## 5. Approve and start the year
 
