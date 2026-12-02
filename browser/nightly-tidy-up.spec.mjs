@@ -31,6 +31,7 @@ const type = { html: "text/html", js: "application/javascript", css: "text/css",
 
 async function simulateGoogle(page, theme) {
   let nightlyTidyUp = {status: "not_set_up"};
+  let backup = null;
   const apiCalls = [], hostedChanges = [];
   const report = () => ({
     version: 1, year, runKey, readScope: "staging", fileIds, checkedAt: now, ready: true,
@@ -75,10 +76,11 @@ async function simulateGoogle(page, theme) {
       if (name === "getAnnualSetupConfig") result = config;
       else if (name === "runAnnualSetup") result = {success: true, targetYear: year, runKey, hubHandoff: JSON.stringify(handoff)};
       else if (name === "checkAnnualReadiness") result = report();
-      else if (name === "listTransitionBackups") result = {year, mode, attempts: []};
+      else if (name === "listTransitionBackups") result = {year, mode, attempts: backup ? [backup] : []};
       else if (name === "saveTransitionBackup") {
         const progress = JSON.parse(parameters[3]);
-        result = {year, mode, status: "saved", attempt: {attemptId: parameters[2], revision: 1, name: progress.run.name, savedAt: progress.savedAt, updatedAt: now, stepsDone: 0}};
+        backup = {attemptId: parameters[2], revision: "23a74311-7001-449b-ba32-de8151115112", name: progress.run.name, savedAt: progress.savedAt, updatedAt: now, stepsDone: 0};
+        result = {year, mode, status: "saved", attempt: backup};
       }
       else return route.fulfill({status: 400, headers});
       return route.fulfill({headers, json: {done: true, response: {result}}});
@@ -148,6 +150,7 @@ for (const {name, theme, width, height} of [
     await connections.getByRole("button", {name: "Check connections", exact: true}).click();
     await expect(eventCard).toContainText(/Nightly tidy-up: ran Jun 2, 2:03 AM Eastern, closed 2 past events/);
     if (process.env.ASME_TIDY_UP_SCREENSHOTS) {
+      await expect(page.locator("#transition-backup-status")).toContainText("Backed up to Google");
       await eventCard.scrollIntoViewIfNeeded();
       await page.screenshot({path: fileURLToPath(new URL(`docs/officer-transition/nightly-tidy-up/${name}.png`, repo)), animations: "disabled"});
     }

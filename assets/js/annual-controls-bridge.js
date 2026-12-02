@@ -1,4 +1,4 @@
-import {annualEventControlsUrl} from './annual-readiness.js?v=20261201p1';
+import {annualEventControlsUrl} from './annual-readiness.js?v=20261201p2c';
 
 const CHANNEL = 'asme-annual-controls-v1';
 const HUB_ORIGIN = 'https://asme-osu.github.io';
