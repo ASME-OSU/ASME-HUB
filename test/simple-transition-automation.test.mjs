@@ -929,6 +929,50 @@ test('Practice cleanup preserves a reserved-year row that contains unrelated dat
   assert.equal(out.checks.at(-1).pass, false);
   assert.equal(h.settings.getRange('U2').getValue(), 'A separate Practice note');
   assert.ok(!h.writes.some(write => write.startsWith('delete row:')));
+  const status = h.ctx.getPracticeSelfTestStatus('rehearsal');
+  assert.equal(status.finishing, false, 'A failed cleanup must not look like cleanup in progress');
+  assert.equal(status.cleanupPending, true);
+  assert.equal(status.progress, undefined);
+});
+test('Practice self-test status reports each step, finished checks and time while it runs', () => {
+  const h = practiceSelfTestHarness();
+  const status = () => h.ctx.getPracticeSelfTestStatus('rehearsal');
+  const realNow = Date.now;
+  let now = realNow();
+  h.ctx.Date.now = () => now;
+  try {
+    const started = h.start();
+    assert.equal(started.progress.stepNumber, 1);
+    assert.equal(started.progress.stepCount, 6);
+    assert.equal(started.progress.step, 'Creating the private test year');
+    assert.equal(started.progress.checkCount, 13);
+    assert.deepEqual(Array.from(started.progress.done, check => check.label), ['Earlier test files cleared']);
+    const steps = [];
+    while (h.getJob() && steps.length < 15) {
+      const current = status();
+      if (current.running) steps.push(current.progress.step);
+      now += 60000;
+      h.advance();
+    }
+    assert.deepEqual([...new Set(steps)], ['Creating the private test year', 'Submitting five fictional check-ins',
+      'Waiting for the check-ins and checking points', 'Checking annual connections', 'Testing auto-close']);
+    const job = {token: 'x', phase: 'autoClose', started: now - 600000, expires: now + 60000,
+      needsCleanup: true, cleanupStarted: now - 1000, checks: {setup: {pass: true, detail: 'ok'}}};
+    h.props.set(h.jobKey, JSON.stringify(job));
+    const finishing = status();
+    assert.equal(finishing.running, false);
+    assert.equal(finishing.finishing, true);
+    assert.equal(finishing.cleanupPending, false);
+    assert.equal(finishing.progress.step, 'Cleaning up the test files');
+    assert.equal(finishing.progress.stepNumber, 6);
+    assert.equal(finishing.progress.elapsedSeconds, 600);
+    now += 4 * 60000;
+    const stuck = status();
+    assert.equal(stuck.finishing, false);
+    assert.equal(stuck.cleanupPending, true);
+    assert.equal(stuck.progress, undefined);
+  } finally { h.ctx.Date.now = realNow; }
+  h.props.delete(h.jobKey);
 });
 test('Practice self-test closes the test Form and cleans up after a submission throws', () => {
   const h = practiceSelfTestHarness({throwOnSubmit: true});

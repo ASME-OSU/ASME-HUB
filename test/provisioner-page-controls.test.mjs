@@ -21,7 +21,7 @@ function page({bound=false,configValue=config()}={}){
   get('year').value='2027-2028';get('mode').value='production';get('annualGoal').value='20';get('expected-run-key').value=bound?'run-key':'';get('expected-config-revision').value=bound?'revision':'';
   const document={getElementById:get,querySelectorAll:()=>[...elements.values()],createElement:()=>new Element()};
   function runner(success,failure){return new Proxy({}, {get(_,key){if(key==='withSuccessHandler')return fn=>runner(fn,failure);if(key==='withFailureHandler')return fn=>runner(success,fn);return (...args)=>{calls.push({name:key,args,success,failure});};}});}
-  const ctx=vm.createContext({document,google:{script:{run:runner()}},console,URL,Blob,setTimeout,clearTimeout,navigator:{clipboard:{writeText:async()=>{}}}});vm.runInContext(script,ctx);
+  const ctx=vm.createContext({document,google:{script:{run:runner()}},console,URL,Blob,setTimeout,clearTimeout,setInterval,clearInterval,navigator:{clipboard:{writeText:async()=>{}}}});vm.runInContext(script,ctx);
   const initial=calls.shift();assert.equal(initial.name,'getAnnualSetupConfig');assert.deepEqual(initial.args,['2027-2028','production']);initial.success(configValue);
   const next=()=>{assert.ok(calls.length,'expected HTML-service call');return calls.shift();};
   return {get,calls,next,ctx};

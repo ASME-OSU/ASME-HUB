@@ -24,9 +24,10 @@
   </details>
   <section id="practice-self-test" hidden>
     <h2>Practice self-test</h2>
-    <p>Google makes temporary Practice files, tries five fictional check-ins, and cleans up. The test can keep running after you close this page.</p>
+    <p>Google makes temporary Practice files, tries five fictional check-ins, and cleans up. It usually takes about 10 minutes and keeps running if you close this page.</p>
     <button id="run-practice-self-test" type="button" disabled>Run practice self-test</button>
     <p id="practice-self-test-status" role="status"></p>
+    <p id="practice-self-test-elapsed" hidden></p>
     <p id="practice-self-test-summary"></p>
     <ul id="practice-self-test-checks"></ul>
     <p id="practice-self-test-export-imports" hidden></p>
@@ -55,7 +56,23 @@
     const selfTestPanel = document.getElementById('practice-self-test');
     const selfTestButton = document.getElementById('run-practice-self-test');
     const selfTestStatus = document.getElementById('practice-self-test-status');
-    let selfTestRunning = false, selfTestLoading = false, selfTestTimer;
+    const selfTestElapsed = document.getElementById('practice-self-test-elapsed');
+    let selfTestRunning = false, selfTestLoading = false, selfTestTimer, selfTestClock, selfTestSeconds = 0, selfTestSecondsAt = 0;
+    const SELF_TEST_MINUTES = 10;
+    function formatSelfTestTime(seconds) {
+      const minutes = Math.floor(seconds / 60), rest = seconds % 60;
+      return minutes ? minutes + ' min ' + String(rest).padStart(2, '0') + ' s' : rest + ' s';
+    }
+    function showSelfTestClock() {
+      const seconds = selfTestSeconds + Math.max(0, Math.floor((Date.now() - selfTestSecondsAt) / 1000));
+      selfTestElapsed.textContent = 'Running for ' + formatSelfTestTime(seconds) + '. ' + (seconds < SELF_TEST_MINUTES * 60 ?
+        'A full test usually takes about ' + SELF_TEST_MINUTES + ' minutes.' :
+        'This is taking longer than usual. It will still finish and clean up.');
+    }
+    function stopSelfTestClock() {
+      clearInterval(selfTestClock); selfTestClock = undefined;
+      selfTestElapsed.hidden = true; selfTestElapsed.textContent = '';
+    }
     function hasPracticeWorkspace() {
       return savedConfig && savedConfig.workspaceMode === 'rehearsal' &&
         savedConfig.rootFolderId && savedConfig.controlCenterId && bindingMatches(savedConfig);
@@ -79,30 +96,45 @@
       if (sequence !== loadSequence || workspaceMode.value !== 'rehearsal') return;
       clearTimeout(selfTestTimer);
       selfTestLoading = false;
-      selfTestRunning = Boolean(result.running);
+      selfTestRunning = Boolean(result.running || result.finishing);
       updateControls();
-      selfTestStatus.textContent = selfTestRunning ? 'Practice self-test is running. This can take a few minutes.' :
+      const progress = selfTestRunning ? result.progress : null;
+      selfTestStatus.textContent = progress ? 'Step ' + progress.stepNumber + ' of ' + progress.stepCount + ': ' + progress.step + '…' :
+        selfTestRunning ? 'Practice self-test is running.' :
         result.cleanupPending ? 'An earlier self-test needs cleanup. Choose Run practice self-test to retry.' :
         !hasPracticeWorkspace() ? 'Save the Practice workspace to run the self-test.' : '';
       const summary = document.getElementById('practice-self-test-summary');
       const list = document.getElementById('practice-self-test-checks');
       list.replaceChildren();
-      const last = result.last;
+      const last = selfTestRunning ? null : result.last;
       const exportImports = document.getElementById('practice-self-test-export-imports');
       exportImports.textContent = last?.exportImports || '';
       exportImports.hidden = !exportImports.textContent;
-      if (last) {
-        const count = last.checks.filter(check => check.pass).length;
-        const date = new Intl.DateTimeFormat('en-US', {timeZone:'America/New_York', month:'short', day:'numeric',
-          hour:'numeric', minute:'2-digit'}).format(new Date(last.at));
-        summary.textContent = 'Last self-test: ' + (last.pass ? '' : 'failed. ') + 'passed ' + count + ' of ' +
-          last.checks.length + ', ' + date + ' Eastern (' + last.elapsedSeconds + ' s)';
-        last.checks.forEach(check => {
+      function listChecks(checks) {
+        checks.forEach(check => {
           const item = document.createElement('li');
           item.textContent = (check.pass ? 'Passed: ' : 'Failed: ') + check.label + '. ' + check.detail;
           list.append(item);
         });
-      } else summary.textContent = 'No self-test results yet.';
+      }
+      if (progress) {
+        selfTestSeconds = progress.elapsedSeconds; selfTestSecondsAt = Date.now();
+        selfTestElapsed.hidden = false; showSelfTestClock();
+        if (!selfTestClock) selfTestClock = setInterval(showSelfTestClock, 1000);
+        summary.textContent = 'Checks finished so far: ' + progress.done.length + ' of ' + progress.checkCount;
+        listChecks(progress.done);
+      } else {
+        stopSelfTestClock();
+        if (selfTestRunning) summary.textContent = '';
+        else if (last) {
+          const count = last.checks.filter(check => check.pass).length;
+          const date = new Intl.DateTimeFormat('en-US', {timeZone:'America/New_York', month:'short', day:'numeric',
+            hour:'numeric', minute:'2-digit'}).format(new Date(last.at));
+          summary.textContent = 'Last self-test: ' + (last.pass ? '' : 'failed. ') + 'passed ' + count + ' of ' +
+            last.checks.length + ', ' + date + ' Eastern (took ' + formatSelfTestTime(last.elapsedSeconds) + ')';
+          listChecks(last.checks);
+        } else summary.textContent = 'No self-test results yet.';
+      }
       if (selfTestRunning) selfTestTimer = setTimeout(() => readSelfTest(sequence), 5000);
     }
     function readSelfTest(sequence) {
@@ -121,7 +153,7 @@
       selfTestStatus.textContent = 'Starting the Practice self-test…';
       google.script.run.withSuccessHandler(result => showSelfTest(result, sequence)).withFailureHandler(error => {
         if (sequence !== loadSequence) return;
-        selfTestRunning = false; updateControls();
+        selfTestRunning = false; stopSelfTestClock(); updateControls();
         selfTestStatus.textContent = String(error.message || error).replace(/^Error: /, '');
       }).runPracticeSelfTest('rehearsal', savedConfig.configRevision);
     });
@@ -149,7 +181,7 @@
     }
     function loadConfig() {
       const year = document.getElementById('year').value.trim(), mode = workspaceMode.value, sequence = ++loadSequence;
-      clearTimeout(selfTestTimer); selfTestRunning = false; selfTestLoading = mode === 'rehearsal';
+      clearTimeout(selfTestTimer); stopSelfTestClock(); selfTestRunning = false; selfTestLoading = mode === 'rehearsal';
       savedConfig = null; clearConnections(); setBusy(true);
       say('Loading the selected workspace…');
       google.script.run.withSuccessHandler(config => {
