@@ -14,6 +14,7 @@ function harness(){
     constructor(name,values=[],formulas=[],maxRows=1000){this.name=name;this.values=clone(values);this.formulas=clone(formulas);this.maxRows=maxRows;this.protected=true;this.formUrl=null;}
     getName(){return this.name;} getLastRow(){return Math.max(1,...[this.values,this.formulas].flatMap(grid=>grid.map((r,i)=>r?.some(v=>v!==''&&v!==undefined)?i+1:0)));} getMaxRows(){return this.maxRows;} getMaxColumns(){return 20;} getFormUrl(){return this.formUrl;}
     insertRowsAfter(_,n){writes.push('resize');this.maxRows+=n;}
+    deleteRow(row){writes.push(`delete row:${this.name}:${row}`);this.values.splice(row-1,1);this.formulas.splice(row-1,1);this.maxRows--;}
     getProtections(){return this.protected?[{isWarningOnly:()=>this.protected==='warning'}]:[];}
     getDataRange(){return this.getRange(1,1,Math.max(this.values.length,this.formulas.length,1),20);}
     getRange(r,c,n=1,m=1){
@@ -773,20 +774,60 @@ function practiceSelfTestHarness({badPoints = false, throwOnSubmit = false, impo
 test('Practice self-test exercises provisioning, delivery, scoring, auto-close and exact cleanup', () => {
   const h = practiceSelfTestHarness();
   assert.equal(h.start().running, true);
+  h.advance();
+  h.advance();
+  assert.equal(h.settings.getRange('A2').getValue(), '2098-2099');
+  h.settings.getRange('A3').setValue('2030-2031');
   const out = h.finish();
   assert.equal(out.pass, true, JSON.stringify([out.checks.filter(check => !check.pass), h.readinessReports.at(-1)?.checks.filter(check => check.status !== 'passed')]));
   assert.equal(out.checks.length, 13);
+  assert.deepEqual(h.writes.filter(write => write.startsWith('delete row:')), ['delete row:Hub_Settings_Public:2']);
+  assert.equal(h.settings.getRange('A2').getValue(), '2030-2031');
   h.assertClean();
 });
-test('Practice self-test reports incorrect points and a connection requiring approval without changing the result to pass', () => {
-  const h = practiceSelfTestHarness({badPoints: true, importBlocked: true});
+test('Practice self-test passes readiness with fresh blocked imports and reports the skip outside the pass count', () => {
+  const h = practiceSelfTestHarness({importBlocked: true});
+  h.start();
+  const out = h.finish();
+  assert.equal(out.pass, true);
+  assert.equal(out.checks.find(check => /connections/.test(check.label)).pass, true);
+  assert.equal(out.exportImports, 'Export imports: not checked — new copies need Allow access by hand');
+  assert.equal(out.checks.length, 13);
+  const checks = h.readinessReports.at(-1).checks;
+  assert.deepEqual(Array.from(checks.filter(check => /Export_/.test(check.id)), check => [check.id, check.status]),
+    [['pointsExport_pointer', 'passed'], ['budgetExport_pointer', 'passed']]);
+  h.assertClean();
+});
+test('Practice self-test still fails readiness when a non-import check fails', () => {
+  const h = practiceSelfTestHarness({importBlocked: true});
+  h.ctx.asmeAnnualUpdatesStatus_ = () => ({status:'error', detail:'The event-update connection failed.'});
   h.start();
   const out = h.finish();
   assert.equal(out.pass, false);
-  for (const label of [/Member A/, /Member B/, /connections/]) assert.equal(out.checks.find(check => label.test(check.label)).pass, false);
-  assert.match(out.checks.find(check => /connections/.test(check.label)).detail, /Allow access/);
+  assert.equal(out.checks.find(check => /connections/.test(check.label)).pass, false);
   assert.equal(out.checks.at(-1).pass, true);
   h.assertClean();
+});
+test('Practice self-test reports incorrect points and still cleans up', () => {
+  const h = practiceSelfTestHarness({badPoints: true});
+  h.start();
+  const out = h.finish();
+  assert.equal(out.pass, false);
+  for (const label of [/Member A/, /Member B/]) assert.equal(out.checks.find(check => label.test(check.label)).pass, false);
+  assert.equal(out.checks.at(-1).pass, true);
+  h.assertClean();
+});
+test('Practice cleanup preserves a reserved-year row that contains unrelated data', () => {
+  const h = practiceSelfTestHarness();
+  h.start();
+  h.advance();
+  h.advance();
+  h.settings.getRange('U2').setValue('A separate Practice note');
+  h.advance();
+  h.advance();
+  assert.equal(h.result().checks.at(-1).pass, false);
+  assert.equal(h.settings.getRange('U2').getValue(), 'A separate Practice note');
+  assert.ok(!h.writes.some(write => write.startsWith('delete row:')));
 });
 test('Practice self-test closes the test Form and cleans up after a submission throws', () => {
   const h = practiceSelfTestHarness({throwOnSubmit: true});

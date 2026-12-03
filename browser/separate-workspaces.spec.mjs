@@ -115,6 +115,7 @@ test("the President can save the missing Practice workspace without changing the
         runPracticeSelfTest(mode, revision) {
           if (mode !== "rehearsal" || revision !== configs.rehearsal.configRevision) throw new Error("Wrong Practice workspace");
           success({ running: false, last: { pass: true, at: "2026-12-03T21:10:00Z", elapsedSeconds: 72,
+            exportImports: "Export imports: not checked — new copies need Allow access by hand",
             checks: [{ label: "Test files and settings cleared", pass: true, detail: "Verified the marked folder is in Drive Trash." }] } });
         },
       };
@@ -143,6 +144,7 @@ test("the President can save the missing Practice workspace without changing the
   await selfTest.click();
   await expect(setup.getByText("Last self-test: passed 1 of 1, Dec 3, 4:10 PM Eastern (72 s)")).toBeVisible();
   await expect(setup.getByText(/Passed: Test files and settings cleared/)).toBeVisible();
+  await expect(setup.getByText("Export imports: not checked — new copies need Allow access by hand")).toBeVisible();
   await purpose.selectOption("production");
   await expect(selfTest).toBeHidden();
   await setup.getByText("Change saved workspace — President").click();

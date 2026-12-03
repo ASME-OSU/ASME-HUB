@@ -85,15 +85,23 @@ function asmeAnnualReadinessReport_(ctx){
   asmeSanityReport_(ctx.master,ctx.state.selfTest?ctx.form:null).forEach(function(r,i){if(r.manual)return;add('structure_'+i,r.test,r.pass?'passed':'failed',r.pass?'Checked in this year’s Points Master.':(r.error||'Open the Points Master and review this check.'),url(ctx.master.getId()));});
 
   [['pointsExport','pointsMaster','Leaderboard_Public'],['budgetExport','budgetTracker','Budget_Public']].forEach(function(pair){
+    var id=pair[0],sourceLabel=id==='pointsExport'?'Points Export source':'Budget Export source';
     try {
+    var book=SpreadsheetApp.openById(ctx.state.ids[id]),config=book.getSheetByName('Config');
+    var pointer=!!config&&config.getRange('B1').getValue()===ctx.state.ids[pair[1]];
+    function addPointer(){add(id+'_pointer',sourceLabel,pointer?'passed':'failed',pointer?'Config B1 points to this year’s matching private source.':'Review Config B1; no pointer was changed.',url(book.getId(),'Config!B1'));}
+    if(ctx.state.selfTest){addPointer();return;}
     var expectedImports=pair[0]==='pointsExport'?['Leaderboard_Public!A1','Point_Values_Public!A1','System_Status!A1','Event_Metrics_Public!A1','Monthly_Metrics_Public!A1','Semester_Metrics_Public!A1']:['C2','C3','C4','C5','C6'].concat(Array.from({length:28},function(_,i){return 'C'+(i+10);}),['C38','F2']).map(function(a){return 'Budget_Public!'+a;}),observedImports=[];
-    var id=pair[0],book=SpreadsheetApp.openById(ctx.state.ids[id]),config=book.getSheetByName('Config'),first=null,errors=false,publicSheet=book.getSheetByName(pair[2]),count=0;
+    var first=null,errors=false,publicSheet=book.getSheetByName(pair[2]),count=0;
     book.getSheets().forEach(function(sheet){if(sheet.getMaxRows()>5000||sheet.getMaxColumns()>50)throw new Error('Export exceeds the reviewed readiness scan bounds.');var range=sheet.getDataRange(),formulas=range.getFormulas(),values=range.getDisplayValues();formulas.forEach(function(row,r){row.forEach(function(f,c){if(/IMPORTRANGE\s*\(/i.test(f)){count++;observedImports.push(sheet.getName()+'!'+sheet.getRange(r+1,c+1).getA1Notation());if(!first)first={sheet:sheet.getName(),cell:sheet.getRange(r+1,c+1).getA1Notation()};var calls=f.match(/IMPORTRANGE\s*\(/ig)||[],central=f.match(/IMPORTRANGE\s*\(\s*Config!\$?B\$?1\s*[,;]/ig)||[];if(calls.length!==central.length)errors=true;}});});values.forEach(function(row){row.forEach(function(v){if(/^(?:#(?:REF!|ERROR!|VALUE!|N\/A|NAME\?|DIV\/0!|NUM!|SPILL!|CALC!)|Loading(?:\.\.\.)?$)/i.test(v))errors=true;});});});
     if(JSON.stringify(observedImports.sort())!==JSON.stringify(expectedImports.sort()))errors=true;
-    var pointer=!!config&&config.getRange('B1').getValue()===ctx.state.ids[pair[1]],header=!!publicSheet&&publicSheet.getLastColumn()>0&&publicSheet.getRange(1,1,1,publicSheet.getLastColumn()).getDisplayValues()[0].some(function(v){return v!==''&&!/^#/.test(v)&&!/^[-+]?\d+(?:\.\d+)?$/.test(v);});
-    add(id+'_pointer',id==='pointsExport'?'Points Export source':'Budget Export source',pointer?'passed':'failed',pointer?'Config B1 points to this year’s matching private source.':'Review Config B1; no pointer was changed.',url(book.getId(),'Config!B1'));
+    var header=!!publicSheet&&publicSheet.getLastColumn()>0&&publicSheet.getRange(1,1,1,publicSheet.getLastColumn()).getDisplayValues()[0].some(function(v){return v!==''&&!/^#/.test(v)&&!/^[-+]?\d+(?:\.\d+)?$/.test(v);});
+    addPointer();
     add(id+'_output',id==='pointsExport'?'Points Export connection and output':'Budget Export connection and output',pointer&&count>0&&header&&!errors?'passed':'action_needed',pointer&&count>0&&header&&!errors?'The reviewed six/35 import-cell map, centralized source arguments and output headers resolve without detected spreadsheet errors. This does not prove scoring or authorize public sharing.':'Open the export, select the import error cell and choose Allow access. Wait for calculation, then check again. If it remains unresolved, inspect the displayed Google error.',url(book.getId(),first?"'"+first.sheet.replace(/'/g,"''")+"'!"+first.cell:'Config!B1'));
-    }catch(error){add(pair[0]+'_output',pair[0]==='pointsExport'?'Points Export connection and output':'Budget Export connection and output','failed','Export structure or output could not be read within the reviewed scan bounds. Open the file and review its tabs and import cells.',url(ctx.state.ids[pair[0]]));}
+    }catch(error){
+      if(ctx.state.selfTest)add(id+'_pointer',sourceLabel,'failed','The source setting could not be read.',url(ctx.state.ids[id],'Config!B1'));
+      else add(id+'_output',id==='pointsExport'?'Points Export connection and output':'Budget Export connection and output','failed','Export structure or output could not be read within the reviewed scan bounds. Open the file and review its tabs and import cells.',url(ctx.state.ids[id]));
+    }
   });
   }
   var updates=asmeAnnualUpdatesStatus_(ctx);

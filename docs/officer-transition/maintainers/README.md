@@ -32,4 +32,4 @@ Open Annual Setup in the chapter’s Chrome profile. Choose **Practice**, then *
 
 The live year, Real handoff files, existing Practice files, and Practice’s nightly schedule stay untouched. The test only reads the templates to copy them. It moves its marked folder to Drive Trash and clears its own settings and triggers. If Google interrupts the run, it tries cleanup again. Running the test again also checks for leftovers.
 
-An export can fail its connection check when Google requires **Allow access** for the new import. The test reports that failure and still clears the test files. A passing scoring check does not approve a real handoff.
+The test checks that both exports point to the right source sheets. It lists export imports separately because someone must choose **Allow access** on new copies. That line is outside the pass count. The results cover the Practice copies.

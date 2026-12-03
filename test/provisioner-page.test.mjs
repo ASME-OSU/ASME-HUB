@@ -133,10 +133,13 @@ test('Practice alone offers the saved-workspace self-test and renders its last r
   assert.equal(p.selfTestCalls[2].method, 'getPracticeSelfTestStatus');
   p.selfTestCalls[2].success({running:false, last:{
     at:'2026-12-03T21:10:00Z', elapsedSeconds:72, pass:false,
+    exportImports:'Export imports: not checked — new copies need Allow access by hand',
     checks:[{label:'Annual connections are ready', pass:false, detail:'Google did not resolve the imports.'}]
   }});
   assert.match(p.get('practice-self-test-summary').textContent, /failed.*0 of 1.*4:10 PM Eastern \(72 s\)/);
   assert.match(p.get('practice-self-test-checks').children[0].textContent, /Failed: Annual connections are ready/);
+  assert.equal(p.get('practice-self-test-export-imports').hidden, false);
+  assert.match(p.get('practice-self-test-export-imports').textContent, /Export imports: not checked/);
   assert.equal(run.disabled, false);
   mode.value = 'production';
   mode.handlers.change();

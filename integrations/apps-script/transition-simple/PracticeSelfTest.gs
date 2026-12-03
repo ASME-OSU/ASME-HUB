@@ -286,6 +286,13 @@ function asmePracticeTestCleanup_(properties, job) {
       workspace.settings.getRange(rows[0].index, 1, 1, 20).getFormulas()[0].some(Boolean)))) {
     throw new Error('The reserved settings entry does not belong to this test.');
   }
+  var lastColumn = workspace.settings.getLastColumn();
+  if (rows.length && lastColumn > 20) {
+    var extra = workspace.settings.getRange(rows[0].index, 21, 1, lastColumn - 20);
+    if (extra.getValues()[0].some(function(value) { return value !== ''; }) || extra.getFormulas()[0].some(Boolean)) {
+      throw new Error('The reserved settings row contains data outside the test columns.');
+    }
+  }
   var masterId = artifacts.pointsMaster && artifacts.pointsMaster.getId() || (job.trashId && job.trashMasterId);
   if (masterId && workspace.protectedIds.indexOf(masterId) >= 0) throw new Error('The saved trigger target is protected.');
   if (artifacts.attendanceForm) {
@@ -296,7 +303,7 @@ function asmePracticeTestCleanup_(properties, job) {
     return masterId ? ScriptApp.getProjectTriggers().filter(function(trigger) { return trigger.getTriggerSourceId() === masterId; }) : [];
   }
   matchingTriggers().forEach(function(trigger) { ScriptApp.deleteTrigger(trigger); });
-  if (rows.length) workspace.settings.getRange(rows[0].index, 1, 1, 20).clearContent();
+  if (rows.length) workspace.settings.deleteRow(rows[0].index);
   if (artifacts.annualFolder) {
     job.trashId = artifacts.annualFolder.getId();
     job.trashMasterId = masterId || '';
@@ -332,7 +339,8 @@ function asmePracticeTestFinish_(properties, job) {
   var completed = Date.now();
   properties.setProperty(ASME_PRACTICE_TEST_RESULT, JSON.stringify({
     at: new Date(completed).toISOString(), elapsedSeconds: Math.round((completed - job.started) / 1000),
-    pass: checks.every(function(check) { return check.pass; }), checks: checks
+    pass: checks.every(function(check) { return check.pass; }), checks: checks,
+    exportImports: 'Export imports: not checked — new copies need Allow access by hand'
   }));
   if (clean) properties.deleteProperty(ASME_PRACTICE_TEST_JOB);
   return clean;
@@ -491,9 +499,8 @@ function asmePracticeTestVerify_(job, ctx, observation) {
   try {
     asmeInstallAnnualEventUpdates_(ctx);
     var report = asmeAnnualReadinessReport_(ctx);
-    var importApproval = report.checks.some(function(result) { return /Export_output$/.test(result.id) && result.status === 'action_needed'; });
-    record('readiness', report.ready, 'Annual Readiness passed for these test copies.',
-      importApproval ? 'Google did not resolve the fresh export imports. New exports can require Allow access in Sheets.' : 'Annual Readiness found an unresolved connection.');
+    record('readiness', report.ready, 'The annual connections checked by the self-test passed.',
+      'Annual Readiness found an unresolved connection.');
   } catch (error) { record('readiness', false, '', 'Google could not complete the connection check.'); }
   var eventsSheet = ctx.master.getSheetByName('Events');
   check('choices', function() {
