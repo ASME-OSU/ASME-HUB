@@ -178,7 +178,7 @@ function asmeContinuePracticeSelfTest_(event) {
     } catch (error) {
       continueLater = false;
       var check = {provision: 'setup', submit: 'submit', verify: 'arrival'}[job.phase];
-      if (check && !job.checks[check]) asmePracticeTestRecord_(job, check, false, 'Google could not finish this step safely.');
+      if (check && !job.checks[check]) asmePracticeTestRecord_(job, check, false, 'Google could not finish this step: ' + String(error && error.message || error).slice(0, 200));
     } finally {
       if (!continueLater) asmePracticeTestFinish_(properties, job);
     }
@@ -407,9 +407,9 @@ function asmePracticeTestSubmit_(ctx) {
       [8, event[0] + ' - ' + event[1]], [9, 'MOCK self-test ' + (i + 1)]
     ];
     if (sample[1]) answers.push([2, 'Mock'], [3, sample[0] === ASME_PRACTICE_TEST_MEMBERS[0] ? 'Testalpha' : 'Testbravo'],
-      [4, '1', /^(?:1(?:st)?\b|first.year|freshman)/i],
+      [4, 'First', /^(?:first|1(?:st)?|freshman)\b/i],
       [5, 'Mechanical Engineering', /mechanical engineering|^engineering$/i],
-      [6, 'Initials', /initials/i]);
+      [6, 'First name + last initial', /last initial/i]);
     var response = form.createResponse();
     answers.forEach(function(answer) {
       response.withItemResponse(asmePracticeTestAnswer_(question[answer[0]], answer[1], answer[2]));
