@@ -7,6 +7,7 @@ var ASME_TRANSITION_BACKUP_MIME = 'application/json';
 function asmeChecklistBackupContext_(year, mode, work) {
   asmeProvisionerActor_();
   if (typeof year !== 'string') throw new Error('Choose a valid checklist year.');
+  asmeRejectSelfTestYear_(year);
   asmeAnnualYear_(year, 'Fall ' + year.slice(0, 4));
   if (['production', 'rehearsal'].indexOf(mode) < 0) throw new Error('Choose Real handoff or Practice.');
   var lock = LockService.getScriptLock();

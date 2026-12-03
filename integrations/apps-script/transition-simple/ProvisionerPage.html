@@ -22,6 +22,14 @@
       <button id="save-workspace" type="submit">Save workspace</button>
     </form>
   </details>
+  <section id="practice-self-test" hidden>
+    <h2>Practice self-test</h2>
+    <p>Google makes temporary Practice files, tries five fictional check-ins, and cleans up. The test can keep running after you close this page.</p>
+    <button id="run-practice-self-test" type="button" disabled>Run practice self-test</button>
+    <p id="practice-self-test-status" role="status"></p>
+    <p id="practice-self-test-summary"></p>
+    <ul id="practice-self-test-checks"></ul>
+  </section>
   <form id="annual-form">
     <input id="expected-run-key" type="hidden" value="__EXPECTED_RUN_KEY__">
     <input id="expected-config-revision" type="hidden" value="__EXPECTED_CONFIG_REVISION__">
@@ -43,11 +51,21 @@
     const workspaceMode = document.getElementById('workspaceMode');
     workspaceMode.value = document.getElementById('mode').value === 'rehearsal' ? 'rehearsal' : 'production';
     const status = document.getElementById('status');
+    const selfTestPanel = document.getElementById('practice-self-test');
+    const selfTestButton = document.getElementById('run-practice-self-test');
+    const selfTestStatus = document.getElementById('practice-self-test-status');
+    let selfTestRunning = false, selfTestLoading = false, selfTestTimer;
+    function hasPracticeWorkspace() {
+      return savedConfig && savedConfig.workspaceMode === 'rehearsal' &&
+        savedConfig.rootFolderId && savedConfig.controlCenterId && bindingMatches(savedConfig);
+    }
     function updateControls() {
       workspaceMode.disabled = busy || !!expectedRunKey;
       document.getElementById('save-workspace').disabled = busy || !savedConfig || !bindingMatches(savedConfig);
       document.getElementById('create').disabled = busy || !savedConfig || savedConfig.workspaceMode !== workspaceMode.value || !savedConfig.rootFolderId || !savedConfig.controlCenterId || !bindingMatches(savedConfig);
       ['connect-updates','check-readiness','check-retirement'].forEach(id => document.getElementById(id).disabled = busy || !connectionContext);
+      selfTestPanel.hidden = workspaceMode.value !== 'rehearsal';
+      selfTestButton.disabled = busy || selfTestLoading || selfTestRunning || !hasPracticeWorkspace();
       document.getElementById('stop-updates').disabled = busy || !connectionContext || !document.getElementById('confirm-stop').checked;
     }
     function setBusy(value) { busy = value; document.querySelectorAll('button,input,select').forEach(el => el.disabled = value); updateControls(); }
@@ -56,6 +74,53 @@
     function clearConnections() { connectionContext = null; document.getElementById('connection-panel').hidden = true; document.getElementById('confirm-stop').checked = false; ['readiness-results','readiness-limits','connection-files'].forEach(id => document.getElementById(id).replaceChildren()); document.getElementById('event-update-status').textContent = ''; document.getElementById('nightly-tidy-up-status').textContent = ''; document.getElementById('readiness-scope').textContent = ''; }
     function say(message, error = false) { status.textContent = message; status.dataset.error = String(error); }
     function failed(error) { setBusy(false); say(error.message || String(error), true); }
+    function showSelfTest(result, sequence) {
+      if (sequence !== loadSequence || workspaceMode.value !== 'rehearsal') return;
+      clearTimeout(selfTestTimer);
+      selfTestLoading = false;
+      selfTestRunning = Boolean(result.running);
+      updateControls();
+      selfTestStatus.textContent = selfTestRunning ? 'Practice self-test is running. This can take a few minutes.' :
+        result.cleanupPending ? 'An earlier self-test needs cleanup. Choose Run practice self-test to retry.' :
+        !hasPracticeWorkspace() ? 'Save the Practice workspace to run the self-test.' : '';
+      const summary = document.getElementById('practice-self-test-summary');
+      const list = document.getElementById('practice-self-test-checks');
+      list.replaceChildren();
+      const last = result.last;
+      if (last) {
+        const count = last.checks.filter(check => check.pass).length;
+        const date = new Intl.DateTimeFormat('en-US', {timeZone:'America/New_York', month:'short', day:'numeric',
+          hour:'numeric', minute:'2-digit'}).format(new Date(last.at));
+        summary.textContent = 'Last self-test: ' + (last.pass ? '' : 'failed. ') + 'passed ' + count + ' of ' +
+          last.checks.length + ', ' + date + ' Eastern (' + last.elapsedSeconds + ' s)';
+        last.checks.forEach(check => {
+          const item = document.createElement('li');
+          item.textContent = (check.pass ? 'Passed: ' : 'Failed: ') + check.label + '. ' + check.detail;
+          list.append(item);
+        });
+      } else summary.textContent = 'No self-test results yet.';
+      if (selfTestRunning) selfTestTimer = setTimeout(() => readSelfTest(sequence), 5000);
+    }
+    function readSelfTest(sequence) {
+      if (sequence !== loadSequence || workspaceMode.value !== 'rehearsal') return;
+      google.script.run.withSuccessHandler(result => showSelfTest(result, sequence)).withFailureHandler(() => {
+        if (sequence !== loadSequence) return;
+        selfTestLoading = false; updateControls();
+        selfTestStatus.textContent = 'Google could not read the self-test status. Reload this page to check again.';
+        if (selfTestRunning) selfTestTimer = setTimeout(() => readSelfTest(sequence), 10000);
+      }).getPracticeSelfTestStatus('rehearsal');
+    }
+    selfTestButton.addEventListener('click', () => {
+      if (selfTestButton.disabled) return;
+      const sequence = loadSequence;
+      selfTestRunning = true; updateControls();
+      selfTestStatus.textContent = 'Starting the Practice self-test…';
+      google.script.run.withSuccessHandler(result => showSelfTest(result, sequence)).withFailureHandler(error => {
+        if (sequence !== loadSequence) return;
+        selfTestRunning = false; updateControls();
+        selfTestStatus.textContent = String(error.message || error).replace(/^Error: /, '');
+      }).runPracticeSelfTest('rehearsal', savedConfig.configRevision);
+    });
     function showConfig(config, year = document.getElementById('year').value.trim()) {
       const mode = workspaceMode.value, purpose = mode === 'rehearsal' ? 'Practice' : 'Real handoff';
       const configured = config.workspaceMode === mode && config.rootFolderId && config.controlCenterId;
@@ -80,13 +145,14 @@
     }
     function loadConfig() {
       const year = document.getElementById('year').value.trim(), mode = workspaceMode.value, sequence = ++loadSequence;
+      clearTimeout(selfTestTimer); selfTestRunning = false; selfTestLoading = mode === 'rehearsal';
       savedConfig = null; clearConnections(); setBusy(true);
       say('Loading the selected workspace…');
       google.script.run.withSuccessHandler(config => {
         if (sequence !== loadSequence) return;
         if (document.getElementById('year').value.trim() !== year || workspaceMode.value !== mode) { failed(new Error('Your selection changed while loading. Choose the year and workspace again.')); return; }
         if (!config || (config.workspaceMode && config.workspaceMode !== mode)) { failed(new Error('Google did not load the selected workspace. Reload this page to try again.')); return; }
-        setBusy(false); showConfig(config, year);
+        setBusy(false); showConfig(config, year); readSelfTest(sequence);
       }).withFailureHandler(error => { if (sequence === loadSequence) failed(error); }).getAnnualSetupConfig(year, mode);
     }
     function changeSelection() {

@@ -24,3 +24,12 @@ Use these references if you maintain the Hub or its Google scripts. To run the h
 - [Separate Practice and Real handoff workspaces](separate-workspaces-update.md)
 - [Google checklist backups](google-checklist-backups.md)
 - [Auto-close past events](nightly-tidy-up/README.md)
+
+
+## Practice self-test
+
+Open Annual Setup in the chapter’s Chrome profile. Choose **Practice**, then **Run practice self-test**. It uses the saved Practice folder and settings copy to make a private, temporary 2098–2099 year. It submits five fictional check-ins, compares points and review flags, checks the connections, and tries auto-close on the temporary files. The result lists each check, the finish time and the elapsed time.
+
+The live year, Real handoff files, existing Practice files, and Practice’s nightly schedule stay untouched. The test only reads the templates to copy them. It moves its marked folder to Drive Trash and clears its own settings and triggers. If Google interrupts the run, it tries cleanup again. Running the test again also checks for leftovers.
+
+An export can fail its connection check when Google requires **Allow access** for the new import. The test reports that failure and still clears the test files. A passing scoring check does not approve a real handoff.

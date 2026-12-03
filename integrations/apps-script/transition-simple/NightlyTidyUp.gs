@@ -85,8 +85,8 @@ function asmeEventCalendarDate_(value,zone){
   var date=new Date(value+'T00:00:00.000Z');
   return isFinite(date.getTime())&&date.toISOString().slice(0,10)===value?value:'';
 }
-function asmeClosePastEventChoices_(master,today,result){
-  var target=asmeEventSyncTarget_(master),events=target.events,rows=asmeEventRows_(events),zone=master.getSpreadsheetTimeZone();
+function asmeClosePastEventChoices_(master,today,result,verifiedForm){
+  var target=asmeEventSyncTarget_(master,verifiedForm),events=target.events,rows=asmeEventRows_(events),zone=master.getSpreadsheetTimeZone();
   var close=[],formulas=events.getRange(1,9,rows.length,1).getFormulas(),needsDateReview=false;
   for(var i=1;i<rows.length;i++){
     if(rows[i][8]!==true)continue;
@@ -140,7 +140,7 @@ function asmeNightlyWorkbook_(properties,key,state,today,result,workspaces){
   var master=SpreadsheetApp.openById(state.ids.pointsMaster),form=FormApp.openById(state.ids.attendanceForm);
   var config=asmeAnnualEventBinding_(state,master,form);
   if(config.getRange('B2').getValue()!==state.plan.fallTerm||config.getRange('B3').getValue()!==parts.short)throw new Error('The Points Master year changed.');
-  asmeClosePastEventChoices_(master,today,result);
+  asmeClosePastEventChoices_(master,today,result,state.selfTest?form:null);
   return true;
 }
 function asmeNightlyTidyUp(e){
@@ -159,7 +159,7 @@ function asmeNightlyTidyUp(e){
     });
     var workspaces=runs.map(function(run){return run.state;}).filter(Boolean);
     runs.forEach(function(run){
-      if(!run.state||!record.modes.includes(run.state.workspaceMode))return;
+      if(!run.state||run.state.selfTest||!record.modes.includes(run.state.workspaceMode))return;
       var key=run.key;
       var result={uid:record.uid,lastRunAt:now.toISOString(),closedEvents:0,status:'ran'};
       try{

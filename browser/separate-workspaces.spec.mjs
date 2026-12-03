@@ -111,6 +111,12 @@ test("the President can save the missing Practice workspace without changing the
         withFailureHandler() { return this; },
         getAnnualSetupConfig(_year, mode) { success(configs[mode]); },
         saveAnnualSetupConfig(input) { configs[input.workspaceMode] = { ...input, configRevision: "new" }; success(); },
+        getPracticeSelfTestStatus() { success({ running: false, last: null }); },
+        runPracticeSelfTest(mode, revision) {
+          if (mode !== "rehearsal" || revision !== configs.rehearsal.configRevision) throw new Error("Wrong Practice workspace");
+          success({ running: false, last: { pass: true, at: "2026-12-03T21:10:00Z", elapsedSeconds: 72,
+            checks: [{ label: "Test files and settings cleared", pass: true, detail: "Verified the marked folder is in Drive Trash." }] } });
+        },
       };
     }
     globalThis.google = { script: { run: run() } };
@@ -126,13 +132,19 @@ test("the President can save the missing Practice workspace without changing the
   const link = page.locator('[data-annual-setup="connected"]').getByRole("link", { name: /Open Annual Setup/ });
   const [setup] = await Promise.all([page.waitForEvent("popup"), link.click()]);
   const purpose = setup.getByLabel("Which workspace are you using?");
+  const selfTest = setup.getByRole("button", { name: "Run practice self-test" });
   await expect(purpose).toHaveValue("rehearsal");
+  await expect(selfTest).toBeDisabled();
   await setup.getByLabel(/Where should the new files be stored/).fill("fictional_rehearsal_folder");
   await setup.getByLabel(/Which settings sheet should the chapter use/).fill("fictional_rehearsal_settings");
   await setup.getByLabel("Default member goal").fill("35");
   await setup.getByRole("button", { name: "Save workspace" }).click();
-  await expect(setup.getByRole("status").first()).toHaveText("Ready. Check the year and member goal.");
+  await expect(setup.locator("#status")).toHaveText("Ready. Check the year and member goal.");
+  await selfTest.click();
+  await expect(setup.getByText("Last self-test: passed 1 of 1, Dec 3, 4:10 PM Eastern (72 s)")).toBeVisible();
+  await expect(setup.getByText(/Passed: Test files and settings cleared/)).toBeVisible();
   await purpose.selectOption("production");
+  await expect(selfTest).toBeHidden();
   await setup.getByText("Change saved workspace — President").click();
   await expect(setup.getByLabel(/Where should the new files be stored/)).toHaveValue("fictional_production_folder");
   await expect(setup.getByLabel("Default member goal")).toHaveValue("80");

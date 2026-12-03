@@ -5,6 +5,7 @@ import {readFileSync} from 'node:fs';
 const dir=new URL('../integrations/apps-script/transition-simple/',import.meta.url);
 const html=readFileSync(new URL('EmbeddedAnnualControls.html',dir),'utf8');
 const server=readFileSync(new URL('ProvisionerWeb.gs',dir),'utf8');
+const annualProvisioner=readFileSync(new URL('AnnualProvisioner.gs',dir),'utf8');
 const binding={year:'2029-2030',mode:'rehearsal',runKey:'saved-run',configRevision:'revision'};
 const nonce='ab'.repeat(32),origin='https://asme-osu.github.io',channel='asme-annual-controls-v1';
 const fileIds=Object.fromEntries(['pointsMaster','attendanceForm','pointsExport','budgetTracker','budgetExport','controlCenter'].map(k=>[k,'saved_'+k]));
@@ -60,11 +61,12 @@ test('Google mutation failures are reported without automatic retry or success c
  const p=page({enableAnnualEventUpdates:()=>{throw Error('Google denied access');}});p.send();p.send();assert.equal(p.calls.length,3);assert.equal(p.messages.at(-1).data.type,'error');assert.match(p.messages.at(-1).data.message,/denied/);
 });
 function serverPage(){
- const outputs=[];const context={asmeChapterActor_:()=>{},Session:{getActiveUser:()=>({getEmail:()=> 'asmeohiostate@gmail.com'})},asmeAnnualYear_:year=>{if(!/^2029-2030$/.test(year))throw Error('Invalid year');},HtmlService:{XFrameOptionsMode:{ALLOWALL:'allowall'},createHtmlOutputFromFile:name=>({getContent:()=>readFileSync(new URL(name+'.html',dir),'utf8')}),createHtmlOutput:content=>{const output={content,setTitle(){return this;},setXFrameOptionsMode(value){this.frame=value;return this;}};outputs.push(output);return output;}}};vm.createContext(context);vm.runInContext(server,context);return {get:parameter=>context.doGet({parameter}),outputs,context};
+ const outputs=[];const context={asmeChapterActor_:()=>{},Session:{getActiveUser:()=>({getEmail:()=> 'asmeohiostate@gmail.com'})},HtmlService:{XFrameOptionsMode:{ALLOWALL:'allowall'},createHtmlOutputFromFile:name=>({getContent:()=>readFileSync(new URL(name+'.html',dir),'utf8')}),createHtmlOutput:content=>{const output={content,setTitle(){return this;},setXFrameOptionsMode(value){this.frame=value;return this;}};outputs.push(output);return output;}}};vm.createContext(context);vm.runInContext(annualProvisioner,context);vm.runInContext(server,context);return {get:parameter=>context.doGet({parameter}),outputs,context};
 }
 test('only complete explicitly bound embedded requests receive frame permission',()=>{
  const p=serverPage();const input={year:binding.year,mode:binding.mode,expectedRunKey:binding.runKey,expectedConfigRevision:binding.configRevision,embed:'hub',nonce};
  assert.equal(p.get(input).frame,'allowall');assert.equal(p.get({...input,embed:undefined}).frame,undefined);
+ assert.throws(()=>p.get({...input,year:'2098-2099'}),/reserved/);
  for(const patch of [{year:''},{mode:''},{mode:'other'},{expectedRunKey:''},{expectedConfigRevision:''},{nonce:'short'},{nonce:'AB'.repeat(32)},{embed:'other'}])assert.throws(()=>p.get({...input,...patch}));
  p.context.Session.getActiveUser=()=>({getEmail:()=> 'personal@example.test'});assert.throws(()=>p.get(input),/chapter/);
 });

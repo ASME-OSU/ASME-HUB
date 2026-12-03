@@ -23,7 +23,7 @@ function asmeEventChoices_(rows) {
   if(choices.length>500)throw new Error('More than 500 open events; review the list.');
   return choices;
 }
-function asmeEventSyncTarget_(ss) {
+function asmeEventSyncTarget_(ss, verifiedForm) {
   asmeChapterActor_();
   if(!ss)throw new Error('Open the copied Points Master first.');
   var config=ss.getSheetByName('Config'),events=ss.getSheetByName('Events');
@@ -31,7 +31,8 @@ function asmeEventSyncTarget_(ss) {
   var id=String(config.getRange('B16').getValue()).trim(),title=String(config.getRange('B17').getValue()).trim();
   if(ss.getId()==='1UXprLAnzUjlzaojb7BDYTN9Om25xPFRYGQZIyHQRG2M'||id==='1ofRiLS_WtQpH_poxU4blyKn7pZVriUWL8dsvfCJLLYA')throw new Error('Event sync is for annual copies; canonical templates are excluded.');
   if(!id||!title)throw new Error('Set the copied Form ID in Config!B16 and exact question title in B17.');
-  var form=FormApp.openById(id);
+  if(verifiedForm&&id!==verifiedForm.getId())throw new Error('The verified Form identity changed.');
+  var form=verifiedForm||FormApp.openById(id);
   if(form.getDestinationId()!==ss.getId())throw new Error('Form destination is not this Points Master. No choices were changed.');
   var matches=form.getItems(FormApp.ItemType.LIST).filter(function(item){return item.getTitle()===title;});
   if(matches.length!==1)throw new Error('Exactly one matching Event ID dropdown is required.');
@@ -49,8 +50,8 @@ function asmeWriteEventChoices_(target,choices){
   config.getRange('B19').setValue('SYNCED: '+choices.length+' open scored events');
   return {events:choices.length,spreadsheetId:target.ss.getId(),formId:target.id};
 }
-function asmeSyncEvents_(ss){
-  var target=asmeEventSyncTarget_(ss);
+function asmeSyncEvents_(ss,verifiedForm){
+  var target=asmeEventSyncTarget_(ss,verifiedForm);
   return asmeWriteEventChoices_(target,asmeEventChoices_(asmeEventRows_(target.events)));
 }
 function syncEventsToForm() {

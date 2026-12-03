@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import vm from 'node:vm';
 import fs from 'node:fs';
 import { randomUUID } from 'node:crypto';
-const scripts=['AnnualProvisioner','AnnualReadiness','EventSync','SanityCheck','ProvisionerWeb','TestCleanup','TransitionBackups'].map(n=>fs.readFileSync(new URL(`../integrations/apps-script/transition-simple/${n}.gs`,import.meta.url),'utf8')).join('\n');
+const scripts=['AnnualProvisioner','AnnualReadiness','EventSync','SanityCheck','ProvisionerWeb','TestCleanup','TransitionBackups','NightlyTidyUp','PracticeSelfTest'].map(n=>fs.readFileSync(new URL(`../integrations/apps-script/transition-simple/${n}.gs`,import.meta.url),'utf8')).join('\n');
 const clone=x=>JSON.parse(JSON.stringify(x));
 const workspaceKey = mode => `ANNUAL_PROVISIONER_CONFIG_${mode}`;
 function harness(){
@@ -12,7 +12,7 @@ function harness(){
   const iter=a=>{let i=0;return {hasNext:()=>i<a.length,next:()=>a[i++]};};
   class Sheet{
     constructor(name,values=[],formulas=[],maxRows=1000){this.name=name;this.values=clone(values);this.formulas=clone(formulas);this.maxRows=maxRows;this.protected=true;this.formUrl=null;}
-    getName(){return this.name;} getLastRow(){return Math.max(1,...[this.values,this.formulas].flatMap(grid=>grid.map((r,i)=>r.some(v=>v!==''&&v!==undefined)?i+1:0)));} getMaxRows(){return this.maxRows;} getMaxColumns(){return 20;} getFormUrl(){return this.formUrl;}
+    getName(){return this.name;} getLastRow(){return Math.max(1,...[this.values,this.formulas].flatMap(grid=>grid.map((r,i)=>r?.some(v=>v!==''&&v!==undefined)?i+1:0)));} getMaxRows(){return this.maxRows;} getMaxColumns(){return 20;} getFormUrl(){return this.formUrl;}
     insertRowsAfter(_,n){writes.push('resize');this.maxRows+=n;}
     getProtections(){return this.protected?[{isWarningOnly:()=>this.protected==='warning'}]:[];}
     getDataRange(){return this.getRange(1,1,Math.max(this.values.length,this.formulas.length,1),20);}
@@ -50,6 +50,43 @@ function harness(){
   function form(id){const f={id,destination:null,accepting:false,responses:[],choices:[],choiceWrites:0,title:'template',getId:()=>id,getResponses:()=>f.responses,deleteAllResponses:()=>{throw Error('Bulk deletion must not be used');},deleteResponse:responseId=>{writes.push('delete form responses');f.responses=f.responses.filter(r=>r.getId()!==responseId);},isAcceptingResponses:()=>f.accepting,setAcceptingResponses:v=>{writes.push('intake');f.accepting=v;},setTitle:v=>{writes.push('title');f.title=v;},getDestinationId:()=>{if(!f.destination)throw Error('Exception: The form currently has no response destination.');return f.destination;},setDestination:(_,dest)=>{writes.push('destination');f.destination=dest;const s=new Sheet('Observed response 8',[clone(ctx.ASME_RESPONSE_HEADERS)]);s.formUrl='form:'+id;books.get(dest).sheets.set(s.name,s);},getPublishedUrl:()=>`https://docs.google.com/forms/d/e/${id}/viewform`,getEditUrl:()=>`https://docs.google.com/forms/d/${id}/edit`,getItems:()=>[{getTitle:()=> 'Event ID',asListItem:()=>({getChoices:()=>f.choices.map(c=>({getValue:()=>c})),setChoiceValues:a=>{f.choiceWrites++;writes.push('choices');f.choices=clone(a);}})}]};forms.set(id,f);return f;}
   const ctx=vm.createContext({console,Date,PropertiesService:{getScriptProperties:()=>({getProperty:k=>props.get(k)||null,getProperties:()=>Object.fromEntries(props),setProperty:(k,v)=>{props.set(k,v);}})},Session:{getEffectiveUser:()=>({getEmail:()=>actor}),getActiveUser:()=>({getEmail:()=>activeActor})},LockService:{getScriptLock:()=>({tryLock:()=>{if(locked)return false;locked=true;return true;},releaseLock:()=>{locked=false;}})},DriveApp:{Access:{PRIVATE:'private'},getFolderById:id=>{const f=files.get(id);if(!f?.folder)throw Error('folder missing');return f;},getFileById:id=>{const f=files.get(id);if(!f||f.folder)throw Error('file missing');return f;}},SpreadsheetApp:{ProtectionType:{SHEET:'sheet'},openById:id=>{if(!books.has(id))throw Error('book missing');return books.get(id);},getActiveSpreadsheet:()=>books.get('annual-master'),flush:()=>{}},FormApp:{DestinationType:{SPREADSHEET:'spreadsheet'},ItemType:{LIST:'list'},openById:id=>{if(!forms.has(id))throw Error('form missing');return forms.get(id);},openByUrl:url=>forms.get(url.slice(5))},Utilities:{sleep:()=>{},parseDate:(date,tz,pattern)=>{assert.equal(tz,'America/New_York');assert.equal(pattern,'yyyy-MM-dd');return date;}},ScriptApp:{EventType:{ON_EDIT:'onEdit'},getProjectTriggers:()=>triggers,newTrigger:handler=>{let id;const b={forSpreadsheet:ss=>{id=ss.getId();return b;},onEdit:()=>b,create:()=>{writes.push('trigger');const t={getHandlerFunction:()=>handler,getTriggerSourceId:()=>id,getEventType:()=> 'onEdit'};triggers.push(t);return t;}};return b;}}});
   ctx.Utilities.getUuid = randomUUID;
+  const folders = id => [...files.values()].filter(f => f.parent === id && f.folder && !f.trashed);
+  File.prototype.getFolders = function() { return iter(folders(this.id)); };
+  File.prototype.setTrashed = function(value) { writes.push('trash:' + this.id); this.trashed = value; };
+  Sheet.prototype.getLastColumn = function() { return Math.max(1, ...this.values.map(row => row?.length || 0), ...this.formulas.map(row => row?.length || 0)); };
+  Sheet.prototype.getRangeList = function(addresses) { return {setValue: value => addresses.forEach(a => this.getRange(a).setValue(value))}; };
+  const oldGetRange = Sheet.prototype.getRange;
+  Sheet.prototype.getRange = function(r, c, n = 1, m = 1) {
+    const range = oldGetRange.call(this, r, c, n, m);
+    range.getDisplayValues = () => range.getValues().map(row => row.map(value => String(value)));
+    range.getA1Notation = () => typeof r === 'string' ? r : String.fromCharCode(64 + c) + r;
+    return range;
+  };
+  const propsFacade = ctx.PropertiesService.getScriptProperties;
+  ctx.PropertiesService.getScriptProperties = () => ({...propsFacade(), deleteProperty: key => { props.delete(key); }});
+  const triggerBuilder = ctx.ScriptApp.newTrigger;
+  ctx.ScriptApp.EventType.CLOCK = 'clock';
+  ctx.ScriptApp.deleteTrigger = trigger => { const i = triggers.indexOf(trigger); if (i >= 0) triggers.splice(i, 1); };
+  ctx.ScriptApp.newTrigger = handler => {
+    const b = triggerBuilder(handler), create = b.create;
+    let delay = null;
+    b.timeBased = () => b;
+    b.after = milliseconds => { delay = milliseconds; return b; };
+    b.create = () => {
+      const t = create();
+      const uid = randomUUID();
+      t.getUniqueId = () => uid;
+      if (delay !== null) {
+        t.getEventType = () => 'clock';
+        t.getTriggerSourceId = () => null;
+        t.delay = delay;
+      }
+      return t;
+    };
+    return b;
+  };
+  ctx.Utilities.formatDate = date => date.toISOString().slice(0, 10);
+
   ctx.Utilities.newBlob = text => ({getBytes: () => Buffer.from(text, 'utf8')});
   vm.runInContext(scripts,ctx);
   new File('root','chapter root',null,true);new File('center','Control Center');
@@ -64,7 +101,7 @@ function harness(){
   props.set('ANNUAL_PROVISIONER_CONFIG',JSON.stringify({rootFolderId:'root',controlCenterId:'center',engagementGoal:25,workspaceMode:'rehearsal',calendarIcalUrl:'https://example.org/calendar.ics'}));writes.length=0;
   // Model the UI's one-time fresh-execution resume, never generic retries.
   function resumeOnce(call){try{return call();}catch(error){if(error.message!=='Google response tab not uniquely observed yet; retry this same run. No name was guessed.')throw error;return call();}}
-  return {delayObservation:n=>{observationDelay=n;},ctx,files,books,forms,props,triggers,writes,settings,Sheet,File,book,form,events,eventHeaders,setActor:v=>{actor=v;},setActiveActor:v=>{activeActor=v;},loseCopy:()=>{failCopy=true;},loseAppend:()=>{failAppend=true;},runOnce:()=>ctx.provisionAnnualYear('2027-2028','Fall 2027'),run:()=>resumeOnce(()=>ctx.provisionAnnualYear('2027-2028','Fall 2027')),runSetup:(...args)=>resumeOnce(()=>ctx.runAnnualSetup(...args)),runKey:()=>{const cfg=JSON.parse(props.get('ANNUAL_PROVISIONER_CONFIG'));return ctx.asmeAnnualRunKey_('2027-2028',cfg.rootFolderId,cfg.controlCenterId);},state:()=>{const cfg=JSON.parse(props.get('ANNUAL_PROVISIONER_CONFIG'));return JSON.parse(props.get(ctx.asmeAnnualRunKey_('2027-2028',cfg.rootFolderId,cfg.controlCenterId)));}};
+  return {setLocked:value=>{locked=value;},delayObservation:n=>{observationDelay=n;},ctx,files,books,forms,props,triggers,writes,settings,Sheet,File,book,form,events,eventHeaders,setActor:v=>{actor=v;},setActiveActor:v=>{activeActor=v;},loseCopy:()=>{failCopy=true;},loseAppend:()=>{failAppend=true;},runOnce:()=>ctx.provisionAnnualYear('2027-2028','Fall 2027'),run:()=>resumeOnce(()=>ctx.provisionAnnualYear('2027-2028','Fall 2027')),runSetup:(...args)=>resumeOnce(()=>ctx.runAnnualSetup(...args)),runKey:()=>{const cfg=JSON.parse(props.get('ANNUAL_PROVISIONER_CONFIG'));return ctx.asmeAnnualRunKey_('2027-2028',cfg.rootFolderId,cfg.controlCenterId);},state:()=>{const cfg=JSON.parse(props.get('ANNUAL_PROVISIONER_CONFIG'));return JSON.parse(props.get(ctx.asmeAnnualRunKey_('2027-2028',cfg.rootFolderId,cfg.controlCenterId)));}};
 }
 test('actual provisioner creates five private copies, observed pointer, six dates and exact inactive row',()=>{
   const h=harness(),r=h.run(),s=r.receipt;
@@ -562,4 +599,271 @@ test('backup validates chapter account, mode, identity, byte size and private Dr
   files.get(file.parent).access = 'public';
   assert.throws(() => ctx.listTransitionBackups(backupYear, backupMode), /private chapter-owned/);
   assert.throws(() => ctx.deleteTransitionBackup(backupYear, backupMode, 'attempt', {}), /Confirm the named/);
+});
+
+function practiceSelfTestHarness({badPoints = false, throwOnSubmit = false, importBlocked = false} = {}) {
+  const h = harness();
+  const ctx = h.ctx;
+  const mode = 'rehearsal';
+  const revision = () => ctx.asmeAnnualConfigRevision_(JSON.parse(h.props.get(workspaceKey(mode)) || h.props.get('ANNUAL_PROVISIONER_CONFIG') || '{}'));
+  const jobKey = ctx.ASME_PRACTICE_TEST_JOB;
+  const getJob = () => JSON.parse(h.props.get(jobKey) || 'null');
+  const state = () => JSON.parse(h.props.get(getJob()?.runKey) || 'null');
+  const result = () => ctx.getPracticeSelfTestStatus(mode).last;
+  const advance = () => ctx.asmeContinuePracticeSelfTest_({triggerUid: getJob()?.triggerUid});
+  const start = () => ctx.runPracticeSelfTest(mode, revision());
+  const driveOperations = [];
+  const readinessReports = [];
+  const readReadiness = ctx.asmeAnnualReadinessReport_;
+  ctx.asmeAnnualReadinessReport_ = context => {
+    const report = readReadiness(context);
+    readinessReports.push(report);
+    return report;
+  };
+  const protectedIds = new Set(['real-root', 'real-center', 'real-points', 'real-form']);
+  const settings = h.settings;
+
+  for (const [service, method] of [[ctx.DriveApp, 'getFolderById'], [ctx.DriveApp, 'getFileById'],
+    [ctx.SpreadsheetApp, 'openById'], [ctx.FormApp, 'openById'], [ctx.FormApp, 'openByUrl']]) {
+    const original = service[method];
+    service[method] = target => {
+      driveOperations.push(target);
+      assert.ok(![...protectedIds].some(id => String(target).includes(id)), 'A Real handoff file was opened');
+      return original(target);
+    };
+  }
+  const oldTrash = h.File.prototype.setTrashed;
+  h.File.prototype.setTrashed = function(value) {
+    assert.ok(!protectedIds.has(this.id), 'A Real handoff file was trashed');
+    return oldTrash.call(this, value);
+  };
+  const oldParseDate = ctx.Utilities.parseDate;
+  ctx.Utilities.parseDate = (date, ...args) => args.length
+    ? new Date(oldParseDate(date,...args) + 'T00:00:00Z') : new Date(date);
+
+  const template = h.books.get(ctx.ASME_ANNUAL_TEMPLATES.pointsMaster);
+  const makeSheet = (name, headers) => {
+    const sheet = new h.Sheet(name, [headers]);
+    template.sheets.set(name, sheet);
+    return sheet;
+  };
+  h.events.values = [h.eventHeaders];
+  h.events.formulas = [[], ['', '', '', '', '', '', '=MOCK_POINT_VALUES(F2)']];
+  ctx.SpreadsheetApp.flush = () => {
+    for (const master of h.books.values()) {
+      const events = master.getSheetByName('Events');
+      if (!events) continue;
+      for (const row of events.values.slice(1)) {
+        if (!String(row[0]).startsWith('MOCK-SELF-')) continue;
+        assert.ok(events.formulas[1][6], 'The points formula was lost');
+        row[6] = {'General Body Meeting': 5, 'Technical Workshop': 8}[row[5]];
+      }
+    }
+  };
+  makeSheet('Member Totals', ['name_number', 'annual_points']);
+  makeSheet('Review Queue', ['name_number', 'event_id', 'reason', 'queue_status']);
+  const fakeExports = [
+    ['pointsExport', ['Leaderboard_Public', 'Point_Values_Public', 'System_Status', 'Event_Metrics_Public', 'Monthly_Metrics_Public', 'Semester_Metrics_Public'], ['A1']],
+    ['budgetExport', ['Budget_Public'], ['C2', 'C3', 'C4', 'C5', 'C6', ...Array.from({length: 28}, (_, i) => 'C' + (i + 10)), 'C38', 'F2']]
+  ];
+  for (const [key, sheetNames, cells] of fakeExports) {
+    const templateExport = h.books.get(ctx.ASME_ANNUAL_TEMPLATES[key]);
+    for (const name of sheetNames) {
+      const sheet = new h.Sheet(name, [['Header']]);
+      templateExport.sheets.set(name, sheet);
+      for (const cell of cells) {
+        const [, letters, row] = cell.match(/^([A-Z]+)(\d+)$/);
+        const col = letters.charCodeAt(0) - 65;
+        (sheet.formulas[Number(row) - 1] ??= [])[col] = '=IMPORTRANGE(Config!B1,"Source!A1")';
+        if (importBlocked) (sheet.values[Number(row) - 1] ??= [])[col] = '#REF!';
+      }
+    }
+  }
+  const formTemplate = h.files.get(ctx.ASME_ANNUAL_TEMPLATES.attendanceForm);
+  const makeCopy = formTemplate.makeCopy;
+  const formHeaders = [...ctx.ASME_RESPONSE_HEADERS].slice(2);
+  const oldByUrl = ctx.FormApp.openByUrl;
+  ctx.FormApp.openByUrl = url => {
+    const id = url.match(/\/forms\/d\/([^/]+)\/edit$/)?.[1];
+    if (id) { assert.ok(!protectedIds.has(id)); return h.forms.get(id); }
+    return oldByUrl(url);
+  };
+  formTemplate.makeCopy = function(...args) {
+    const file = makeCopy.apply(this, args), form = h.forms.get(file.id);
+    const originalDestination = form.setDestination, originals = form.getItems();
+    const destinationTab = () => h.books.get(form.destination).sheets.get('Observed response 8');
+    form.setDestination = (...args) => { originalDestination(...args); destinationTab().formUrl = form.getEditUrl(); };
+    const titles = formHeaders;
+    const types = ctx.FormApp.ItemType;
+    types.TEXT = 'text'; types.PARAGRAPH_TEXT = 'paragraph'; types.MULTIPLE_CHOICE = 'multiple';
+    const dropdowns = {1: ['Yes', 'No'], 4: ['First year'], 5: ['Mechanical Engineering'], 6: ['Initials only']};
+    form.getItems = type => titles.map((name, i) => {
+      const itemType = i === 8 ? types.LIST : dropdowns[i] ? types.MULTIPLE_CHOICE : types.TEXT;
+      const typed = i === 8 ? originals[0].asListItem() : dropdowns[i] ? {getChoices:() => dropdowns[i].map(value => ({getValue: () => value}))} : {};
+      typed.createResponse = value => {
+        if (typed.getChoices) assert.ok(typed.getChoices().some(choice => choice.getValue() === value));
+        return {index: i, value};
+      };
+      return {getTitle: () => name, getType: () => itemType, asListItem: () => typed,
+        asMultipleChoiceItem: () => typed, asTextItem: () => typed};
+    }).filter(item => !type || item.getType() === type);
+    form.supportsAdvancedResponderPermissions = () => true;
+    let published = false;
+    form.isPublished = () => published;
+    form.setPublished = value => { published = value; };
+    form.getPublishedReaders = () => [];
+
+    function calculate(master, rawRows) {
+      const registered = new Set(), eventsSeen = new Set(), totals = new Map(), issues = [];
+      for (const row of rawRows) {
+        const member = row[2], first = row[3] === 'Yes', event = row[10].split(' - ')[0], key = member + '/' + event;
+        if (first) registered.add(member);
+        if (!registered.has(member)) issues.push([member, event, 'MEMBER_NOT_FOUND; ', 'OPEN']);
+        else if (eventsSeen.has(key)) issues.push([member, event, 'DUPLICATE_SUBMISSION; ', 'OPEN']);
+        else {
+          const eventRow = master.getSheetByName('Events').values.find(row => row[0] === event);
+          totals.set(member, (totals.get(member) || 0) + eventRow[6]);
+        }
+        eventsSeen.add(key);
+      }
+      master.getSheetByName('Member Totals').values = [['name_number', 'annual_points'],
+        ...[...totals].map(([member, points]) => [member, badPoints ? points - 1 : points])];
+      master.getSheetByName('Review Queue').values = [['name_number', 'event_id', 'reason', 'queue_status'], ...issues];
+    }
+    form.createResponse = () => {
+      const answers = Array(titles.length).fill('');
+      return {
+        withItemResponse: response => { answers[response.index] = response.value; },
+        submit: () => {
+          assert.ok(form.accepting && published);
+          if (throwOnSubmit && form.responses.length === 2) throw Error('submission rejected');
+          const raw = destinationTab();
+          form.responses.push({getId: randomUUID});
+          raw.values.push([new Date(), '', ...answers]);
+          calculate(h.books.get(form.destination), raw.values.slice(1));
+        }
+      };
+    };
+    return file;
+  };
+  const originalClock = {getHandlerFunction: () => 'asmeNightlyTidyUp', getEventType: () => 'clock', getTriggerSourceId: () => null, getUniqueId: () => 'practice-clock'};
+  h.triggers.push(originalClock);
+  const nightSetting = JSON.stringify({uid: 'practice-clock', modes: ['rehearsal']});
+  h.props.set(ctx.ASME_NIGHTLY_TIDY_UP_KEY, nightSetting);
+  h.props.set(workspaceKey('production'), JSON.stringify({rootFolderId: 'real-root', controlCenterId: 'real-center', workspaceMode:'production',engagementGoal: 25}));
+  h.writes.length = 0;
+
+  function finish() {
+    for (let i = 0; getJob() && i < 15; i++) advance();
+    return result();
+  }
+  function assertClean() {
+    assert.equal(getJob(), null);
+    assert.deepEqual(h.triggers, [originalClock]);
+    assert.equal(h.props.get(ctx.ASME_NIGHTLY_TIDY_UP_KEY), nightSetting);
+    assert.ok(![...h.props.keys()].some(key => key.includes('2098-2099')));
+    assert.ok(!settings.values.some(row => row[0] === '2098-2099'));
+    const roots = [...h.files.values()].filter(file => file.name.startsWith('ASME 2098-2099 (self-test)'));
+    assert.ok(roots.length > 0 && roots.every(file => file.isTrashed()));
+    assert.deepEqual(h.writes.filter(write => write.startsWith('trash:')), roots.map(root => 'trash:' + root.id));
+  }
+  return {...h, start, advance, finish, state, result, getJob, assertClean, driveOperations, protectedIds, jobKey, readinessReports};
+}
+
+test('Practice self-test exercises provisioning, delivery, scoring, auto-close and exact cleanup', () => {
+  const h = practiceSelfTestHarness();
+  assert.equal(h.start().running, true);
+  const out = h.finish();
+  assert.equal(out.pass, true, JSON.stringify([out.checks.filter(check => !check.pass), h.readinessReports.at(-1)?.checks.filter(check => check.status !== 'passed')]));
+  assert.equal(out.checks.length, 13);
+  h.assertClean();
+});
+test('Practice self-test reports incorrect points and a connection requiring approval without changing the result to pass', () => {
+  const h = practiceSelfTestHarness({badPoints: true, importBlocked: true});
+  h.start();
+  const out = h.finish();
+  assert.equal(out.pass, false);
+  for (const label of [/Member A/, /Member B/, /connections/]) assert.equal(out.checks.find(check => label.test(check.label)).pass, false);
+  assert.match(out.checks.find(check => /connections/.test(check.label)).detail, /Allow access/);
+  assert.equal(out.checks.at(-1).pass, true);
+  h.assertClean();
+});
+test('Practice self-test closes the test Form and cleans up after a submission throws', () => {
+  const h = practiceSelfTestHarness({throwOnSubmit: true});
+  h.start();
+  const out = h.finish();
+  assert.equal(out.pass, false);
+  assert.equal(out.checks.find(check => /submitted/.test(check.label)).pass, false);
+  assert.equal(out.checks.at(-1).pass, true);
+  assert.ok([...h.forms.values()].every(form => !form.isAcceptingResponses()));
+  h.assertClean();
+});
+test('a new Practice self-test pre-cleans an expired interrupted run before making any replacements', () => {
+  const h = practiceSelfTestHarness();
+  h.start();
+  h.advance();
+  const old = h.state();
+  const oldJob = h.getJob();
+  h.props.set(h.jobKey, JSON.stringify({...oldJob, expires: 0}));
+  assert.equal(h.start().running, true);
+  assert.equal(h.files.get(old.ids.annualFolder).isTrashed(), true);
+  assert.match(h.getJob().checks.preclean.detail, /interrupted/);
+  assert.equal(h.finish().pass, true);
+  h.assertClean();
+});
+test('the watchdog clears a timed-out phase and ignores an old trigger', () => {
+  const h = practiceSelfTestHarness();
+  h.start();
+  const first = h.getJob().triggerUid;
+  h.advance();
+  const job = h.getJob();
+  h.props.set(h.jobKey, JSON.stringify({...job, inFlight: true}));
+  h.ctx.asmeContinuePracticeSelfTest_({triggerUid:first});
+  assert.equal(h.getJob().triggerUid, job.triggerUid);
+  h.advance();
+  assert.equal(h.result().pass, false);
+  assert.equal(h.result().checks.at(-1).pass, true);
+  h.assertClean();
+});
+test('Practice self-test refuses missing, shared or cross-matched Practice workspaces before reading Drive', () => {
+  for (const cfg of [null, {rootFolderId:'real-root', controlCenterId: 'center'}, {rootFolderId:'root', controlCenterId:'real-center'},
+    {rootFolderId:'real-center', controlCenterId:'center'}]) {
+    const h = practiceSelfTestHarness();
+    if (cfg) h.props.set(workspaceKey('rehearsal'), JSON.stringify({...cfg, workspaceMode:'rehearsal',engagementGoal:25}));
+    else h.props.delete('ANNUAL_PROVISIONER_CONFIG');
+    assert.throws(h.start, /save the separate Practice|separate folders/i);
+    assert.deepEqual(h.writes, []);
+    assert.deepEqual(h.driveOperations, []);
+  }
+});
+test('a busy Practice self-test launcher uses the prescribed message and changes nothing', () => {
+  const h = practiceSelfTestHarness();
+  const before = [...h.props];
+  h.setLocked(true);
+  assert.throws(h.start, /^Error: Annual setup is busy, try again in a minute$/);
+  assert.deepEqual([...h.props], before);
+  assert.deepEqual(h.writes, []);
+  assert.deepEqual(h.driveOperations, []);
+});
+test('Practice self-test quarantines a changed artifact receipt without opening or trashing a Real handoff file', () => {
+  const h = practiceSelfTestHarness();
+  h.start();
+  h.advance();
+  h.advance();
+  const job = h.getJob(), saved = h.state();
+  h.props.set(job.runKey, JSON.stringify({...saved, ids: {...saved.ids, attendanceForm:'real-form'}}));
+  h.advance();
+  assert.equal(h.result().pass, false);
+  assert.equal(h.result().checks.at(-1).pass, false);
+  assert.ok(!h.driveOperations.some(id => h.protectedIds.has(id)));
+  assert.ok(!h.writes.some(write => write.startsWith('trash:')));
+  assert.ok(h.getJob()?.needsCleanup);
+});
+test('the reserved year cannot be opened as an ordinary annual run or checklist backup', () => {
+  const h = practiceSelfTestHarness();
+  assert.deepEqual(clone(h.ctx.asmeAnnualYear_('2098-2099','Fall 2098')), {start:2098,end:2099,short:'2098-99'});
+  assert.throws(() => h.ctx.provisionReviewedAnnualYear('2098-2099','rehearsal'), /reserved/i);
+  assert.throws(() => h.ctx.getAnnualSetupConfig('2098-2099','production'), /reserved/i);
+  assert.throws(() => h.ctx.listTransitionBackups('2098-2099','rehearsal'), /reserved/i);
+  assert.deepEqual(h.writes, []);
 });

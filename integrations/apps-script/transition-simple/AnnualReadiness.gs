@@ -27,18 +27,20 @@ function asmeAnnualCurrentRow_(settings,rows,state){
 }
 function asmeAnnualEventBinding_(state,master,form){
   var config=master.getSheetByName('Config'),response=master.getSheetByName(state.responseTab),mode=config&&config.getRange('B5').getValue();
-  if(!config||['TESTING','LIVE'].indexOf(mode)<0||state.workspaceMode==='rehearsal'&&mode!=='TESTING'||config.getRange('B16').getValue()!==state.ids.attendanceForm||config.getRange('B7').getValue()!==state.responseTab||!response||!response.getFormUrl()||FormApp.openByUrl(response.getFormUrl()).getId()!==form.getId()||form.getDestinationId()!==master.getId())throw new Error('Annual Form binding or operating mode changed. Review the copied Form destination and Points Config.');
+  if(!config||['TESTING','LIVE'].indexOf(mode)<0||state.workspaceMode==='rehearsal'&&mode!=='TESTING'||config.getRange('B16').getValue()!==state.ids.attendanceForm||config.getRange('B7').getValue()!==state.responseTab||!response||!response.getFormUrl()||!asmeAnnualFormUrlMatches_(response.getFormUrl(),form,state.selfTest)||form.getDestinationId()!==master.getId())throw new Error('Annual Form binding or operating mode changed. Review the copied Form destination and Points Config.');
   return config;
 }
-function asmeAnnualReadinessContext_(input,allowRetired,allowCurrent){
-  asmeProvisionerActor_();
+function asmeAnnualReadinessContext_(input,allowRetired,allowCurrent,selfTest){
+  if(selfTest)asmeChapterActor_();else asmeProvisionerActor_();
   if(!input||typeof input!=='object'||['production','rehearsal'].indexOf(input.mode)<0)throw new Error('Choose Real handoff or Practice before checking the annual files.');
   var year=String(input.year||''),parts=asmeAnnualYear_(year,'Fall '+year.slice(0,4)),properties=PropertiesService.getScriptProperties(),cfg=asmeAnnualWorkspaceConfig_(properties,input.mode);
+  if(!selfTest)asmeRejectSelfTestYear_(year);
   if(input.expectedConfigRevision!==asmeAnnualConfigRevision_(cfg)||cfg.workspaceMode!==input.mode)throw new Error('Saved chapter setup changed. Reload this year before checking or connecting updates.');
   var runKey=asmeAnnualRunKey_(year,cfg.rootFolderId,cfg.controlCenterId);
   if(input.expectedRunKey!==runKey)throw new Error('This request does not match the saved annual run. Reopen the selected year.');
   var state=JSON.parse(properties.getProperty(runKey)||'{}');
   if((state.phase!=='draft_ready'&&!allowCurrent)||state.year!==year||state.runKey!==runKey||!state.plan||!state.ids||state.workspaceMode!==input.mode||state.plan.rootFolderId!==cfg.rootFolderId||state.plan.controlCenterId!==cfg.controlCenterId)throw new Error('Complete or reopen this year’s setup in the matching workspace first.');
+  if(selfTest&&(state.selfTest!==selfTest.token||runKey!==selfTest.runKey||Object.keys(state.ids).some(function(k){return selfTest.protectedIds.indexOf(state.ids[k])>=0;})))throw new Error('The self-test did not match its saved private copies.');
   asmeCheckWorkspacePurpose_(properties,cfg);asmeAnnualTargetIds_(state);
   asmeAnnualPrivateResource_(DriveApp.getFolderById(cfg.rootFolderId));
   ['annualFolder','attendanceFolder','pointsFolder','financeFolder','communicationsFolder','notesFolder'].forEach(function(k){var folder=DriveApp.getFolderById(state.ids[k]);asmeAnnualPrivateResource_(folder);asmeAnnualParent_(folder,k==='annualFolder'?cfg.rootFolderId:state.ids.annualFolder);});
@@ -80,7 +82,7 @@ function asmeAnnualReadinessReport_(ctx){
   if(ctx.current)add('annual_identity','Current year’s annual files','passed','The saved current year matches this Points Master and attendance Form.');
   else add('annual_identity',ctx.retired?'Annual files and closed noncurrent year':'Annual files and closed draft settings','passed',ctx.retired?'Saved file identities and Form binding match this closed, noncurrent annual run.':'Saved file identities, Form binding, annual dates, TESTING mode and inactive/noncurrent settings match this run.');
   if(!ctx.retired&&!ctx.current){
-  asmeSanityReport_(ctx.master).forEach(function(r,i){if(r.manual)return;add('structure_'+i,r.test,r.pass?'passed':'failed',r.pass?'Checked in this year’s Points Master.':(r.error||'Open the Points Master and review this check.'),url(ctx.master.getId()));});
+  asmeSanityReport_(ctx.master,ctx.state.selfTest?ctx.form:null).forEach(function(r,i){if(r.manual)return;add('structure_'+i,r.test,r.pass?'passed':'failed',r.pass?'Checked in this year’s Points Master.':(r.error||'Open the Points Master and review this check.'),url(ctx.master.getId()));});
 
   [['pointsExport','pointsMaster','Leaderboard_Public'],['budgetExport','budgetTracker','Budget_Public']].forEach(function(pair){
     try {
@@ -110,22 +112,26 @@ function checkAnnualReadiness(input){
 function enableAnnualEventUpdates(input){
   var lock=LockService.getScriptLock();if(!lock.tryLock(10000))throw new Error('Annual setup or event updates are busy. Retry shortly.');
   try{
-    var ctx=asmeAnnualReadinessContext_(input),record=asmeAnnualUpdatesRecord_(ctx),triggers=asmeAnnualManagedTriggers_(ctx.master.getId());
-    if(triggers.length>1||triggers.some(function(t){return t.getEventType()!==ScriptApp.EventType.ON_EDIT;}))throw new Error('Conflicting automatic-update triggers exist. No trigger was removed.');
-    if(triggers.length&&(!record||(!record.pending&&!record.triggerUid)||record.triggerUid&&record.triggerUid!==String(triggers[0].getUniqueId())))throw new Error('An unrecorded automatic-update trigger exists. No trigger was changed.');
-    // Sync is bounded to this saved annual binding; it never opens intake.
-    asmeSyncEvents_(ctx.master);
-    if(!record)record={version:1,runKey:ctx.runKey,year:ctx.state.year,mode:ctx.state.workspaceMode,ids:ctx.state.ids,plan:ctx.state.plan,responseTab:ctx.state.responseTab};
-    if(!triggers.length){
-      if(ScriptApp.getProjectTriggers().length>=20)throw new Error('This chapter setup script has reached Google’s 20-trigger limit. Stop updates for a reviewed closed, retired year before connecting another year. No trigger was removed.');
-      record.pending=true;delete record.triggerUid;delete record.installedAt;delete record.lastObservedAt;ctx.properties.setProperty(ctx.registryKey,JSON.stringify(record));
-      ScriptApp.newTrigger('asmeAnnualEventsEdited').forSpreadsheet(ctx.master).onEdit().create();
-    }
-    triggers=asmeAnnualManagedTriggers_(ctx.master.getId());
-    if(triggers.length!==1||triggers[0].getEventType()!==ScriptApp.EventType.ON_EDIT)throw new Error('Automatic-update installation could not be read back uniquely. Retry Connect for this same year. No trigger was removed.');
-    record.triggerUid=String(triggers[0].getUniqueId());record.installedAt=record.installedAt||new Date().toISOString();delete record.pending;delete record.lastError;delete record.stoppedAt;ctx.properties.setProperty(ctx.registryKey,JSON.stringify(record));
+    var ctx=asmeAnnualReadinessContext_(input);
+    asmeInstallAnnualEventUpdates_(ctx);
     return asmeAnnualReadinessReport_(ctx);
   }finally{lock.releaseLock();}
+}
+function asmeInstallAnnualEventUpdates_(ctx){
+  var record=asmeAnnualUpdatesRecord_(ctx),triggers=asmeAnnualManagedTriggers_(ctx.master.getId());
+  if(triggers.length>1||triggers.some(function(t){return t.getEventType()!==ScriptApp.EventType.ON_EDIT;}))throw new Error('Conflicting automatic-update triggers exist. No trigger was removed.');
+  if(triggers.length&&(!record||(!record.pending&&!record.triggerUid)||record.triggerUid&&record.triggerUid!==String(triggers[0].getUniqueId())))throw new Error('An unrecorded automatic-update trigger exists. No trigger was changed.');
+  // Sync is bounded to this saved annual binding; it never opens intake.
+  asmeSyncEvents_(ctx.master,ctx.state.selfTest?ctx.form:null);
+  if(!record)record={version:1,runKey:ctx.runKey,year:ctx.state.year,mode:ctx.state.workspaceMode,ids:ctx.state.ids,plan:ctx.state.plan,responseTab:ctx.state.responseTab};
+  if(!triggers.length){
+    if(ScriptApp.getProjectTriggers().length>=20)throw new Error('This chapter setup script has reached Google’s 20-trigger limit. Stop updates for a reviewed closed, retired year before connecting another year. No trigger was removed.');
+    record.pending=true;delete record.triggerUid;delete record.installedAt;delete record.lastObservedAt;ctx.properties.setProperty(ctx.registryKey,JSON.stringify(record));
+    ScriptApp.newTrigger('asmeAnnualEventsEdited').forSpreadsheet(ctx.master).onEdit().create();
+  }
+  triggers=asmeAnnualManagedTriggers_(ctx.master.getId());
+  if(triggers.length!==1||triggers[0].getEventType()!==ScriptApp.EventType.ON_EDIT)throw new Error('Automatic-update installation could not be read back uniquely. Retry Connect for this same year. No trigger was removed.');
+  record.triggerUid=String(triggers[0].getUniqueId());record.installedAt=record.installedAt||new Date().toISOString();delete record.pending;delete record.lastError;delete record.stoppedAt;ctx.properties.setProperty(ctx.registryKey,JSON.stringify(record));
 }
 function stopAnnualEventUpdates(input){
   if(!input||input.confirmStop!==true)throw new Error('Confirm stopping automatic event updates for this closed, noncurrent year.');

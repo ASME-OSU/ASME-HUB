@@ -9,6 +9,7 @@ export const TRANSITION_CHECK_STATUSES = ["not_checked", "checking", "passed", "
 export const MAX_TRANSITION_PROGRESS_BYTES = 1_000_000;
 export const MIN_TRANSITION_START_YEAR = 2000;
 export const MAX_TRANSITION_START_YEAR = 2199;
+export const RESERVED_TRANSITION_START_YEAR = 2098;
 const record = value => value && typeof value === "object" && !Array.isArray(value);
 const runIdPattern = /^[A-Za-z0-9_-]{1,100}$/;
 const validSavedAt = value => value === null || (typeof value === "string" && value.length <= 128 && !Number.isNaN(Date.parse(value)));
@@ -16,14 +17,19 @@ const validSavedAt = value => value === null || (typeof value === "string" && va
 export function transitionYear(start) {
   const text = String(start).trim();
   if (!/^\d{4}$/.test(text) || Number(text) < MIN_TRANSITION_START_YEAR || Number(text) > MAX_TRANSITION_START_YEAR) throw new Error("Enter a whole starting year from 2000 through 2199.");
+  if (Number(text) === RESERVED_TRANSITION_START_YEAR) throw new Error("2098–2099 is reserved for the Practice self-test.");
   return `${Number(text)}-${Number(text) + 1}`;
 }
 export function validTransitionYear(year) {
-  return typeof year === "string" && /^\d{4}-\d{4}$/.test(year) && Number(year.slice(0, 4)) >= MIN_TRANSITION_START_YEAR && Number(year.slice(0, 4)) <= MAX_TRANSITION_START_YEAR && Number(year.slice(5)) === Number(year.slice(0, 4)) + 1;
+  return typeof year === "string" && /^\d{4}-\d{4}$/.test(year) && Number(year.slice(0, 4)) >= MIN_TRANSITION_START_YEAR && Number(year.slice(0, 4)) <= MAX_TRANSITION_START_YEAR && Number(year.slice(0, 4)) !== RESERVED_TRANSITION_START_YEAR && Number(year.slice(5)) === Number(year.slice(0, 4)) + 1;
 }
 export function transitionYearChoices(configured, saved, current) {
   const years = [...configured, ...saved].filter(validTransitionYear);
-  if (validTransitionYear(current)) { years.push(current); if (Number(current.slice(0, 4)) < MAX_TRANSITION_START_YEAR) years.push(transitionYear(Number(current.slice(0, 4)) + 1)); }
+  if (validTransitionYear(current)) {
+    years.push(current);
+    const next = Number(current.slice(0, 4)) + 1;
+    if (next <= MAX_TRANSITION_START_YEAR) years.push(transitionYear(next === RESERVED_TRANSITION_START_YEAR ? next + 1 : next));
+  }
   return [...new Set(years)].sort();
 }
 export function storageKey(year, runId = "legacy") {

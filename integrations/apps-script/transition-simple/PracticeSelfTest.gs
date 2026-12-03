@@ -1,0 +1,515 @@
+/* Chapter-only, disposable test. A saved job owns one reserved annual run.
+ * Only the launcher and status are callable from the Annual Setup page. */
+var ASME_PRACTICE_TEST_JOB = 'ASME_PRACTICE_SELF_TEST_JOB';
+var ASME_PRACTICE_TEST_RESULT = 'ASME_PRACTICE_SELF_TEST_LAST_RESULT';
+var ASME_PRACTICE_TEST_HANDLER = 'asmeContinuePracticeSelfTest_';
+var ASME_PRACTICE_TEST_BUSY = 'Annual setup is busy, try again in a minute';
+var ASME_PRACTICE_TEST_CHECKS = {
+  preclean: 'Earlier test files cleared',
+  setup: 'Private test year created',
+  submit: 'Five fictional check-ins submitted',
+  arrival: 'Five check-ins arrived in the response sheet',
+  memberA: 'Member A has 13 points',
+  memberB: 'Member B has 8 points',
+  duplicate: 'Duplicate check-in is in the review queue',
+  missing: 'Missing profile is in the review queue',
+  sanity: 'All eight pre-flight checks pass',
+  readiness: 'Annual connections are ready',
+  choices: 'Form choices match the open, scored events',
+  autoClose: 'Auto-close closes only the past event',
+  cleanup: 'Test files and settings cleared'
+};
+var ASME_PRACTICE_TEST_MEMBERS = ['mockselftesta.999', 'mockselftestb.999'];
+
+function asmePracticeTestRead_(properties, key) {
+  return JSON.parse(properties.getProperty(key) || 'null');
+}
+function asmePracticeTestSave_(properties, job) {
+  properties.setProperty(ASME_PRACTICE_TEST_JOB, JSON.stringify(job));
+}
+function asmePracticeTestRecord_(job, id, pass, detail) {
+  job.checks[id] = {pass: Boolean(pass), detail: detail};
+}
+function asmePracticeTestStatus_(properties) {
+  var job = asmePracticeTestRead_(properties, ASME_PRACTICE_TEST_JOB);
+  return {
+    running: !!job && !job.needsCleanup && Date.now() < job.expires,
+    cleanupPending: !!job && (job.needsCleanup || Date.now() >= job.expires),
+    last: asmePracticeTestRead_(properties, ASME_PRACTICE_TEST_RESULT)
+  };
+}
+function getPracticeSelfTestStatus(mode) {
+  asmeProvisionerActor_();
+  if (mode !== 'rehearsal') throw new Error('Choose Practice to view the self-test.');
+  return asmePracticeTestStatus_(PropertiesService.getScriptProperties());
+}
+function asmePracticeTestWorkspace_(properties, job) {
+  var cfg = asmeAnnualWorkspaceConfig_(properties, 'rehearsal');
+  var real = asmeAnnualWorkspaceConfig_(properties, 'production');
+  if (cfg.workspaceMode !== 'rehearsal' || !cfg.rootFolderId || !cfg.controlCenterId ||
+      !Number.isInteger(cfg.engagementGoal) || cfg.engagementGoal <= 0) {
+    throw new Error('Save the separate Practice workspace before running the self-test.');
+  }
+  // Keep the Hub's shared Control Center and 2026–27 Drive resources from
+  // assets/js/config.js protected even without a saved Real handoff workspace.
+  var protectedIds = [real.rootFolderId, real.controlCenterId,
+    '156HoZkWmqjUghT3dXHRhepi7QahsqDvDgcQVs705oRM',
+    '125_HEyqM4T0lrSSuBfSzPT_o0B8kScHK',
+    '14TiHKfV1T4M4QnrBmoALBwYhlrsY6ydcqmueF-U3pqo',
+    '1cDoumWy2ZN5BJ5I4UfvdkuWM6NXCivlMggDswdgJsrM',
+    '1cPIevIbm1AUu-oFy9-Y6zRSq9doHiPes3drFazNhs4E',
+    '1ke0wGEBOt_G2mMPA-qK66iXml-b7Vi9lzFxEM1PvhbE',
+    '1otAJV_pDkj6xWCVBHbhXPq99sT9L33ZFOdQU59uKXLg'
+  ];
+  Object.keys(ASME_ANNUAL_TEMPLATES).forEach(function(key) { protectedIds.push(ASME_ANNUAL_TEMPLATES[key]); });
+  var saved = properties.getProperties();
+  Object.keys(saved).filter(function(key) { return key.indexOf('ASME_SIMPLE_ANNUAL_') === 0; }).forEach(function(key) {
+    if (job && key === job.runKey) return;
+    var run = JSON.parse(saved[key]);
+    if (run.year === ASME_PRACTICE_SELF_TEST_YEAR || key === 'ASME_SIMPLE_ANNUAL_' + ASME_PRACTICE_SELF_TEST_YEAR) {
+      throw new Error('The reserved self-test year already has an unverified saved run.');
+    }
+    if (run.plan && run.workspaceMode !== 'rehearsal') protectedIds.push(run.plan.rootFolderId, run.plan.controlCenterId);
+    Object.keys(run.ids || {}).forEach(function(name) { protectedIds.push(run.ids[name]); });
+  });
+  if (cfg.rootFolderId === cfg.controlCenterId || [cfg.rootFolderId, cfg.controlCenterId].some(function(id) {
+    return protectedIds.indexOf(id) >= 0;
+  })) throw new Error('Practice and Real handoff must have separate folders and settings sheets.');
+  if (job && (job.rootId !== cfg.rootFolderId || job.centerId !== cfg.controlCenterId ||
+      job.runKey !== asmeAnnualRunKey_(ASME_PRACTICE_SELF_TEST_YEAR, cfg.rootFolderId, cfg.controlCenterId))) {
+    throw new Error('The Practice workspace changed. Re-select the original Practice workspace to finish cleanup.');
+  }
+  var root = DriveApp.getFolderById(cfg.rootFolderId);
+  asmeAnnualPrivateResource_(root);
+  var parents = root.getParents();
+  // A child of a protected folder is not an independent Practice workspace.
+  while (parents.hasNext()) {
+    var parent = parents.next();
+    if (protectedIds.indexOf(parent.getId()) >= 0) throw new Error('Use a Practice folder outside the Real handoff folder.');
+    parents = parent.getParents();
+  }
+  asmeAnnualPrivateResource_(DriveApp.getFileById(cfg.controlCenterId));
+  var settings = SpreadsheetApp.openById(cfg.controlCenterId).getSheetByName('Hub_Settings_Public');
+  if (!settings || settings.getLastRow() > 1000 ||
+      JSON.stringify(settings.getRange(1, 1, 1, 20).getValues()[0]) !== JSON.stringify(ASME_ANNUAL_HEADERS) ||
+      settings.getRange(1, 1, 1, 20).getFormulas()[0].some(Boolean)) {
+    throw new Error('The Practice settings sheet must keep its reviewed columns.');
+  }
+  return {cfg: cfg, root: root, settings: settings, protectedIds: protectedIds.concat(cfg.rootFolderId, cfg.controlCenterId)};
+}
+function asmePracticeTestRows_(settings) {
+  var rows = settings.getLastRow() > 1 ? settings.getRange(2, 1, settings.getLastRow() - 1, 20).getValues() : [];
+  return rows.map(function(row, i) { return {row: row, index: i + 2}; }).filter(function(entry) {
+    return entry.row[0] === ASME_PRACTICE_SELF_TEST_YEAR;
+  });
+}
+function asmePracticeTestTriggers_() {
+  return ScriptApp.getProjectTriggers().filter(function(trigger) {
+    return trigger.getHandlerFunction() === ASME_PRACTICE_TEST_HANDLER && trigger.getEventType() === ScriptApp.EventType.CLOCK;
+  });
+}
+function asmePracticeTestSchedule_(properties, job, delay) {
+  // Save the replacement before removing the old alarm. A quota error or
+  // interrupted execution leaves the old cleanup alarm in place.
+  var next = ScriptApp.newTrigger(ASME_PRACTICE_TEST_HANDLER).timeBased().after(delay).create();
+  job.triggerUid = String(next.getUniqueId());
+  asmePracticeTestSave_(properties, job);
+  asmePracticeTestTriggers_().forEach(function(trigger) {
+    if (String(trigger.getUniqueId()) !== job.triggerUid) ScriptApp.deleteTrigger(trigger);
+  });
+}
+function runPracticeSelfTest(mode, revision) {
+  asmeProvisionerActor_();
+  if (mode !== 'rehearsal') throw new Error('Choose Practice to run the self-test.');
+  var lock = LockService.getScriptLock();
+  if (!lock.tryLock(1)) throw new Error(ASME_PRACTICE_TEST_BUSY);
+  try {
+    var properties = PropertiesService.getScriptProperties();
+    var old = asmePracticeTestRead_(properties, ASME_PRACTICE_TEST_JOB);
+    if (old && !old.needsCleanup && Date.now() < old.expires) throw new Error('A Practice self-test is already running.');
+    var workspace = asmePracticeTestWorkspace_(properties, old);
+    if (revision !== asmeAnnualConfigRevision_(workspace.cfg)) throw new Error('Reload the saved Practice workspace before running the self-test.');
+    if (old && !asmePracticeTestFinish_(properties, old)) {
+      throw new Error('An earlier self-test still needs cleanup. Open the saved result for details.');
+    }
+    if (asmePracticeTestRows_(workspace.settings).length) throw new Error('The Practice settings sheet already contains the reserved self-test year.');
+    if (ScriptApp.getProjectTriggers().length > 17) throw new Error('Google has too few free trigger slots to run the self-test and guarantee cleanup.');
+    var now = Date.now(), cfg = workspace.cfg;
+    var job = {token: Utilities.getUuid(), rootId: cfg.rootFolderId, centerId: cfg.controlCenterId,
+      revision: revision, runKey: asmeAnnualRunKey_(ASME_PRACTICE_SELF_TEST_YEAR, cfg.rootFolderId, cfg.controlCenterId),
+      phase: 'provision', attempts: 0, expires: now + 9 * 60 * 1000, started: now, checks: {}};
+    asmePracticeTestRecord_(job, 'preclean', true, old ? 'Cleaned up the interrupted test.' : 'No earlier test needed cleanup.');
+    asmePracticeTestSave_(properties, job);
+    try { asmePracticeTestSchedule_(properties, job, 1000); }
+    catch (error) {
+      asmePracticeTestFinish_(properties, job);
+      throw new Error('Google could not schedule the self-test. Try again later.');
+    }
+    return asmePracticeTestStatus_(properties);
+  } finally { lock.releaseLock(); }
+}
+function asmeContinuePracticeSelfTest_(event) {
+  asmeChapterActor_();
+  if (!event || !event.triggerUid) return;
+  var lock = LockService.getScriptLock();
+  if (!lock.tryLock(10000)) return; // A subsequent launch can recover the expired job.
+  try {
+    var properties = PropertiesService.getScriptProperties();
+    var job = asmePracticeTestRead_(properties, ASME_PRACTICE_TEST_JOB);
+    if (!job || String(event.triggerUid) !== job.triggerUid) return;
+    if (job.inFlight || job.needsCleanup || Date.now() >= job.expires) {
+      asmePracticeTestFinish_(properties, job);
+      return;
+    }
+    var continueLater = false;
+    try {
+      // This alarm cleans up if Google terminates the current phase at its
+      // six-minute limit. The lock is released before each scheduled wait.
+      job.inFlight = true;
+      asmePracticeTestSchedule_(properties, job, 7 * 60 * 1000);
+      var workspace = asmePracticeTestWorkspace_(properties, job);
+      if (asmeAnnualConfigRevision_(workspace.cfg) !== job.revision) throw new Error('Practice settings changed during the test.');
+      continueLater = asmePracticeTestAdvance_(properties, job, workspace);
+      if (continueLater) {
+        job.inFlight = false;
+        job.expires = Date.now() + 9 * 60 * 1000;
+        asmePracticeTestSchedule_(properties, job, 1000);
+      }
+    } catch (error) {
+      continueLater = false;
+      var check = {provision: 'setup', submit: 'submit', verify: 'arrival'}[job.phase];
+      if (check && !job.checks[check]) asmePracticeTestRecord_(job, check, false, 'Google could not finish this step safely.');
+    } finally {
+      if (!continueLater) asmePracticeTestFinish_(properties, job);
+    }
+  } finally { lock.releaseLock(); }
+}
+function asmePracticeTestAdvance_(properties, job, workspace) {
+  if (job.phase === 'provision') {
+    asmePracticeTestArtifacts_(workspace, job, asmePracticeTestState_(properties, job));
+    try {
+      asmeProvisionAnnualYear_(ASME_PRACTICE_SELF_TEST_YEAR, 'Fall 2098', null, 'rehearsal', {
+        runKey: job.runKey, token: job.token, protectedIds: workspace.protectedIds
+      });
+    } catch (error) {
+      if (error.message === 'Google response tab not uniquely observed yet; retry this same run. No name was guessed.' && ++job.attempts < 4) return true;
+      throw error;
+    }
+    asmePracticeTestRecord_(job, 'setup', true, 'Used Annual Setup to create the reserved, inactive Practice year.');
+    job.phase = 'submit'; job.attempts = 0;
+    return true;
+  }
+  var state = asmePracticeTestState_(properties, job);
+  if (!state || state.phase !== 'draft_ready') throw new Error('The test files are incomplete.');
+  var proof = asmePracticeTestArtifacts_(workspace, job, state);
+  if (!proof.pointsMaster || !proof.attendanceForm) throw new Error('The test workbook or Form has moved.');
+  var ctx = asmeAnnualReadinessContext_({
+    year: ASME_PRACTICE_SELF_TEST_YEAR, mode: 'rehearsal', expectedRunKey: job.runKey, expectedConfigRevision: job.revision
+  }, false, false, {runKey: job.runKey, token: job.token, protectedIds: workspace.protectedIds});
+  if (job.phase === 'submit') {
+    asmePracticeTestSubmit_(ctx);
+    asmePracticeTestRecord_(job, 'submit', true, 'Submitted five fictional records and closed check-in.');
+    job.phase = 'verify';
+    return true;
+  }
+  if (job.phase !== 'verify') throw new Error('Unknown self-test step.');
+  var observed = asmePracticeTestObserve_(ctx);
+  if ((!observed.delivery || !observed.a || !observed.b || !observed.duplicate || !observed.missing) && ++job.attempts < 3) return true;
+  asmePracticeTestVerify_(job, ctx, observed);
+  return false;
+}
+function asmePracticeTestState_(properties, job) {
+  if (!/^[a-f0-9-]{36}$/i.test(job.token)) throw new Error('The saved self-test identity needs review.');
+  var state = asmePracticeTestRead_(properties, job.runKey);
+  if (state && (state.selfTest !== job.token || state.year !== ASME_PRACTICE_SELF_TEST_YEAR ||
+      state.workspaceMode !== 'rehearsal' || state.runKey !== job.runKey || !state.plan || !state.ids ||
+      state.plan.rootFolderId !== job.rootId || state.plan.controlCenterId !== job.centerId)) {
+    throw new Error('Only the files marked for this exact Practice self-test can be cleaned up.');
+  }
+  return state;
+}
+// Prove each artifact by walking the saved tree from its verified Practice
+// parent. Never open a file ID from an untrusted receipt to check its parent.
+function asmePracticeTestArtifacts_(workspace, job, state) {
+  var plan = asmeAnnualArtifactPlan_(ASME_PRACTICE_SELF_TEST_YEAR, job.token), found = {};
+  var rootList = workspace.root.getFoldersByName(plan[0][1]);
+  var roots = [];
+  while (rootList.hasNext()) {
+    var root = rootList.next();
+    if (!root.isTrashed()) roots.push(root);
+  }
+  if (roots.length > 1) throw new Error('More than one folder has the self-test marker.');
+  if (!roots.length && job.trashId) {
+    if (workspace.protectedIds.indexOf(job.trashId) >= 0 ||
+        (state && state.ids.annualFolder && state.ids.annualFolder !== job.trashId)) throw new Error('The saved Trash identity is protected.');
+    var trashed = DriveApp.getFolderById(job.trashId);
+    if (!trashed.isTrashed() || trashed.getName() !== plan[0][1]) throw new Error('Could not verify the saved test folder in Trash.');
+    return found;
+  }
+  function visit(file, spec, parentId) {
+    var key = spec[0], fileId = file.getId();
+    var recorded = state && state.ids[key];
+    var pending = state && state.pending;
+    if (file.getName() !== spec[1] || workspace.protectedIds.indexOf(fileId) >= 0 ||
+        (recorded ? recorded !== fileId : !pending || pending.key !== key || pending.name !== spec[1] || pending.parent !== parentId ||
+        pending.source !== (spec[3] ? 'folder' : ASME_ANNUAL_TEMPLATES[key]))) {
+      throw new Error('An item in the test folder does not match the saved self-test.');
+    }
+    asmeAnnualPrivateResource_(file);
+    asmeAnnualParent_(file, parentId);
+    found[key] = file;
+    if (!spec[3]) return;
+    function children(iterator, folders) {
+      while (iterator.hasNext()) {
+        var child = iterator.next();
+        if (child.isTrashed()) continue;
+        var childSpec = plan.find(function(item) { return item[2] === key && item[1] === child.getName() && item[3] === folders; });
+        if (!childSpec || found[childSpec[0]]) throw new Error('The test folder contains an unexpected or duplicate item.');
+        visit(child, childSpec, fileId);
+      }
+    }
+    children(file.getFolders(), true);
+    children(file.getFiles(), false);
+  }
+  if (roots.length) visit(roots[0], plan[0], workspace.root.getId());
+  if (state && Object.keys(state.ids).some(function(key) { return !found[key]; })) throw new Error('A marked test item moved outside the test folder.');
+  return found;
+}
+function asmePracticeTestCleanup_(properties, job) {
+  var workspace = asmePracticeTestWorkspace_(properties, job);
+  var state = asmePracticeTestState_(properties, job);
+  var artifacts = asmePracticeTestArtifacts_(workspace, job, state);
+  var rows = asmePracticeTestRows_(workspace.settings);
+  if (rows.length > 1 || (rows.length && (!state || !state.links ||
+      JSON.stringify(rows[0].row) !== JSON.stringify(asmeAnnualDraftRow_(state.year, state.plan.engagementGoal,
+        state.links, state.plan.calendarIcalUrl, state.draftTimestamp)) ||
+      workspace.settings.getRange(rows[0].index, 1, 1, 20).getFormulas()[0].some(Boolean)))) {
+    throw new Error('The reserved settings entry does not belong to this test.');
+  }
+  var masterId = artifacts.pointsMaster && artifacts.pointsMaster.getId() || (job.trashId && job.trashMasterId);
+  if (masterId && workspace.protectedIds.indexOf(masterId) >= 0) throw new Error('The saved trigger target is protected.');
+  if (artifacts.attendanceForm) {
+    var form = FormApp.openById(artifacts.attendanceForm.getId());
+    if (form.isAcceptingResponses()) form.setAcceptingResponses(false);
+  }
+  function matchingTriggers() {
+    return masterId ? ScriptApp.getProjectTriggers().filter(function(trigger) { return trigger.getTriggerSourceId() === masterId; }) : [];
+  }
+  matchingTriggers().forEach(function(trigger) { ScriptApp.deleteTrigger(trigger); });
+  if (rows.length) workspace.settings.getRange(rows[0].index, 1, 1, 20).clearContent();
+  if (artifacts.annualFolder) {
+    job.trashId = artifacts.annualFolder.getId();
+    job.trashMasterId = masterId || '';
+    asmePracticeTestSave_(properties, job);
+    artifacts.annualFolder.setTrashed(true);
+    if (!artifacts.annualFolder.isTrashed()) throw new Error('Google has not confirmed the test folder is in Trash.');
+  }
+  SpreadsheetApp.flush();
+  if (matchingTriggers().length || asmePracticeTestRows_(workspace.settings).length ||
+      Object.keys(asmePracticeTestArtifacts_(workspace, job, state)).length) throw new Error('Some test artifacts remain.');
+  [asmeAnnualUpdatesKey_(job.runKey), asmeNightlyResultKey_(job.runKey), job.runKey].forEach(function(key) {
+    properties.deleteProperty(key);
+    if (properties.getProperty(key) !== null) throw new Error('A saved test record remains.');
+  });
+}
+function asmePracticeTestFinish_(properties, job) {
+  job.needsCleanup = true;
+  asmePracticeTestSave_(properties, job);
+  var clean = false;
+  try {
+    asmePracticeTestCleanup_(properties, job);
+    asmePracticeTestTriggers_().forEach(function(trigger) { ScriptApp.deleteTrigger(trigger); });
+    if (asmePracticeTestTriggers_().length) throw new Error('A self-test continuation remains scheduled.');
+    clean = true;
+  } catch (error) { /* Preserve the exact saved identity for the next pre-clean. */ }
+  asmePracticeTestRecord_(job, 'cleanup', clean, clean ?
+    (job.trashId ? 'Verified the marked folder is in Drive Trash and removed the saved test settings and triggers.' : 'Verified there were no test files or settings to remove.') :
+    'Some test items could not be verified or cleared. Run again to retry cleanup in the same Practice workspace.');
+  var checks = Object.keys(ASME_PRACTICE_TEST_CHECKS).map(function(id) {
+    var result = job.checks[id];
+    return {label: ASME_PRACTICE_TEST_CHECKS[id], pass: !!result && result.pass, detail: result ? result.detail : 'An earlier step stopped before this check.'};
+  });
+  var completed = Date.now();
+  properties.setProperty(ASME_PRACTICE_TEST_RESULT, JSON.stringify({
+    at: new Date(completed).toISOString(), elapsedSeconds: Math.round((completed - job.started) / 1000),
+    pass: checks.every(function(check) { return check.pass; }), checks: checks
+  }));
+  if (clean) properties.deleteProperty(ASME_PRACTICE_TEST_JOB);
+  return clean;
+}
+
+function asmePracticeTestEvents_(master) {
+  var zone = master.getSpreadsheetTimeZone();
+  var today = Utilities.formatDate(new Date(), zone, 'yyyy-MM-dd');
+  var noon = new Date(today + 'T12:00:00Z').getTime();
+  function date(offset) {
+    var iso = new Date(noon + offset * 86400000).toISOString().slice(0, 10);
+    return Utilities.parseDate(iso, zone, 'yyyy-MM-dd');
+  }
+  // Scoring uses the fictional annual term labels. Auto-close uses calendar
+  // dates relative to the actual run, so it exercises both sides of today.
+  return [
+    ['MOCK-SELF-PAST', 'MOCK Fall', date(-1), 'Fall 2098', '2098-99', 'General Body Meeting'],
+    ['MOCK-SELF-FUTURE', 'MOCK Spring', date(1), 'Spring 2099', '2098-99', 'Technical Workshop']
+  ];
+}
+function asmePracticeTestCases_() {
+  var a = ASME_PRACTICE_TEST_MEMBERS[0], b = ASME_PRACTICE_TEST_MEMBERS[1];
+  return [[a, true, 0], [a, false, 0], [a, false, 1], [b, false, 0], [b, true, 1]];
+}
+function asmePracticeTestItem_(form, title) {
+  var matches = form.getItems().filter(function(item) { return item.getTitle() === title; });
+  if (matches.length !== 1) throw new Error('A Practice Form question has changed.');
+  return matches[0];
+}
+function asmePracticeTestAnswer_(item, preferred, choicePattern) {
+  var type = item.getType(), types = FormApp.ItemType;
+  if (type === types.TEXT) return item.asTextItem().createResponse(preferred);
+  if (type === types.PARAGRAPH_TEXT) return item.asParagraphTextItem().createResponse(preferred);
+  var field = type === types.LIST ? item.asListItem() : type === types.MULTIPLE_CHOICE ? item.asMultipleChoiceItem() : null;
+  if (!field) throw new Error('A Practice Form question type has changed.');
+  var choices = field.getChoices().map(function(choice) { return choice.getValue(); });
+  var value = choices.indexOf(preferred) >= 0 ? preferred :
+    choicePattern && choices.find(function(choice) { return choicePattern.test(choice); });
+  if (!value) throw new Error('A Practice Form choice has changed.');
+  return field.createResponse(value);
+}
+function asmePracticeTestSubmit_(ctx) {
+  var master = ctx.master, form = ctx.form, sheet = master.getSheetByName('Events');
+  var original = asmeEventRows_(sheet);
+  if (original.slice(1).some(function(row) { return row[0] || row[1] || row[2]; }) || form.getResponses().length) {
+    throw new Error('The self-test copies are not empty.');
+  }
+  var events = asmePracticeTestEvents_(master);
+  // Override only the copied ID and term inputs for these two cases. Keep
+  // the chapter's points formulas so this run checks actual scoring rules.
+  events.forEach(function(event, i) {
+    var row = i + 2;
+    sheet.getRange(row, 1).setValue(event[0]);
+    sheet.getRange(row, 2, 1, 5).setValues([event.slice(1)]);
+  });
+  sheet.getRange(2, 8, 2, 2).setValues([[true, true], [true, true]]);
+  SpreadsheetApp.flush();
+  asmeSyncEvents_(master, form);
+  var question = ASME_RESPONSE_HEADERS.slice(2).map(function(title) { return asmePracticeTestItem_(form, title); });
+  var responses = asmePracticeTestCases_().map(function(sample, i) {
+    var event = events[sample[2]];
+    var answers = [
+      [0, sample[0]], [1, sample[1] ? 'Yes' : 'No', sample[1] ? /^yes\b/i : /^no\b/i],
+      [8, event[0] + ' - ' + event[1]], [9, 'MOCK self-test ' + (i + 1)]
+    ];
+    if (sample[1]) answers.push([2, 'Mock'], [3, sample[0] === ASME_PRACTICE_TEST_MEMBERS[0] ? 'Testalpha' : 'Testbravo'],
+      [4, '1', /^(?:1(?:st)?\b|first.year|freshman)/i],
+      [5, 'Mechanical Engineering', /mechanical engineering|^engineering$/i],
+      [6, 'Initials', /initials/i]);
+    var response = form.createResponse();
+    answers.forEach(function(answer) {
+      response.withItemResponse(asmePracticeTestAnswer_(question[answer[0]], answer[1], answer[2]));
+    });
+    return response;
+  });
+  var formFile = DriveApp.getFileById(ctx.state.ids.attendanceForm);
+  asmeAnnualPrivateResource_(formFile);
+  var advanced = form.supportsAdvancedResponderPermissions(), publish = advanced && !form.isPublished();
+  function assertPrivate() {
+    asmeAnnualPrivateResource_(formFile);
+    if (advanced && form.getPublishedReaders().some(function(reader) {
+      return reader.getEmail().toLowerCase() !== Session.getEffectiveUser().getEmail().toLowerCase();
+    })) throw new Error('The test Form has unexpected responders.');
+  }
+  assertPrivate();
+  try {
+    if (publish) form.setPublished(true);
+    assertPrivate();
+    form.setAcceptingResponses(true);
+    responses.forEach(function(response) { response.submit(); });
+  } finally {
+    try { if (publish) form.setPublished(false); }
+    finally { if (form.isAcceptingResponses()) form.setAcceptingResponses(false); }
+  }
+}
+function asmePracticeTestTable_(master, name, headers) {
+  var sheet = master.getSheetByName(name);
+  if (!sheet || sheet.getLastRow() > 5000 || sheet.getLastColumn() > 50) return null;
+  var rows = sheet.getDataRange().getValues();
+  var indices = headers.map(function(header) { return rows[0].indexOf(header); });
+  if (indices.some(function(index, i) { return index < 0 || rows[0].lastIndexOf(headers[i]) !== index; })) return null;
+  return rows.slice(1).map(function(row) { return indices.map(function(index) { return row[index]; }); });
+}
+function asmePracticeTestObserve_(ctx) {
+  SpreadsheetApp.flush();
+  var cases = asmePracticeTestCases_();
+  // Read only the fictional member/event cells and notes from the official
+  // destination. Match the five unique markers, not a row count alone.
+  var response = ctx.master.getSheetByName(ctx.state.responseTab);
+  var deliveries = response.getLastRow() === cases.length + 1 ?
+    response.getRange(2, 3, cases.length, 10).getValues() : [];
+  var delivery = cases.every(function(sample, index) {
+    var choice = sample[2] ? 'MOCK-SELF-FUTURE - MOCK Spring' : 'MOCK-SELF-PAST - MOCK Fall';
+    return deliveries.filter(function(row) {
+      return row[0] === sample[0] && row[8] === choice && row[9] === 'MOCK self-test ' + (index + 1);
+    }).length === 1;
+  });
+  var totals = asmePracticeTestTable_(ctx.master, 'Member Totals', ['name_number', 'annual_points']);
+  function member(id, points) {
+    var rows = totals && totals.filter(function(row) { return row[0] === id; });
+    return !!rows && rows.length === 1 && rows[0][1] === points;
+  }
+  var review = asmePracticeTestTable_(ctx.master, 'Review Queue', ['name_number', 'event_id', 'reason', 'queue_status']);
+  function exception(id, code) {
+    return !!review && review.some(function(row) {
+      return row[0] === id && row[1] === 'MOCK-SELF-PAST' && row[3] === 'OPEN' &&
+        String(row[2]).split(';').some(function(reason) { return reason.trim() === code; });
+    });
+  }
+  return {delivery: delivery, a: member(ASME_PRACTICE_TEST_MEMBERS[0], 13),
+    b: member(ASME_PRACTICE_TEST_MEMBERS[1], 8),
+    duplicate: exception(ASME_PRACTICE_TEST_MEMBERS[0], 'DUPLICATE_SUBMISSION'),
+    missing: exception(ASME_PRACTICE_TEST_MEMBERS[1], 'MEMBER_NOT_FOUND')};
+}
+function asmePracticeTestChoices_(ctx, rows) {
+  var target = asmeEventSyncTarget_(ctx.master, ctx.form);
+  if (target.id !== ctx.form.getId()) throw new Error('The test Form identity changed.');
+  return JSON.stringify(target.item.getChoices().map(function(choice) { return choice.getValue(); })) ===
+    JSON.stringify(asmeEventChoices_(rows));
+}
+function asmePracticeTestVerify_(job, ctx, observation) {
+  function record(id, pass, good, bad) { asmePracticeTestRecord_(job, id, pass, pass ? good : bad); }
+  record('arrival', observation.delivery, 'Found all five exact fictional records in the linked response sheet.', 'The linked sheet did not show all five expected records.');
+  record('memberA', observation.a, 'The annual total was 13.', 'The expected total of 13 was missing or different.');
+  record('memberB', observation.b, 'The annual total was 8.', 'The expected total of 8 was missing or different.');
+  record('duplicate', observation.duplicate, 'The duplicate was flagged and open.', 'The expected open duplicate was missing.');
+  record('missing', observation.missing, 'The missing profile was flagged and open.', 'The expected open missing-profile entry was missing.');
+  function check(id, fn, good, bad) {
+    try { record(id, fn(), good, bad); }
+    catch (error) { record(id, false, good, bad); }
+  }
+  check('sanity', function() {
+    var results = asmeSanityReport_(ctx.master, ctx.form).filter(function(result) { return !result.manual; });
+    return results.length === 8 && results.every(function(result) { return result.pass; });
+  }, 'The eight structural checks passed.', 'At least one structural check failed.');
+  try {
+    asmeInstallAnnualEventUpdates_(ctx);
+    var report = asmeAnnualReadinessReport_(ctx);
+    var importApproval = report.checks.some(function(result) { return /Export_output$/.test(result.id) && result.status === 'action_needed'; });
+    record('readiness', report.ready, 'Annual Readiness passed for these test copies.',
+      importApproval ? 'Google did not resolve the fresh export imports. New exports can require Allow access in Sheets.' : 'Annual Readiness found an unresolved connection.');
+  } catch (error) { record('readiness', false, '', 'Google could not complete the connection check.'); }
+  var eventsSheet = ctx.master.getSheetByName('Events');
+  check('choices', function() {
+    var rows = asmeEventRows_(eventsSheet);
+    return asmeEventChoices_(rows).length === 2 && asmePracticeTestChoices_(ctx, rows);
+  }, 'Both open, scored fictional events were listed in the Form.', 'The Form choices differed from the open, scored Events rows.');
+  check('autoClose', function() {
+    var before = asmeEventRows_(eventsSheet), result = {};
+    if (before[1][0] !== 'MOCK-SELF-PAST' || before[2][0] !== 'MOCK-SELF-FUTURE' ||
+        before[1][8] !== true || before[2][8] !== true) return false;
+    var day = Utilities.formatDate(new Date(), ASME_NIGHTLY_TIDY_UP_ZONE, 'yyyy-MM-dd');
+    if (!asmeNightlyWorkbook_(ctx.properties, ctx.runKey, ctx.state, day, result, [ctx.state])) return false;
+    var after = asmeEventRows_(eventsSheet);
+    before[1][8] = false;
+    return result.closedEvents === 1 && JSON.stringify(after) === JSON.stringify(before) &&
+      asmeEventChoices_(after).length === 1 && asmePracticeTestChoices_(ctx, after);
+  }, 'The past event closed. The future event, scores and points stayed the same, and the Form refreshed.',
+  'The past-event switch, Form choices or scoring inputs did not match the expectation.');
+}
