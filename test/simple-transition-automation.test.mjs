@@ -697,7 +697,8 @@ function practiceSelfTestHarness({badPoints = false, throwOnSubmit = false, impo
     const titles = formHeaders;
     const types = ctx.FormApp.ItemType;
     types.TEXT = 'text'; types.PARAGRAPH_TEXT = 'paragraph'; types.MULTIPLE_CHOICE = 'multiple';
-    const dropdowns = {1: ['Yes', 'No'], 4: ['First year'], 5: ['Mechanical Engineering'], 6: ['Initials only']};
+    // Mirrors the real Attendance Form template's choices (checked against the live template on 2026-12-03).
+    const dropdowns = {1: ['Yes - first submission', 'No - returning member'], 4: ['First', 'Second', 'Third', 'Fourth', 'Fifth+', 'Graduate', 'Other'], 5: ['Mechanical Engineering', 'Aerospace Engineering', 'Other'], 6: ['Full name', 'First name + last initial']};
     form.getItems = type => titles.map((name, i) => {
       const itemType = i === 8 ? types.LIST : dropdowns[i] ? types.MULTIPLE_CHOICE : types.TEXT;
       const typed = i === 8 ? originals[0].asListItem() : dropdowns[i] ? {getChoices:() => dropdowns[i].map(value => ({getValue: () => value}))} : {};
@@ -717,7 +718,7 @@ function practiceSelfTestHarness({badPoints = false, throwOnSubmit = false, impo
     function calculate(master, rawRows) {
       const registered = new Set(), eventsSeen = new Set(), totals = new Map(), issues = [];
       for (const row of rawRows) {
-        const member = row[2], first = row[3] === 'Yes', event = row[10].split(' - ')[0], key = member + '/' + event;
+        const member = row[2], first = /^Yes\b/.test(String(row[3])), event = row[10].split(' - ')[0], key = member + '/' + event;
         if (first) registered.add(member);
         if (!registered.has(member)) issues.push([member, event, 'MEMBER_NOT_FOUND; ', 'OPEN']);
         else if (eventsSeen.has(key)) issues.push([member, event, 'DUPLICATE_SUBMISSION; ', 'OPEN']);
