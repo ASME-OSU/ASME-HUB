@@ -1,4 +1,4 @@
-import { validateAnnualLinkDraft } from "./annual-link-draft.js?v=20261028a";
+import { validateAnnualLinkDraft } from "./annual-link-draft.js?v=20261203b";
 
 // A reviewable transfer file, never authorization or evidence of Google access.
 export function annualSettingsInput(handoff, settings, config = {}, extra = {}) {

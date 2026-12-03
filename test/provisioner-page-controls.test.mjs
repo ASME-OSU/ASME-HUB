@@ -21,7 +21,7 @@ function page({bound=false,configValue=config()}={}){
   get('year').value='2027-2028';get('mode').value='production';get('annualGoal').value='20';get('expected-run-key').value=bound?'run-key':'';get('expected-config-revision').value=bound?'revision':'';
   const document={getElementById:get,querySelectorAll:()=>[...elements.values()],createElement:()=>new Element()};
   function runner(success,failure){return new Proxy({}, {get(_,key){if(key==='withSuccessHandler')return fn=>runner(fn,failure);if(key==='withFailureHandler')return fn=>runner(success,fn);return (...args)=>{calls.push({name:key,args,success,failure});};}});}
-  const ctx=vm.createContext({document,google:{script:{run:runner()}},console,URL,Blob,setTimeout,navigator:{clipboard:{writeText:async()=>{}}}});vm.runInContext(script,ctx);
+  const ctx=vm.createContext({document,google:{script:{run:runner()}},console,URL,Blob,setTimeout,clearTimeout,navigator:{clipboard:{writeText:async()=>{}}}});vm.runInContext(script,ctx);
   const initial=calls.shift();assert.equal(initial.name,'getAnnualSetupConfig');assert.deepEqual(initial.args,['2027-2028','production']);initial.success(configValue);
   const next=()=>{assert.ok(calls.length,'expected HTML-service call');return calls.shift();};
   return {get,calls,next,ctx};
@@ -63,7 +63,9 @@ test('loading another year clears connection context and rejects stale config re
 });
 test('Google-hosted doGet escapes optional binding attributes and rejects incomplete or oversized bindings',()=>{
   const server=fs.readFileSync(new URL('../integrations/apps-script/transition-simple/ProvisionerWeb.gs',import.meta.url),'utf8');
-  const ctx=vm.createContext({asmeChapterActor_:()=>{},Session:{getActiveUser:()=>({getEmail:()=> 'asmeohiostate@gmail.com'})},asmeAnnualYear_:()=>({}),HtmlService:{createHtmlOutputFromFile:()=>({getContent:()=>html}),createHtmlOutput:content=>({content,setTitle(){return this;}})}});vm.runInContext(server,ctx);
+  const ctx=vm.createContext({asmeChapterActor_:()=>{},Session:{getActiveUser:()=>({getEmail:()=> 'asmeohiostate@gmail.com'})},HtmlService:{createHtmlOutputFromFile:()=>({getContent:()=>html}),createHtmlOutput:content=>({content,setTitle(){return this;}})}});
+  vm.runInContext(fs.readFileSync(new URL('../integrations/apps-script/transition-simple/AnnualProvisioner.gs',import.meta.url),'utf8'),ctx);
+  vm.runInContext(server,ctx);
   const injected='run\"><script>bad()</script>&$&';const output=ctx.doGet({parameter:{year:'2027-2028',mode:'production',expectedRunKey:injected,expectedConfigRevision:'revision\"<&'}}).content;
   assert.ok(output.includes('value="run&quot;&gt;&lt;script&gt;bad()&lt;/script&gt;&amp;$&amp;"'));assert.ok(!output.includes(injected));assert.ok(output.includes('value="revision&quot;&lt;&amp;"'));
   assert.throws(()=>ctx.doGet({parameter:{expectedRunKey:'only-key'}}),/incomplete/);assert.throws(()=>ctx.doGet({parameter:{expectedRunKey:'x'.repeat(701),expectedConfigRevision:'revision'}}),/too long/);assert.throws(()=>ctx.doGet({parameter:{expectedRunKey:'key',expectedConfigRevision:'x'.repeat(2001)}}),/too long/);

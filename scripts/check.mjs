@@ -59,6 +59,7 @@ for (const path of [
   "integrations/apps-script/transition-simple/SanityCheck.gs",
   "integrations/apps-script/transition-simple/TestCleanup.gs",
   "integrations/apps-script/transition-simple/ProvisionerWeb.gs",
+  "integrations/apps-script/transition-simple/PracticeSelfTest.gs",
   "integrations/apps-script/Code.gs.example",
   "integrations/apps-script/SettingsWriter.gs.example",
   "integrations/apps-script/FormDestinationValidator.gs.example",

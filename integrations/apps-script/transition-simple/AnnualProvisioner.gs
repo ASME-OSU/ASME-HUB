@@ -6,6 +6,7 @@
  */
 var ASME_ANNUAL_HEADERS=['academic_year','display_label','engagement_goal','attendance_sheet_url','leaderboard_tab','dashboard_json_url','attendance_form_url','points_master_url','calendar_page_url','calendar_ical_url','is_active','is_current','last_updated','status_note','event_metrics_tab','budget_tracker_url','budget_export_sheet_url','budget_export_sheet_tab','banking_url','fundraising_url'];
 var ASME_ANNUAL_TEMPLATES={pointsMaster:'1UXprLAnzUjlzaojb7BDYTN9Om25xPFRYGQZIyHQRG2M',attendanceForm:'1ofRiLS_WtQpH_poxU4blyKn7pZVriUWL8dsvfCJLLYA',pointsExport:'1CESQs6sY_WC9u0wonYq_CFraFFymtTJkh9SSv2DTXuY',budgetTracker:'1KMIkxLjNMRFilpicXIqePvy6XvZxgmJrRO3VT7DiCW8',budgetExport:'1vDHoouuaWX3NvdrflUiulesHU9z1JZ383_Tnu3Wqz-s'};
+var ASME_PRACTICE_SELF_TEST_YEAR='2098-2099';
 var ASME_ANNUAL_WORKSPACE_MODES = ['production', 'rehearsal'];
 var ASME_ANNUAL_WORKSPACE_PROPERTY = 'ANNUAL_PROVISIONER_CONFIG';
 function asmeAnnualWorkspaceConfig_(properties, mode) {
@@ -51,6 +52,32 @@ function asmeAnnualYear_(year,term){
   var match=/^(20\d{2}|21\d{2})-(20\d{2}|21\d{2}|2200)$/.exec(String(year));
   if(!match||+match[2]!==+match[1]+1||+match[1]>2199||term!=='Fall '+match[1])throw new Error('Use consecutive academic years and exact fall term, e.g. 2027-2028 / Fall 2027.');
   return {start:+match[1],end:+match[2],short:match[1]+'-'+match[2].slice(-2)};
+}
+function asmeRejectSelfTestYear_(year){
+  if(year===ASME_PRACTICE_SELF_TEST_YEAR)throw new Error('2098–2099 is reserved for the Practice self-test.');
+}
+function asmeAnnualArtifactPlan_(year,selfTest){
+  return [
+    ['annualFolder','ASME '+year+(selfTest?' (self-test) '+selfTest.slice(0,12):''),null,true],
+    ['attendanceFolder','Attendance','annualFolder',true],
+    ['pointsFolder','Points','annualFolder',true],
+    ['financeFolder','Finance','annualFolder',true],
+    ['communicationsFolder','Communications','annualFolder',true],
+    ['notesFolder','Transition Notes','annualFolder',true],
+    ['pointsMaster',year+' Points Master','pointsFolder',false],
+    ['attendanceForm',year+' Attendance Check-In','attendanceFolder',false],
+    ['pointsExport',year+' Points Export','pointsFolder',false],
+    ['budgetTracker',year+' Budget Tracker','financeFolder',false],
+    ['budgetExport',year+' Budget Export','financeFolder',false]
+  ];
+}
+function asmeAnnualFormUrlMatches_(url,form,selfTest){
+  if(!url)return false;
+  if(!selfTest)return FormApp.openByUrl(url).getId()===form.getId();
+  // A copied workbook can still contain an old Google URL. Never open that URL
+  // to find out which Form it points to during an unattended self-test.
+  var match=/^https:\/\/docs\.google\.com\/forms\/d\/(?:u\/\d+\/)?([\w-]+)(?:\/|[?#]|$)/.exec(url);
+  return !!match&&match[1]===form.getId()||url===form.getPublishedUrl();
 }
 function asmeAnnualDraftRow_(year,goal,links,ical,stamp){
   if(!Number.isInteger(goal)||goal<=0)throw new Error('Approved positive engagement goal required.');
@@ -181,7 +208,7 @@ function asmeAnnualRunKey_(year,rootFolderId,controlCenterId){
 function asmeVerifyCompletedAnnual_(state,master,form,year){
   var config=master.getSheetByName('Config'),response=master.getSheetByName(state.responseTab),proxy=master.getSheetByName('_Raw_Ingest');
   if(!config||[['B2',state.plan.fallTerm],['B3',year.short],['B5','TESTING'],['B7',state.responseTab],['B16',state.ids.attendanceForm]].some(function(pair){return config.getRange(pair[0]).getValue()!==pair[1];}))throw new Error('Completed annual Config changed; review it without rerunning setup.');
-  if(form.isAcceptingResponses()||form.getDestinationId()!==master.getId()||!response||!response.getFormUrl()||FormApp.openByUrl(response.getFormUrl()).getId()!==form.getId()||JSON.stringify(response.getRange(1,1,1,12).getValues()[0])!==JSON.stringify(ASME_RESPONSE_HEADERS))throw new Error('Completed annual Form binding or closed-intake state changed; no files were changed.');
+  if(form.isAcceptingResponses()||form.getDestinationId()!==master.getId()||!response||!response.getFormUrl()||!asmeAnnualFormUrlMatches_(response.getFormUrl(),form,state.selfTest)||JSON.stringify(response.getRange(1,1,1,12).getValues()[0])!==JSON.stringify(ASME_RESPONSE_HEADERS))throw new Error('Completed annual Form binding or closed-intake state changed; no files were changed.');
   if(!proxy||proxy.getRange('A1').getFormula()!==ASME_RAW_INGEST_FORMULA)throw new Error('Completed annual raw proxy changed; no files were changed.');
   [['pointsExport','pointsMaster'],['budgetExport','budgetTracker']].forEach(function(pair){var exportConfig=SpreadsheetApp.openById(state.ids[pair[0]]).getSheetByName('Config');if(!exportConfig||exportConfig.getRange('B1').getValue()!==state.ids[pair[1]])throw new Error('Completed annual export pointer changed; no files were changed.');});
   var budget=SpreadsheetApp.openById(state.ids.budgetTracker),setup=budget.getSheetByName('Setup & Lists'),dates=[year.start+'-08-01',year.end+'-07-31',year.start+'-08-01',year.start+'-12-31',year.end+'-01-01',year.end+'-05-31'];
@@ -189,19 +216,26 @@ function asmeVerifyCompletedAnnual_(state,master,form,year){
 }
 // Google may create the destination tab after setDestination returns. Poll only
 // the binding; do not replay provisioning or infer a tab from its display name.
-function asmeObserveResponseBinding_(master,form){
-  for(var attempt=0;attempt<30;attempt++){
+function asmeObserveResponseBinding_(master,form,selfTest){
+  var attempts=selfTest?1:30;
+  for(var attempt=0;attempt<attempts;attempt++){
     // Reopen the same workbook so each observation reads current sheet metadata.
-    var linked=SpreadsheetApp.openById(master.getId()).getSheets().filter(function(s){var url=s.getFormUrl();return url&&FormApp.openByUrl(url).getId()===form.getId();});
+    var linked=SpreadsheetApp.openById(master.getId()).getSheets().filter(function(s){var url=s.getFormUrl();return asmeAnnualFormUrlMatches_(url,form,selfTest);});
     if(linked.length===1)return linked;
     if(linked.length>1)throw new Error('More than one response tab is linked to this Form. Review the Form response destination in Google; no tab was guessed.');
-    if(attempt<29)Utilities.sleep(2000);
+    if(attempt<attempts-1)Utilities.sleep(2000);
   }
   throw new Error('Google response tab not uniquely observed yet; retry this same run. No name was guessed.');
 }
 function provisionAnnualYear(targetYear,fallTerm,annualAnswers,workspaceMode){
+  asmeRejectSelfTestYear_(targetYear);
+  return asmeProvisionAnnualYear_(targetYear,fallTerm,annualAnswers,workspaceMode);
+}
+// A self-test caller owns the script lock for this phase. Ordinary callers
+// still acquire their own lock and use the chapter's active Google account.
+function asmeProvisionAnnualYear_(targetYear,fallTerm,annualAnswers,workspaceMode,selfTest){
   var year=asmeAnnualYear_(targetYear,fallTerm),owner='asmeohiostate@gmail.com';
-  if(Session.getEffectiveUser().getEmail().toLowerCase()!==owner||Session.getActiveUser().getEmail().toLowerCase()!==owner)throw new Error('Run as the chapter Google account.');
+  if(Session.getEffectiveUser().getEmail().toLowerCase()!==owner||(!selfTest&&Session.getActiveUser().getEmail().toLowerCase()!==owner))throw new Error('Run as the chapter Google account.');
   var properties = PropertiesService.getScriptProperties();
   var mode = annualAnswers ? annualAnswers.mode : workspaceMode;
   if (!annualAnswers && mode === undefined) mode = asmeDefaultAnnualWorkspaceMode_(properties);
@@ -214,25 +248,28 @@ function provisionAnnualYear(targetYear,fallTerm,annualAnswers,workspaceMode){
   }
   if(!cfg.rootFolderId||!cfg.controlCenterId||cfg.rootFolderId===cfg.controlCenterId||cfg.rootFolderId==='125_HEyqM4T0lrSSuBfSzPT_o0B8kScHK'||Object.keys(ASME_ANNUAL_TEMPLATES).some(function(k){return [cfg.rootFolderId,cfg.controlCenterId].indexOf(ASME_ANNUAL_TEMPLATES[k])>=0;})||!Number.isInteger(cfg.engagementGoal)||cfg.engagementGoal<=0)throw new Error('Save the chapter workspace folder, Control Center and approved positive goal in Annual Setup first.');
   if(cfg.calendarIcalUrl && !/^https:\/\/[^\s]+$/.test(cfg.calendarIcalUrl))throw new Error('Calendar feed must be an HTTPS URL.');
-  var lock=LockService.getScriptLock();if(!lock.tryLock(30000))throw new Error('Annual setup is already running.');
+  var lock=selfTest?null:LockService.getScriptLock();if(lock&&!lock.tryLock(30000))throw new Error('Annual setup is already running.');
   var key=asmeAnnualRunKey_(targetYear,cfg.rootFolderId,cfg.controlCenterId),state;
   try{
-    asmeMigrateAnnualWorkspace_(properties);
+    if(!selfTest)asmeMigrateAnnualWorkspace_(properties);
     if (asmeAnnualConfigRevision_(asmeAnnualWorkspaceConfig_(properties, mode)) !== configRevision) throw new Error('Chapter setup changed while waiting. Reload the setup page before continuing.');
     asmeCheckWorkspacePurpose_(properties, cfg);
     var center=SpreadsheetApp.openById(cfg.controlCenterId),settings=center.getSheetByName('Hub_Settings_Public');
     if(!settings||JSON.stringify(settings.getRange(1,1,1,20).getValues()[0])!==JSON.stringify(ASME_ANNUAL_HEADERS)||settings.getRange(1,1,1,20).getFormulas()[0].some(Boolean)||settings.getLastRow()>1000)throw new Error('Control Center A:T must match exact 20-column schema.');
-    state=JSON.parse(properties.getProperty(key)||'{}');
+    var savedState=JSON.parse(properties.getProperty(key)||'{}');
+    if(selfTest&&(targetYear!==ASME_PRACTICE_SELF_TEST_YEAR||mode!=='rehearsal'||key!==selfTest.runKey||(Object.keys(savedState).length&&savedState.selfTest!==selfTest.token)))throw new Error('This reserved year does not belong to this Practice self-test.');
+    state=savedState;
     var plan={year:targetYear,fallTerm:fallTerm,rootFolderId:cfg.rootFolderId,controlCenterId:cfg.controlCenterId,engagementGoal:cfg.engagementGoal,calendarIcalUrl:cfg.calendarIcalUrl||''};
     // Reuse an older year-only record only for its exact saved configuration.
     // A different practice/production workspace keeps its own independent state.
     var migrateLegacy=false;
-    if(!Object.keys(state).length){var legacy=JSON.parse(properties.getProperty('ASME_SIMPLE_ANNUAL_'+targetYear)||'{}');if(JSON.stringify(legacy.plan)===JSON.stringify(plan)){state=legacy;migrateLegacy=true;}}
+    if(!selfTest&&!Object.keys(state).length){var legacy=JSON.parse(properties.getProperty('ASME_SIMPLE_ANNUAL_'+targetYear)||'{}');if(JSON.stringify(legacy.plan)===JSON.stringify(plan)){state=legacy;migrateLegacy=true;}}
     if(Object.keys(state).length && (JSON.stringify(state.plan)!==JSON.stringify(plan)||!state.ids||typeof state.ids!=='object'||Array.isArray(state.ids)||['new','draft_ready'].indexOf(state.phase)<0||typeof state.draftTimestamp!=='string'||isNaN(Date.parse(state.draftTimestamp))||new Date(state.draftTimestamp).toISOString()!==state.draftTimestamp))throw new Error('Existing run configuration changed or its saved receipt is invalid; reopen its original workspace and review the saved links before continuing.');
     if(!Object.keys(state).length)state={year:targetYear,rootFolderId:cfg.rootFolderId,plan:plan,ids:{},phase:'new',draftTimestamp:new Date().toISOString()};
     if (annualAnswers && Object.keys(state.ids || {}).length && ((!state.workspaceMode && annualAnswers.mode === 'production') || (state.workspaceMode && state.workspaceMode !== annualAnswers.mode))) throw new Error('These existing files are Practice or have an unconfirmed purpose. Use a separate reviewed Real handoff workspace.');
     if (!Object.keys(state.ids || {}).length) state.workspaceMode = cfg.workspaceMode || '';
     state.runKey=key;
+    if(selfTest)state.selfTest=selfTest.token;
     function save(){properties.setProperty(key,JSON.stringify(state));}
     function privateOwned(file){
       if(file.isTrashed())throw new Error('File/folder is in Google Drive Trash: '+file.getName()+'. Restore that same file/folder, then reopen the same year to resume.');
@@ -257,12 +294,14 @@ function provisionAnnualYear(targetYear,fallTerm,annualAnswers,workspaceMode){
       var source=isFolder?null:DriveApp.getFileById(ASME_ANNUAL_TEMPLATES[k]);
       var intent={key:k,name:name,parent:parent.getId(),source:isFolder?'folder':source.getId()};
       function validate(f){
+        if(selfTest&&selfTest.protectedIds.indexOf(f.getId())>=0)throw new Error('The self-test artifact matches a protected file.');
         privateOwned(f);
         if(Object.keys(ASME_ANNUAL_TEMPLATES).some(function(t){return f.getId()===ASME_ANNUAL_TEMPLATES[t];})||[cfg.rootFolderId,cfg.controlCenterId].indexOf(f.getId())>=0)throw new Error('Saved artifact points at a source or control file.');
         var parents=f.getParents(),found=false;while(parents.hasNext())if(parents.next().getId()===parent.getId())found=true;
         if(!found||f.getName()!==name||(!isFolder&&f.getMimeType()!==source.getMimeType()))throw new Error('Saved artifact identity changed: '+name);
         return f;
       }
+      if(selfTest&&state.ids[k]&&selfTest.protectedIds.indexOf(state.ids[k])>=0)throw new Error('The self-test artifact matches a protected file.');
       if(state.ids[k])return validate(isFolder?DriveApp.getFolderById(state.ids[k]):DriveApp.getFileById(state.ids[k]));
       var matches=isFolder?parent.getFoldersByName(name):parent.getFilesByName(name),found=[];while(matches.hasNext())found.push(matches.next());
       var pending=JSON.stringify(state.pending)===JSON.stringify(intent);
@@ -271,11 +310,11 @@ function provisionAnnualYear(targetYear,fallTerm,annualAnswers,workspaceMode){
       var f=validate(found[0]||(isFolder?parent.createFolder(name):source.makeCopy(name,parent)));
       state.ids[k]=f.getId();delete state.pending;save();return f;
     }
-    function folder(k,name,parent){return artifact(k,name,parent,true);}
-    function copy(k,name,parent){return artifact(k,name,parent,false);}
-    var annual=folder('annualFolder','ASME '+targetYear,root),att=folder('attendanceFolder','Attendance',annual),pts=folder('pointsFolder','Points',annual),fin=folder('financeFolder','Finance',annual);
-    folder('communicationsFolder','Communications',annual);folder('notesFolder','Transition Notes',annual);
-    copy('pointsMaster',targetYear+' Points Master',pts);copy('attendanceForm',targetYear+' Attendance Check-In',att);copy('pointsExport',targetYear+' Points Export',pts);copy('budgetTracker',targetYear+' Budget Tracker',fin);copy('budgetExport',targetYear+' Budget Export',fin);
+    var artifacts={};
+    asmeAnnualArtifactPlan_(targetYear,selfTest&&selfTest.token).forEach(function(spec){
+      artifacts[spec[0]]=artifact(spec[0],spec[1],spec[2]?artifacts[spec[2]]:root,spec[3]);
+    });
+    var annual=artifacts.annualFolder;
     var master=SpreadsheetApp.openById(state.ids.pointsMaster),form=FormApp.openById(state.ids.attendanceForm),config=master.getSheetByName('Config');
     if(existing.length && state.phase==='draft_ready'){
       var verifiedLinks={pointsMaster:'https://docs.google.com/spreadsheets/d/'+master.getId()+'/edit',pointsExport:'https://docs.google.com/spreadsheets/d/'+state.ids.pointsExport+'/edit',budgetTracker:'https://docs.google.com/spreadsheets/d/'+state.ids.budgetTracker+'/edit',budgetExport:'https://docs.google.com/spreadsheets/d/'+state.ids.budgetExport+'/edit',formRespondent:form.getPublishedUrl()};
@@ -289,7 +328,7 @@ function provisionAnnualYear(targetYear,fallTerm,annualAnswers,workspaceMode){
     if(!config||!master.getSheetByName('_Raw_Ingest')||master.getSheetByName('_Raw_Ingest').getRange('A1').getFormula()!==ASME_RAW_INGEST_FORMULA)throw new Error('Canonical raw proxy architecture is missing.');
     if(form.isAcceptingResponses())throw new Error('Copied Form is accepting responses; close and review it before retrying setup.');
     if(form.getResponses().length)throw new Error('Annual Form has responses; inspect the existing setup instead of reconfiguring.');
-    form.setAcceptingResponses(false);form.setTitle('ASME OSU Attendance '+targetYear);
+    form.setAcceptingResponses(false);form.setTitle('ASME OSU Attendance '+targetYear+(selfTest?' (self-test)':''));
     var destination=null;try{destination=form.getDestinationId();}catch(e){if(!/^(?:Exception: )?The form currently has no response destination\.$/.test(String(e.message)))throw e;}
     if(destination&&destination!==master.getId())throw new Error('Copied Form points at another workbook.');
     if(!destination){
@@ -298,7 +337,7 @@ function provisionAnnualYear(targetYear,fallTerm,annualAnswers,workspaceMode){
       // identities and the destination are retained for the one-time UI resume.
       throw new Error("Google response tab not uniquely observed yet; retry this same run. No name was guessed.");
     }
-    var linked=asmeObserveResponseBinding_(master,form);
+    var linked=asmeObserveResponseBinding_(master,form,selfTest);
     if(JSON.stringify(linked[0].getRange(1,1,1,12).getValues()[0])!==JSON.stringify(ASME_RESPONSE_HEADERS)||linked[0].getLastRow()>1)throw new Error('Observed response tab must have the exact twelve headers and no data.');
     config.getRange('B2').setValue(fallTerm);config.getRange('B3').setValue(year.short);config.getRange('B5').setValue('TESTING');config.getRange('B7').setValue(linked[0].getName());config.getRange('B16').setValue(form.getId());
     var proxy=master.getSheetByName('_Raw_Ingest');if(!proxy||proxy.getRange('A1').getFormula()!==ASME_RAW_INGEST_FORMULA)throw new Error('Canonical raw proxy architecture is missing.');
@@ -307,7 +346,7 @@ function provisionAnnualYear(targetYear,fallTerm,annualAnswers,workspaceMode){
     var budget=SpreadsheetApp.openById(state.ids.budgetTracker);SpreadsheetApp.openById(state.ids.budgetExport).getSheetByName('Config').getRange('B1').setValue(budget.getId());
     var setup=budget.getSheetByName('Setup & Lists');['B4','B5','B11','B12','B13','B14'].forEach(function(a,i){var dates=[year.start+'-08-01',year.end+'-07-31',year.start+'-08-01',year.start+'-12-31',year.end+'-01-01',year.end+'-05-31'];setup.getRange(a).setValue(Utilities.parseDate(dates[i],budget.getSpreadsheetTimeZone(),'yyyy-MM-dd'));});
     asmeAnnualCopyLabels_(master,budget,targetYear);
-    SpreadsheetApp.flush();asmeSyncEvents_(master);
+    SpreadsheetApp.flush();asmeSyncEvents_(master,selfTest?form:null);
     var url=function(id){return 'https://docs.google.com/spreadsheets/d/'+id+'/edit';};
     var links={pointsMaster:url(master.getId()),pointsExport:url(state.ids.pointsExport),budgetTracker:url(budget.getId()),budgetExport:url(state.ids.budgetExport),formRespondent:form.getPublishedUrl()};
     state.links=links;save();
@@ -318,5 +357,5 @@ function provisionAnnualYear(targetYear,fallTerm,annualAnswers,workspaceMode){
     SpreadsheetApp.flush();if(JSON.stringify(settings.getRange(rowNumber,1,1,20).getValues()[0])!==JSON.stringify(row))throw new Error('Draft readback failed; retry the same run to reconcile.');
     state.phase='draft_ready';state.responseTab=linked[0].getName();state.links=links;state.formEditUrl=form.getEditUrl();state.folderUrl=annual.getUrl();state.completedAt=state.completedAt||new Date().toISOString();state.checkedAt=new Date().toISOString();delete state.lastError;save();
     return {success:true,targetYear:targetYear,receipt:state,readableReceipt:asmeReadableAnnualReceipt_(state,rowNumber),next:'Connect automatic event updates and Check connections here, then open both exports and choose Allow access. Review real inputs; use Practice files for fictional scoring tests. Intake remains closed, TESTING, inactive and noncurrent.'};
-  }catch(e){if(state){state.lastError=String(e.message||e);try{properties.setProperty(key,JSON.stringify(state));}catch(ignore){/* Preserve the original failure; pending intent was saved first. */}}throw e;}finally{lock.releaseLock();}
+  }catch(e){if(state){state.lastError=String(e.message||e);try{properties.setProperty(key,JSON.stringify(state));}catch(ignore){/* Preserve the original failure; pending intent was saved first. */}}throw e;}finally{if(lock)lock.releaseLock();}
 }

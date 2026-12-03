@@ -5,7 +5,8 @@ import vm from 'node:vm';
 const html = fs.readFileSync(new URL('../integrations/apps-script/transition-simple/ProvisionerPage.html', import.meta.url), 'utf8');
 const script = html.match(/<script>([\s\S]*?)<\/script>/)[1];
 function page() {
-  const calls = [], elements = new Map(), downloads = [], urls = [];
+  const calls = [], selfTestCalls = [], elements = new Map(), downloads = [], urls = [], timers = new Map();
+  let timerId = 0;
   function element(tag = 'div') {
     return {tag, value:'', textContent:'', hidden:false, disabled:false, dataset:{}, children:[], handlers:{}, addEventListener(name, handler){this.handlers[name] = handler;}, append(child){this.children.push(child);}, replaceChildren(){this.children=[];}, click(){downloads.push(this);}, submit(){this.handlers.submit({preventDefault(){}});}};
   }
@@ -14,9 +15,14 @@ function page() {
   elements.get('mode').value='production';
   const runner = {withSuccessHandler(fn){this.success=fn;return this;},withFailureHandler(fn){this.failure=fn;return this;}};
   for (const method of ['getAnnualSetupConfig','saveAnnualSetupConfig','runAnnualSetup']) runner[method] = (arg,answers) => calls.push({method,arg,answers,success:runner.success,failure:runner.failure});
+  for (const method of ['getPracticeSelfTestStatus','runPracticeSelfTest']) {
+    runner[method] = (...args) => selfTestCalls.push({method,args,success:runner.success,failure:runner.failure});
+  }
   const document = {getElementById:id=>elements.get(id),querySelectorAll:()=>[...elements.values()].filter(e=>['input','select','button'].includes(e.tag)),createElement:tag=>element(tag)};
-  vm.runInNewContext(script,{document,google:{script:{run:runner}},Blob,URL:{createObjectURL:blob=>{urls.push(blob);return 'blob:receipt';},revokeObjectURL:()=>{}},setTimeout:fn=>fn()});
-  return {get:id=>elements.get(id),calls,downloads,urls};
+  vm.runInNewContext(script,{document,google:{script:{run:runner}},Blob,URL:{createObjectURL:blob=>{urls.push(blob);return 'blob:receipt';},revokeObjectURL:()=>{}},
+    setTimeout(fn, delay) { if (delay < 5000) return fn(); timers.set(++timerId, fn); return timerId; },
+    clearTimeout(id) { timers.delete(id); }});
+  return {get:id=>elements.get(id),calls,selfTestCalls,downloads,urls,timers};
 }
 const config = {rootFolderId:'root',controlCenterId:'center',engagementGoal:25,calendarIcalUrl:'',workspaceMode:'production'};
 test('setup page loads saved chapter fields, saves changes and blocks duplicate submissions',()=>{
@@ -103,4 +109,40 @@ test('setup page loads and edits the selected mode with its own defaults',()=>{
   assert.equal(p.get('create').disabled,false);assert.equal(p.get('rootFolderId').value,'practice-folder');
   p.get('workspaceMode').value='production';p.get('workspaceMode').handlers.change();
   assert.equal(p.calls[4].answers,'production');p.calls[4].success(config);assert.equal(p.get('rootFolderId').value,'root');
+});
+
+test('Practice alone offers the saved-workspace self-test and renders its last result', () => {
+  const p = page(), mode = p.get('workspaceMode');
+  const panel = p.get('practice-self-test'), run = p.get('run-practice-self-test');
+  p.calls[0].success(config);
+  assert.equal(panel.hidden, true);
+  assert.equal(p.selfTestCalls.length, 0);
+  mode.value = 'rehearsal';
+  mode.handlers.change();
+  p.calls[1].success({...config, workspaceMode:'rehearsal', configRevision:'practice-revision'});
+  assert.equal(panel.hidden, false);
+  p.selfTestCalls[0].success({running:false, last:null});
+  assert.equal(run.disabled, false);
+  run.handlers.click();
+  assert.deepEqual(p.selfTestCalls[1].args, ['rehearsal', 'practice-revision']);
+  assert.equal(run.disabled, true);
+  run.handlers.click();
+  assert.equal(p.selfTestCalls.length, 2);
+  p.selfTestCalls[1].success({running:true, last:null});
+  [...p.timers.values()][0]();
+  assert.equal(p.selfTestCalls[2].method, 'getPracticeSelfTestStatus');
+  p.selfTestCalls[2].success({running:false, last:{
+    at:'2026-12-03T21:10:00Z', elapsedSeconds:72, pass:false,
+    exportImports:'Export imports: not checked — new copies need Allow access by hand',
+    checks:[{label:'Annual connections are ready', pass:false, detail:'Google did not resolve the imports.'}]
+  }});
+  assert.match(p.get('practice-self-test-summary').textContent, /failed.*0 of 1.*4:10 PM Eastern \(72 s\)/);
+  assert.match(p.get('practice-self-test-checks').children[0].textContent, /Failed: Annual connections are ready/);
+  assert.equal(p.get('practice-self-test-export-imports').hidden, false);
+  assert.match(p.get('practice-self-test-export-imports').textContent, /Export imports: not checked/);
+  assert.equal(run.disabled, false);
+  mode.value = 'production';
+  mode.handlers.change();
+  assert.equal(panel.hidden, true);
+  assert.equal(p.timers.size, 0);
 });

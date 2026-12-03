@@ -6,6 +6,7 @@ function asmeProvisionerActor_() {
 function doGet(e) {
   asmeProvisionerActor_();
   var input = e && e.parameter || {}, year = String(input.year || ''), mode = input.mode === 'rehearsal' ? 'rehearsal' : 'production';
+  asmeRejectSelfTestYear_(year);
   if (year) asmeAnnualYear_(year, 'Fall ' + year.slice(0,4));
   var expectedRunKey=String(input.expectedRunKey||''),expectedConfigRevision=String(input.expectedConfigRevision||'');
   if(!!expectedRunKey!==!!expectedConfigRevision||expectedRunKey.length>700||expectedConfigRevision.length>2000)throw new Error('This connection link is incomplete or too long. Return to the Hub and check the selected year again.');
@@ -25,6 +26,7 @@ function doGet(e) {
 }
 function getAnnualSetupConfig(year, mode) {
   asmeProvisionerActor_();
+  asmeRejectSelfTestYear_(year);
   var parts = year ? asmeAnnualYear_(year, 'Fall ' + String(year).slice(0,4)) : null;
   var properties = PropertiesService.getScriptProperties();
   if (mode === undefined) mode = asmeDefaultAnnualWorkspaceMode_(properties);

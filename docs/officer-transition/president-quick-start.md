@@ -6,6 +6,8 @@ Use the Hub to get next year’s files ready and hand them to new officers. It w
 
 Use a laptop. Ask the outgoing President for the Hub password and handoff folder. Use Chrome’s **ASME** profile. Sign in only as [asmeohiostate@gmail.com](mailto:asmeohiostate@gmail.com). Try **Practice** first. [Open the Officer Hub](https://asme-osu.github.io/ASME-HUB/)
 
+Short on time? On the Annual Setup page, choose **Run practice self-test** for an automatic check.
+
 ## 1. Choose your year
 
 Choose **Transition to New Year → Open transition guide**. Below **Start here**, enter **2027** for **2027–2028**. Pick **Practice** or **Real handoff**, then **Continue to access check**. Open your folder in Google Drive. Tick the access box and choose **Continue to file setup**. Step 2 opens. Ask for help if access fails.
