@@ -602,7 +602,7 @@ test('backup validates chapter account, mode, identity, byte size and private Dr
   assert.throws(() => ctx.deleteTransitionBackup(backupYear, backupMode, 'attempt', {}), /Confirm the named/);
 });
 
-function practiceSelfTestHarness({badPoints = false, throwOnSubmit = false, importBlocked = false} = {}) {
+function practiceSelfTestHarness({badPoints = false, throwOnSubmit = false, importBlocked = false, swapLastTwo = false} = {}) {
   const h = harness();
   const ctx = h.ctx;
   const mode = 'rehearsal';
@@ -741,7 +741,9 @@ function practiceSelfTestHarness({badPoints = false, throwOnSubmit = false, impo
           if (throwOnSubmit && form.responses.length === 2) throw Error('submission rejected');
           const raw = destinationTab();
           form.responses.push({getId: randomUUID});
-          raw.values.push([new Date(), '', ...answers]);
+          // Google can write near-simultaneous responses out of order.
+          if (swapLastTwo && form.responses.length === 5) raw.values.splice(raw.values.length - 1, 0, [new Date(), '', ...answers]);
+          else raw.values.push([new Date(), '', ...answers]);
           calculate(h.books.get(form.destination), raw.values.slice(1));
         }
       };
@@ -815,6 +817,20 @@ test('Practice self-test reports incorrect points and still cleans up', () => {
   const out = h.finish();
   assert.equal(out.pass, false);
   for (const label of [/Member A/, /Member B/]) assert.equal(out.checks.find(check => label.test(check.label)).pass, false);
+  assert.equal(out.checks.at(-1).pass, true);
+  h.assertClean();
+});
+test('Practice self-test spaces out check-ins and flags records that arrive out of order', () => {
+  const h = practiceSelfTestHarness({swapLastTwo: true});
+  const sleeps = [];
+  h.ctx.Utilities.sleep = ms => sleeps.push(ms);
+  h.start();
+  const out = h.finish();
+  assert.ok(sleeps.filter(ms => ms >= 3000).length >= 4, JSON.stringify(sleeps));
+  assert.equal(out.pass, false);
+  const arrival = out.checks.find(check => /arrived/.test(check.label));
+  assert.equal(arrival.pass, false);
+  assert.match(arrival.detail, /out of order/);
   assert.equal(out.checks.at(-1).pass, true);
   h.assertClean();
 });

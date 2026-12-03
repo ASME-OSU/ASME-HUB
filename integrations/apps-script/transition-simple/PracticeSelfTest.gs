@@ -214,7 +214,7 @@ function asmePracticeTestAdvance_(properties, job, workspace) {
   }
   if (job.phase !== 'verify') throw new Error('Unknown self-test step.');
   var observed = asmePracticeTestObserve_(ctx);
-  if ((!observed.delivery || !observed.a || !observed.b || !observed.duplicate || !observed.missing) && ++job.attempts < 3) return true;
+  if ((!observed.delivery || !observed.ordered || !observed.a || !observed.b || !observed.duplicate || !observed.missing) && ++job.attempts < 3) return true;
   asmePracticeTestVerify_(job, ctx, observed);
   return false;
 }
@@ -430,7 +430,12 @@ function asmePracticeTestSubmit_(ctx) {
     if (publish) form.setPublished(true);
     assertPrivate();
     form.setAcceptingResponses(true);
-    responses.forEach(function(response) { response.submit(); });
+    // Space the submissions out. Google can write near-simultaneous responses to
+    // the sheet out of order, and scoring depends on row order (profile first).
+    responses.forEach(function(response, i) {
+      if (i) Utilities.sleep(3000);
+      response.submit();
+    });
   } finally {
     try { if (publish) form.setPublished(false); }
     finally { if (form.isAcceptingResponses()) form.setAcceptingResponses(false); }
@@ -458,6 +463,10 @@ function asmePracticeTestObserve_(ctx) {
       return row[0] === sample[0] && row[8] === choice && row[9] === 'MOCK self-test ' + (index + 1);
     }).length === 1;
   });
+  // Scoring reads rows in order, so the five records must land in the order sent.
+  var ordered = delivery && cases.every(function(sample, index) {
+    return deliveries[index][0] === sample[0] && deliveries[index][9] === 'MOCK self-test ' + (index + 1);
+  });
   var totals = asmePracticeTestTable_(ctx.master, 'Member Totals', ['name_number', 'annual_points']);
   function member(id, points) {
     var rows = totals && totals.filter(function(row) { return row[0] === id; });
@@ -470,7 +479,7 @@ function asmePracticeTestObserve_(ctx) {
         String(row[2]).split(';').some(function(reason) { return reason.trim() === code; });
     });
   }
-  return {delivery: delivery, a: member(ASME_PRACTICE_TEST_MEMBERS[0], 13),
+  return {delivery: delivery, ordered: ordered, a: member(ASME_PRACTICE_TEST_MEMBERS[0], 13),
     b: member(ASME_PRACTICE_TEST_MEMBERS[1], 8),
     duplicate: exception(ASME_PRACTICE_TEST_MEMBERS[0], 'DUPLICATE_SUBMISSION'),
     missing: exception(ASME_PRACTICE_TEST_MEMBERS[1], 'MEMBER_NOT_FOUND')};
@@ -483,7 +492,8 @@ function asmePracticeTestChoices_(ctx, rows) {
 }
 function asmePracticeTestVerify_(job, ctx, observation) {
   function record(id, pass, good, bad) { asmePracticeTestRecord_(job, id, pass, pass ? good : bad); }
-  record('arrival', observation.delivery, 'Found all five exact fictional records in the linked response sheet.', 'The linked sheet did not show all five expected records.');
+  record('arrival', observation.delivery && observation.ordered, 'Found all five exact fictional records, in order, in the linked response sheet.',
+    observation.delivery ? 'All five records arrived, but Google wrote them out of order, so the points checks below can’t be trusted. Run the self-test again.' : 'The linked sheet did not show all five expected records.');
   record('memberA', observation.a, 'The annual total was 13.', 'The expected total of 13 was missing or different.');
   record('memberB', observation.b, 'The annual total was 8.', 'The expected total of 8 was missing or different.');
   record('duplicate', observation.duplicate, 'The duplicate was flagged and open.', 'The expected open duplicate was missing.');
