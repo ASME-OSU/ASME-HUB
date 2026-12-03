@@ -125,21 +125,33 @@ function enableAnnualEventUpdates(input){
     return asmeAnnualReadinessReport_(ctx);
   }finally{lock.releaseLock();}
 }
-function asmeInstallAnnualEventUpdates_(ctx){
+function asmeInstallAnnualEventUpdates_(ctx,expectedTriggerUid){
   var record=asmeAnnualUpdatesRecord_(ctx),triggers=asmeAnnualManagedTriggers_(ctx.master.getId());
   if(triggers.length>1||triggers.some(function(t){return t.getEventType()!==ScriptApp.EventType.ON_EDIT;}))throw new Error('Conflicting automatic-update triggers exist. No trigger was removed.');
   if(triggers.length&&(!record||(!record.pending&&!record.triggerUid)||record.triggerUid&&record.triggerUid!==String(triggers[0].getUniqueId())))throw new Error('An unrecorded automatic-update trigger exists. No trigger was changed.');
-  // Sync is bounded to this saved annual binding; it never opens intake.
-  asmeSyncEvents_(ctx.master,ctx.state.selfTest?ctx.form:null);
-  if(!record)record={version:1,runKey:ctx.runKey,year:ctx.state.year,mode:ctx.state.workspaceMode,ids:ctx.state.ids,plan:ctx.state.plan,responseTab:ctx.state.responseTab};
-  if(!triggers.length){
-    if(ScriptApp.getProjectTriggers().length>=20)throw new Error('This chapter setup script has reached Google’s 20-trigger limit. Stop updates for a reviewed closed, retired year before connecting another year. No trigger was removed.');
-    record.pending=true;delete record.triggerUid;delete record.installedAt;delete record.lastObservedAt;ctx.properties.setProperty(ctx.registryKey,JSON.stringify(record));
-    ScriptApp.newTrigger('asmeAnnualEventsEdited').forSpreadsheet(ctx.master).onEdit().create();
+  if(expectedTriggerUid){
+    if(!ctx.state.selfTest||!record||!record.pending)throw new Error('The Practice self-test has no pending automatic-update installation.');
+    if(!triggers.length)return false;
+    if(String(triggers[0].getUniqueId())!==expectedTriggerUid)throw new Error('Google listed a different automatic-update trigger for the Practice self-test.');
+  }else{
+    // Sync is bounded to this saved annual binding; it never opens intake.
+    asmeSyncEvents_(ctx.master,ctx.state.selfTest?ctx.form:null);
+    if(!record)record={version:1,runKey:ctx.runKey,year:ctx.state.year,mode:ctx.state.workspaceMode,ids:ctx.state.ids,plan:ctx.state.plan,responseTab:ctx.state.responseTab};
+    var created;
+    if(!triggers.length){
+      if(ScriptApp.getProjectTriggers().length>=20)throw new Error('This chapter setup script has reached Google’s 20-trigger limit. Stop updates for a reviewed closed, retired year before connecting another year. No trigger was removed.');
+      record.pending=true;delete record.triggerUid;delete record.installedAt;delete record.lastObservedAt;ctx.properties.setProperty(ctx.registryKey,JSON.stringify(record));
+      created=ScriptApp.newTrigger('asmeAnnualEventsEdited').forSpreadsheet(ctx.master).onEdit().create();
+    }
+    triggers=asmeAnnualManagedTriggers_(ctx.master.getId());
+    if(triggers.length!==1||triggers[0].getEventType()!==ScriptApp.EventType.ON_EDIT){
+      var error=new Error('Automatic-update installation could not be read back uniquely. Retry Connect for this same year. No trigger was removed.');
+      if(created&&!triggers.length)error.pendingTriggerUid=String(created.getUniqueId());
+      throw error;
+    }
   }
-  triggers=asmeAnnualManagedTriggers_(ctx.master.getId());
-  if(triggers.length!==1||triggers[0].getEventType()!==ScriptApp.EventType.ON_EDIT)throw new Error('Automatic-update installation could not be read back uniquely. Retry Connect for this same year. No trigger was removed.');
   record.triggerUid=String(triggers[0].getUniqueId());record.installedAt=record.installedAt||new Date().toISOString();delete record.pending;delete record.lastError;delete record.stoppedAt;ctx.properties.setProperty(ctx.registryKey,JSON.stringify(record));
+  return true;
 }
 function stopAnnualEventUpdates(input){
   if(!input||input.confirmStop!==true)throw new Error('Confirm stopping automatic event updates for this closed, noncurrent year.');

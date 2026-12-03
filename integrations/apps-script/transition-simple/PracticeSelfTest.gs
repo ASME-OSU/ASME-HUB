@@ -177,7 +177,7 @@ function asmeContinuePracticeSelfTest_(event) {
       }
     } catch (error) {
       continueLater = false;
-      var check = {provision: 'setup', submit: 'submit', verify: 'arrival'}[job.phase];
+      var check = {provision: 'setup', submit: 'submit', verify: 'arrival', readiness: 'readiness', autoClose: 'autoClose'}[job.phase];
       if (check && !job.checks[check]) asmePracticeTestRecord_(job, check, false, 'Google could not finish this step: ' + String(error && error.message || error).slice(0, 200));
     } finally {
       if (!continueLater) asmePracticeTestFinish_(properties, job);
@@ -212,11 +212,20 @@ function asmePracticeTestAdvance_(properties, job, workspace) {
     job.phase = 'verify';
     return true;
   }
-  if (job.phase !== 'verify') throw new Error('Unknown self-test step.');
-  var observed = asmePracticeTestObserve_(ctx);
-  if ((!observed.delivery || !observed.ordered || !observed.a || !observed.b || !observed.duplicate || !observed.missing) && ++job.attempts < 3) return true;
-  asmePracticeTestVerify_(job, ctx, observed);
-  return false;
+  // Scoring, readiness and auto-close each get a fresh execution budget.
+  if (job.phase === 'verify') {
+    var observed = asmePracticeTestObserve_(ctx);
+    if ((!observed.delivery || !observed.ordered || !observed.a || !observed.b || !observed.duplicate || !observed.missing) && ++job.attempts < 3) return true;
+    asmePracticeTestVerify_(job, ctx, observed);
+    job.phase = 'readiness'; job.attempts = 0;
+    return true;
+  }
+  if (job.phase === 'readiness') return asmePracticeTestReadiness_(job, ctx);
+  if (job.phase === 'autoClose') {
+    asmePracticeTestAutoClose_(job, ctx);
+    return false;
+  }
+  throw new Error('Unknown self-test step.');
 }
 function asmePracticeTestState_(properties, job) {
   if (!/^[a-f0-9-]{36}$/i.test(job.token)) throw new Error('The saved self-test identity needs review.');
@@ -490,6 +499,12 @@ function asmePracticeTestChoices_(ctx, rows) {
   return JSON.stringify(target.item.getChoices().map(function(choice) { return choice.getValue(); })) ===
     JSON.stringify(asmeEventChoices_(rows));
 }
+function asmePracticeTestCheck_(job, id, runCheck, good, bad) {
+  var passed;
+  try { passed = runCheck(); }
+  catch (error) { passed = false; }
+  asmePracticeTestRecord_(job, id, passed, passed ? good : bad);
+}
 function asmePracticeTestVerify_(job, ctx, observation) {
   function record(id, pass, good, bad) { asmePracticeTestRecord_(job, id, pass, pass ? good : bad); }
   record('arrival', observation.delivery && observation.ordered, 'Found all five exact fictional records, in order, in the linked response sheet.',
@@ -498,26 +513,42 @@ function asmePracticeTestVerify_(job, ctx, observation) {
   record('memberB', observation.b, 'The annual total was 8.', 'The expected total of 8 was missing or different.');
   record('duplicate', observation.duplicate, 'The duplicate was flagged and open.', 'The expected open duplicate was missing.');
   record('missing', observation.missing, 'The missing profile was flagged and open.', 'The expected open missing-profile entry was missing.');
-  function check(id, fn, good, bad) {
-    try { record(id, fn(), good, bad); }
-    catch (error) { record(id, false, good, bad); }
-  }
-  check('sanity', function() {
+  asmePracticeTestCheck_(job, 'sanity', function() {
     var results = asmeSanityReport_(ctx.master, ctx.form).filter(function(result) { return !result.manual; });
     return results.length === 8 && results.every(function(result) { return result.pass; });
   }, 'The eight structural checks passed.', 'At least one structural check failed.');
-  try {
-    asmeInstallAnnualEventUpdates_(ctx);
-    var report = asmeAnnualReadinessReport_(ctx);
-    record('readiness', report.ready, 'The annual connections checked by the self-test passed.',
-      'Annual Readiness found an unresolved connection.');
-  } catch (error) { record('readiness', false, '', 'Google could not complete the connection check.'); }
-  var eventsSheet = ctx.master.getSheetByName('Events');
-  check('choices', function() {
-    var rows = asmeEventRows_(eventsSheet);
+  asmePracticeTestCheck_(job, 'choices', function() {
+    var rows = asmeEventRows_(ctx.master.getSheetByName('Events'));
     return asmeEventChoices_(rows).length === 2 && asmePracticeTestChoices_(ctx, rows);
   }, 'Both open, scored fictional events were listed in the Form.', 'The Form choices differed from the open, scored Events rows.');
-  check('autoClose', function() {
+}
+function asmePracticeTestReadiness_(job, ctx) {
+  var pending = job.readinessReadback;
+  try {
+    if (asmeInstallAnnualEventUpdates_(ctx, pending && pending.uid) === false) {
+      if (++job.attempts < 2) return true;
+      throw new Error(pending.detail);
+    }
+    var report = asmeAnnualReadinessReport_(ctx);
+    asmePracticeTestRecord_(job, 'readiness', report.ready, report.ready ?
+      'The annual connections checked by the self-test passed.' : 'Annual Readiness found an unresolved connection.');
+  } catch (error) {
+    var detail = String(error && error.message || error).slice(0, 200);
+    if (!pending && error && error.pendingTriggerUid) {
+      // Google acknowledged creation. Check the pending receipt in a fresh
+      // execution without trying to create another trigger.
+      job.readinessReadback = {uid: error.pendingTriggerUid, detail: detail};
+      return true;
+    }
+    asmePracticeTestRecord_(job, 'readiness', false, 'Google could not complete the connection check: ' + detail);
+  }
+  delete job.readinessReadback;
+  job.phase = 'autoClose';
+  return true;
+}
+function asmePracticeTestAutoClose_(job, ctx) {
+  asmePracticeTestCheck_(job, 'autoClose', function() {
+    var eventsSheet = ctx.master.getSheetByName('Events');
     var before = asmeEventRows_(eventsSheet), result = {};
     if (before[1][0] !== 'MOCK-SELF-PAST' || before[2][0] !== 'MOCK-SELF-FUTURE' ||
         before[1][8] !== true || before[2][8] !== true) return false;
