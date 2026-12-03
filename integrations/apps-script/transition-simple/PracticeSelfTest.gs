@@ -30,13 +30,41 @@ function asmePracticeTestSave_(properties, job) {
 function asmePracticeTestRecord_(job, id, pass, detail) {
   job.checks[id] = {pass: Boolean(pass), detail: detail};
 }
+// Plain-language steps shown while a run is in progress, in run order.
+var ASME_PRACTICE_TEST_STEPS = {
+  provision: 'Creating the private test year',
+  submit: 'Submitting five fictional check-ins',
+  verify: 'Waiting for the check-ins and checking points',
+  readiness: 'Checking annual connections',
+  autoClose: 'Testing auto-close',
+  cleanup: 'Cleaning up the test files'
+};
+var ASME_PRACTICE_TEST_CLEANUP_WINDOW = 3 * 60 * 1000;
 function asmePracticeTestStatus_(properties) {
-  var job = asmePracticeTestRead_(properties, ASME_PRACTICE_TEST_JOB);
-  return {
-    running: !!job && !job.needsCleanup && Date.now() < job.expires,
-    cleanupPending: !!job && (job.needsCleanup || Date.now() >= job.expires),
+  var job = asmePracticeTestRead_(properties, ASME_PRACTICE_TEST_JOB), now = Date.now();
+  var running = !!job && !job.needsCleanup && now < job.expires;
+  // Cleanup that started moments ago is still in progress, not stuck.
+  var finishing = !!job && !!job.needsCleanup && !!job.cleanupStarted && now - job.cleanupStarted < ASME_PRACTICE_TEST_CLEANUP_WINDOW;
+  var status = {
+    running: running,
+    finishing: finishing,
+    cleanupPending: !!job && !finishing && (job.needsCleanup || now >= job.expires),
     last: asmePracticeTestRead_(properties, ASME_PRACTICE_TEST_RESULT)
   };
+  if (running || finishing) {
+    var phase = finishing ? 'cleanup' : job.phase, steps = Object.keys(ASME_PRACTICE_TEST_STEPS);
+    status.progress = {
+      step: ASME_PRACTICE_TEST_STEPS[phase] || 'Working',
+      stepNumber: steps.indexOf(phase) + 1,
+      stepCount: steps.length,
+      elapsedSeconds: Math.max(0, Math.round((now - job.started) / 1000)),
+      checkCount: Object.keys(ASME_PRACTICE_TEST_CHECKS).length,
+      done: Object.keys(ASME_PRACTICE_TEST_CHECKS).filter(function(id) { return job.checks[id]; }).map(function(id) {
+        return {label: ASME_PRACTICE_TEST_CHECKS[id], pass: job.checks[id].pass, detail: job.checks[id].detail};
+      })
+    };
+  }
+  return status;
 }
 function getPracticeSelfTestStatus(mode) {
   asmeProvisionerActor_();
@@ -330,6 +358,7 @@ function asmePracticeTestCleanup_(properties, job) {
 }
 function asmePracticeTestFinish_(properties, job) {
   job.needsCleanup = true;
+  job.cleanupStarted = Date.now();
   asmePracticeTestSave_(properties, job);
   var clean = false;
   try {
@@ -352,6 +381,11 @@ function asmePracticeTestFinish_(properties, job) {
     exportImports: 'Export imports: not checked — new copies need Allow access by hand'
   }));
   if (clean) properties.deleteProperty(ASME_PRACTICE_TEST_JOB);
+  else {
+    // Show "needs cleanup" straight away instead of "cleaning up".
+    delete job.cleanupStarted;
+    asmePracticeTestSave_(properties, job);
+  }
   return clean;
 }
 

@@ -142,7 +142,7 @@ test("the President can save the missing Practice workspace without changing the
   await setup.getByRole("button", { name: "Save workspace" }).click();
   await expect(setup.locator("#status")).toHaveText("Ready. Check the year and member goal.");
   await selfTest.click();
-  await expect(setup.getByText("Last self-test: passed 1 of 1, Dec 3, 4:10 PM Eastern (72 s)")).toBeVisible();
+  await expect(setup.getByText("Last self-test: passed 1 of 1, Dec 3, 4:10 PM Eastern (took 1 min 12 s)")).toBeVisible();
   await expect(setup.getByText(/Passed: Test files and settings cleared/)).toBeVisible();
   await expect(setup.getByText("Export imports: not checked — new copies need Allow access by hand")).toBeVisible();
   await purpose.selectOption("production");

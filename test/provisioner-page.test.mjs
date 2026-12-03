@@ -5,7 +5,7 @@ import vm from 'node:vm';
 const html = fs.readFileSync(new URL('../integrations/apps-script/transition-simple/ProvisionerPage.html', import.meta.url), 'utf8');
 const script = html.match(/<script>([\s\S]*?)<\/script>/)[1];
 function page() {
-  const calls = [], selfTestCalls = [], elements = new Map(), downloads = [], urls = [], timers = new Map();
+  const calls = [], selfTestCalls = [], elements = new Map(), downloads = [], urls = [], timers = new Map(), intervals = new Map();
   let timerId = 0;
   function element(tag = 'div') {
     return {tag, value:'', textContent:'', hidden:false, disabled:false, dataset:{}, children:[], handlers:{}, addEventListener(name, handler){this.handlers[name] = handler;}, append(child){this.children.push(child);}, replaceChildren(){this.children=[];}, click(){downloads.push(this);}, submit(){this.handlers.submit({preventDefault(){}});}};
@@ -21,8 +21,10 @@ function page() {
   const document = {getElementById:id=>elements.get(id),querySelectorAll:()=>[...elements.values()].filter(e=>['input','select','button'].includes(e.tag)),createElement:tag=>element(tag)};
   vm.runInNewContext(script,{document,google:{script:{run:runner}},Blob,URL:{createObjectURL:blob=>{urls.push(blob);return 'blob:receipt';},revokeObjectURL:()=>{}},
     setTimeout(fn, delay) { if (delay < 5000) return fn(); timers.set(++timerId, fn); return timerId; },
-    clearTimeout(id) { timers.delete(id); }});
-  return {get:id=>elements.get(id),calls,selfTestCalls,downloads,urls,timers};
+    clearTimeout(id) { timers.delete(id); },
+    setInterval(fn) { intervals.set(++timerId, fn); return timerId; },
+    clearInterval(id) { intervals.delete(id); }});
+  return {get:id=>elements.get(id),calls,selfTestCalls,downloads,urls,timers,intervals};
 }
 const config = {rootFolderId:'root',controlCenterId:'center',engagementGoal:25,calendarIcalUrl:'',workspaceMode:'production'};
 test('setup page loads saved chapter fields, saves changes and blocks duplicate submissions',()=>{
@@ -136,7 +138,7 @@ test('Practice alone offers the saved-workspace self-test and renders its last r
     exportImports:'Export imports: not checked — new copies need Allow access by hand',
     checks:[{label:'Annual connections are ready', pass:false, detail:'Google did not resolve the imports.'}]
   }});
-  assert.match(p.get('practice-self-test-summary').textContent, /failed.*0 of 1.*4:10 PM Eastern \(72 s\)/);
+  assert.match(p.get('practice-self-test-summary').textContent, /failed.*0 of 1.*4:10 PM Eastern \(took 1 min 12 s\)/);
   assert.match(p.get('practice-self-test-checks').children[0].textContent, /Failed: Annual connections are ready/);
   assert.equal(p.get('practice-self-test-export-imports').hidden, false);
   assert.match(p.get('practice-self-test-export-imports').textContent, /Export imports: not checked/);
@@ -145,4 +147,44 @@ test('Practice alone offers the saved-workspace self-test and renders its last r
   mode.handlers.change();
   assert.equal(panel.hidden, true);
   assert.equal(p.timers.size, 0);
+});
+
+test('A running Practice self-test shows its step, time so far and finished checks until cleanup ends', () => {
+  const p = page(), mode = p.get('workspaceMode'), run = p.get('run-practice-self-test');
+  p.calls[0].success(config);
+  mode.value = 'rehearsal';
+  mode.handlers.change();
+  p.calls[1].success({...config, workspaceMode:'rehearsal', configRevision:'practice-revision'});
+  const progress = (step, stepNumber, elapsedSeconds, done) => ({step, stepNumber, stepCount:6, elapsedSeconds, checkCount:13, done});
+  p.selfTestCalls[0].success({running:true, last:{at:'2026-12-03T21:10:00Z', elapsedSeconds:600, pass:true, checks:[]},
+    progress: progress('Waiting for the check-ins and checking points', 3, 252, [
+      {label:'Private test year created', pass:true, detail:'Made the files.'},
+      {label:'Five fictional check-ins submitted', pass:true, detail:'Sent five.'}])});
+  assert.equal(p.get('practice-self-test-status').textContent, 'Step 3 of 6: Waiting for the check-ins and checking points…');
+  assert.equal(p.get('practice-self-test-elapsed').hidden, false);
+  assert.match(p.get('practice-self-test-elapsed').textContent, /^Running for 4 min 1[2-3] s\. A full test usually takes about 10 minutes\.$/);
+  assert.equal(p.get('practice-self-test-summary').textContent, 'Checks finished so far: 2 of 13');
+  assert.deepEqual(p.get('practice-self-test-checks').children.map(item => item.textContent),
+    ['Passed: Private test year created. Made the files.', 'Passed: Five fictional check-ins submitted. Sent five.']);
+  assert.equal(p.intervals.size, 1);
+  assert.equal(run.disabled, true);
+
+  // Cleanup in progress is not "stuck": keep polling and keep the clock.
+  [...p.timers.values()][0]();
+  p.selfTestCalls[1].success({running:false, finishing:true, cleanupPending:false, last:null,
+    progress: progress('Cleaning up the test files', 6, 700, [])});
+  assert.match(p.get('practice-self-test-status').textContent, /^Step 6 of 6: Cleaning up/);
+  assert.match(p.get('practice-self-test-elapsed').textContent, /11 min 40 s\. This is taking longer than usual/);
+  assert.equal(p.intervals.size, 1);
+  assert.equal(p.timers.size, 1);
+
+  [...p.timers.values()][0]();
+  p.selfTestCalls[2].success({running:false, finishing:false, cleanupPending:false, last:{
+    at:'2026-12-03T21:22:00Z', elapsedSeconds:721, pass:true,
+    checks:[{label:'Test files and settings cleared', pass:true, detail:'Verified.'}]}});
+  assert.match(p.get('practice-self-test-summary').textContent, /^Last self-test: passed 1 of 1.*\(took 12 min 01 s\)$/);
+  assert.equal(p.get('practice-self-test-elapsed').hidden, true);
+  assert.equal(p.intervals.size, 0);
+  assert.equal(p.timers.size, 0);
+  assert.equal(run.disabled, false);
 });
