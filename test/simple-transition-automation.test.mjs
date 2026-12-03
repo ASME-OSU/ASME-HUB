@@ -811,6 +811,91 @@ test('Practice self-test still fails readiness when a non-import check fails', (
   assert.equal(out.checks.at(-1).pass, true);
   h.assertClean();
 });
+test('Practice readiness confirms a delayed event trigger in a fresh execution without creating it twice', () => {
+  const h = practiceSelfTestHarness();
+  let execution = 0, installedOn = 0, installations = 0;
+  const observedOn = {};
+  for (const [step, method] of [
+    ['scoring', 'asmePracticeTestObserve_'],
+    ['readiness', 'asmeAnnualReadinessReport_'],
+    ['autoClose', 'asmeNightlyWorkbook_']
+  ]) {
+    const original = h.ctx[method];
+    h.ctx[method] = (...args) => { observedOn[step] = execution; return original(...args); };
+  }
+  const script = h.ctx.ScriptApp;
+  const create = script.newTrigger;
+  script.newTrigger = handler => {
+    const builder = create(handler);
+    if (handler !== 'asmeAnnualEventsEdited') return builder;
+    const saveTrigger = builder.create;
+    builder.create = () => {
+      installedOn = execution;
+      installations++;
+      return saveTrigger();
+    };
+    return builder;
+  };
+  const list = script.getProjectTriggers;
+  script.getProjectTriggers = () => list().filter(trigger =>
+    trigger.getHandlerFunction() !== 'asmeAnnualEventsEdited' || execution > installedOn);
+  h.start();
+  for (let i = 0; h.getJob() && i < 15; i++) {
+    execution++;
+    h.advance();
+  }
+  assert.equal(h.result().pass, true, JSON.stringify(h.result().checks.filter(check => !check.pass)));
+  assert.equal(installations, 1);
+  assert.ok(observedOn.scoring < installedOn && installedOn < observedOn.readiness && observedOn.readiness < observedOn.autoClose);
+  h.assertClean();
+});
+test('Practice readiness displays the bounded exception and still checks auto-close and cleanup', () => {
+  const h = practiceSelfTestHarness();
+  const message = 'The test trigger service refused the request. ' + 'x'.repeat(210);
+  h.ctx.asmeAnnualReadinessReport_ = () => { throw new Error(message); };
+  h.start();
+  const out = h.finish();
+  const readiness = out.checks.find(check => /connections/.test(check.label));
+  assert.equal(readiness.pass, false);
+  assert.equal(readiness.detail, 'Google could not complete the connection check: ' + message.slice(0, 200));
+  assert.equal(out.checks.find(check => /Auto-close/.test(check.label)).pass, true);
+  assert.equal(out.checks.at(-1).pass, true);
+  h.assertClean();
+});
+test('Practice gives up on an absent trigger after two readbacks and never installs a second one', () => {
+  const h = practiceSelfTestHarness();
+  const script = h.ctx.ScriptApp;
+  const create = script.newTrigger;
+  let installs = 0;
+  script.newTrigger = handler => {
+    const builder = create(handler);
+    if (handler === 'asmeAnnualEventsEdited') {
+      const createTrigger = builder.create;
+      builder.create = () => {
+        installs++;
+        const trigger = createTrigger();
+        script.deleteTrigger(trigger);
+        return trigger;
+      };
+    }
+    return builder;
+  };
+  let retries = 0;
+  const install = h.ctx.asmeInstallAnnualEventUpdates_;
+  h.ctx.asmeInstallAnnualEventUpdates_ = (context, expectedTriggerUid) => {
+    if (expectedTriggerUid) retries++;
+    return install(context, expectedTriggerUid);
+  };
+  h.start();
+  const out = h.finish();
+  assert.equal(installs, 1);
+  assert.equal(retries, 2);
+  const readiness = out.checks.find(check => /connections/.test(check.label));
+  assert.equal(readiness.pass, false);
+  assert.match(readiness.detail, /Google could not complete the connection check: Automatic-update installation could not be read back/);
+  assert.equal(out.checks.find(check => /Auto-close/.test(check.label)).pass, true);
+  h.assertClean();
+});
 test('Practice self-test reports incorrect points and still cleans up', () => {
   const h = practiceSelfTestHarness({badPoints: true});
   h.start();
@@ -840,9 +925,8 @@ test('Practice cleanup preserves a reserved-year row that contains unrelated dat
   h.advance();
   h.advance();
   h.settings.getRange('U2').setValue('A separate Practice note');
-  h.advance();
-  h.advance();
-  assert.equal(h.result().checks.at(-1).pass, false);
+  const out = h.finish();
+  assert.equal(out.checks.at(-1).pass, false);
   assert.equal(h.settings.getRange('U2').getValue(), 'A separate Practice note');
   assert.ok(!h.writes.some(write => write.startsWith('delete row:')));
 });
