@@ -368,9 +368,7 @@ body[data-theme="dark"] .transition-dialog {
 .transition-answer-button[data-answer="passed"][aria-pressed="true"] { border-color: var(--flow-success-fg); background: var(--flow-success-fg); color: var(--flow-success-bg); }
 .transition-answer-button[data-answer="unable"][aria-pressed="true"] { border-color: var(--flow-warning-fg); background: var(--flow-warning-bg); color: var(--flow-warning-fg); }
 .transition-answer-button[data-answer="skipped"][aria-pressed="true"] { border-color: var(--flow-secondary); background: var(--flow-idle-bg); color: var(--flow-text); }
-.transition-answer-more { margin-top: 10px; }
-.transition-answer-more > summary { color: var(--flow-secondary); font-size: 12px; font-weight: 600; cursor: pointer; }
-.transition-answer-more .transition-check-control { margin-top: 8px; }
+.transition-answer-state { margin: 10px 0 0; padding: 8px 12px; border-radius: 8px; background: var(--flow-warning-bg); color: var(--flow-warning-fg); font-size: 13px; line-height: 1.5; }
 .transition-answer-card + .transition-evidence-details { margin-top: 6px; }
 @media (max-width: 640px) {
   .transition-answer-buttons { display: grid; grid-template-columns: 1fr; }

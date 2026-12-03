@@ -1930,7 +1930,7 @@ if (section) {
       };
       select.addEventListener("change", recordCheck);
       label.append(select);
-      // Steps 3–5: three big answers; the full list of results stays under "Other answers".
+      // Steps 3–5: only three answers. Other saved states (Check again, Needs fixing) show as a short note.
       let answerCard = null;
       if (!step2Help && step.id !== "T01") {
         answerCard = node("div", "transition-answer-card");
@@ -1947,9 +1947,14 @@ if (section) {
           choices.append(answer);
         }
         answerCard.append(choices);
-        const more = node("details", "transition-answer-more"); more.append(node("summary", "", "Other answers"), label);
-        more.open = !["not_checked", "passed", "unable", "skipped"].includes(checkOf(check.id));
-        answerCard.append(more);
+        const stateNotes = {
+          needs_recheck: "Check again: something changed after you answered. Look again, then choose an answer.",
+          failed: "Marked earlier as needing a fix. Once it’s fixed choose ✓ Done, or choose Need help.",
+          checking: "Marked earlier as being checked. Choose an answer when you’re done."
+        };
+        if (stateNotes[checkOf(check.id)]) answerCard.append(node("p", "transition-answer-state", stateNotes[checkOf(check.id)]));
+        // The full results control stays in the page (hidden) so saved answers and tests keep working.
+        label.hidden = true; answerCard.append(label);
         answerCard.dataset.state = checkOf(check.id);
       }
       if (step2Help) label.hidden = !hasAnnualFiles;
@@ -1991,8 +1996,8 @@ if (section) {
     const firstAnswer = card.querySelector(".transition-answer-card");
     if (firstAnswer) {
       const skipNote = node("p", "transition-skip-note", "“Doesn’t apply” asks for a short reason. It isn’t saved until you add one.");
-      const more = firstAnswer.querySelector(".transition-answer-more");
-      if (more?.before) more.before(skipNote); else firstAnswer.append(skipNote);
+      const buttons = firstAnswer.querySelector(".transition-answer-buttons");
+      if (buttons?.after) buttons.after(skipNote); else firstAnswer.append(skipNote);
     }
     const control = node("label", "transition-status-control", "Step result");
     const select = node("select");
