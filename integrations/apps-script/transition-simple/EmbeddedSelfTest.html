@@ -12,7 +12,7 @@
       const origin = 'https://asme-osu.github.io', channel = 'asme-practice-self-test-v1';
       const mode = document.getElementById('mode').value, nonce = document.getElementById('nonce').value;
       const status = document.getElementById('status');
-      let revision = '', ready = false, started = false;
+      let revision = '', ready = false, started = false; // blocks a double start while one request is in flight
       const send = (type, payload = {}) => window.top.postMessage({channel, nonce, mode, type, ...payload}, origin);
       const message = error => error && typeof error.message === 'string' ? error.message.replace(/^Error: /, '').slice(0, 500) : 'Google could not reach the Practice self-test. Try again in a minute.';
       function reply(requestId) {
@@ -31,7 +31,7 @@
         } else if (data.type === 'run' && !started) {
           started = true;
           status.textContent = 'Starting the Practice self-test…';
-          google.script.run.withSuccessHandler(done.ok).withFailureHandler(error => { started = false; done.fail(error); }).runPracticeSelfTest(mode, revision);
+          google.script.run.withSuccessHandler(result => { started = false; done.ok(result); }).withFailureHandler(error => { started = false; done.fail(error); }).runPracticeSelfTest(mode, revision);
         }
       });
       if (mode !== 'rehearsal' || !/^[a-f0-9]{64}$/.test(nonce)) { status.textContent = 'Open the Practice self-test from the Hub.'; return; }

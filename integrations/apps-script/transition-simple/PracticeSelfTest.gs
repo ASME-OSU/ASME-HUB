@@ -20,6 +20,8 @@ var ASME_PRACTICE_TEST_CHECKS = {
   autoClose: 'Auto-close closes only the past event',
   cleanup: 'Test files and settings cleared'
 };
+// Bumped when the set or meaning of checks changes, so the Hub can tell results apart.
+var ASME_PRACTICE_TEST_VERSION = 2;
 var ASME_PRACTICE_TEST_MEMBERS = ['mockselftesta.999', 'mockselftestb.999'];
 
 function asmePracticeTestRead_(properties, key) {
@@ -55,6 +57,7 @@ function asmePracticeTestStatus_(properties) {
   if (running || finishing) {
     var phase = finishing ? 'cleanup' : job.phase, steps = Object.keys(ASME_PRACTICE_TEST_STEPS);
     status.progress = {
+      runId: job.runId || '',
       step: ASME_PRACTICE_TEST_STEPS[phase] || 'Working',
       stepNumber: steps.indexOf(phase) + 1,
       stepCount: steps.length,
@@ -166,7 +169,8 @@ function runPracticeSelfTest(mode, revision) {
     if (asmePracticeTestRows_(workspace.settings).length) throw new Error('The Practice settings sheet already contains the reserved self-test year.');
     if (ScriptApp.getProjectTriggers().length > 17) throw new Error('Google has too few free trigger slots to run the self-test and guarantee cleanup.');
     var now = Date.now(), cfg = workspace.cfg;
-    var job = {token: Utilities.getUuid(), rootId: cfg.rootFolderId, centerId: cfg.controlCenterId,
+    // runId is shown to the Hub so it can credit only the run it started; token stays private.
+    var job = {token: Utilities.getUuid(), runId: Utilities.getUuid(), rootId: cfg.rootFolderId, centerId: cfg.controlCenterId,
       revision: revision, runKey: asmeAnnualRunKey_(ASME_PRACTICE_SELF_TEST_YEAR, cfg.rootFolderId, cfg.controlCenterId),
       phase: 'provision', attempts: 0, expires: now + 9 * 60 * 1000, started: now, checks: {}};
     asmePracticeTestRecord_(job, 'preclean', true, old ? 'Cleaned up the interrupted test.' : 'No earlier test needed cleanup.');
@@ -410,6 +414,7 @@ function asmePracticeTestFinish_(properties, job) {
   });
   var completed = Date.now();
   properties.setProperty(ASME_PRACTICE_TEST_RESULT, JSON.stringify({
+    runId: job.runId || '', testVersion: ASME_PRACTICE_TEST_VERSION,
     at: new Date(completed).toISOString(), elapsedSeconds: Math.round((completed - job.started) / 1000),
     pass: checks.every(function(check) { return check.pass; }), checks: checks,
     exportImports: 'Export imports: not checked — new copies need Allow access by hand'
@@ -561,27 +566,31 @@ function asmePracticeTestObserve_(ctx) {
     duplicate: exception(ASME_PRACTICE_TEST_MEMBERS[0], 'DUPLICATE_SUBMISSION'),
     missing: exception(ASME_PRACTICE_TEST_MEMBERS[1], 'MEMBER_NOT_FOUND')};
 }
-// Response-like tabs other than the linked one: Google's "Form Responses N"
-// names, or any tab Google reports as linked to a Form. Returns name → rows.
+// Raw response tabs other than the linked one, keyed by sheet ID (so a
+// rename can't hide a change): Google's "Form Responses N" names or any tab
+// linked to a Form, hidden ones included. _Raw_Ingest mirrors the linked tab
+// by design, so it's skipped. Each tab is fingerprinted by its full contents.
 function asmePracticeTestResponseTabs_(master, linked) {
   var tabs = {};
   master.getSheets().forEach(function(sheet) {
     var name = sheet.getName(), formUrl = null;
-    if (name === linked) return;
+    if (name === linked || name === '_Raw_Ingest') return;
     try { formUrl = sheet.getFormUrl(); } catch (error) { formUrl = null; }
-    if (/^Form Responses(?: \d+)?$/i.test(name) || formUrl) tabs[name] = sheet.getLastRow();
+    if (!/^Form Responses(?: \d+)?$/i.test(name) && !formUrl) return;
+    var text = JSON.stringify(sheet.getDataRange().getValues());
+    tabs[String(sheet.getSheetId())] = Utilities.base64Encode(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, text, Utilities.Charset.UTF_8));
   });
   return tabs;
 }
 function asmePracticeTestResponseTabCheck_(job, ctx, observed) {
   var before = job.responseBaseline, linked = ctx.state.responseTab;
   asmePracticeTestCheck_(job, 'responseTab', function() {
-    if (!before || !observed.delivery) return false;
+    if (!before || !observed.delivery || !observed.ordered) return false;
     var after = asmePracticeTestResponseTabs_(ctx.master, linked);
-    var names = Object.keys(before);
-    return Object.keys(after).length === names.length && names.every(function(name) { return after[name] === before[name]; });
-  }, 'Only the linked tab (' + linked + ') received the five records; ' + Object.keys(before || {}).length + ' other response tabs stayed unchanged.',
-    'Another response tab changed, or the five records did not arrive in the linked tab (' + linked + ').');
+    var ids = Object.keys(before);
+    return Object.keys(after).length === ids.length && ids.every(function(id) { return after[id] === before[id]; });
+  }, 'Only the linked tab (' + linked + ') received the five records; ' + Object.keys(before || {}).length + ' other response tabs stayed exactly the same.',
+    'Another response tab changed, or the five records did not arrive in order in the linked tab (' + linked + ').');
 }
 function asmePracticeTestChoices_(ctx, rows) {
   var target = asmeEventSyncTarget_(ctx.master, ctx.form);

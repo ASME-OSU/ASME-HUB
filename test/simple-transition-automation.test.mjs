@@ -1,3 +1,4 @@
+import {createHash} from 'node:crypto';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
@@ -12,7 +13,7 @@ function harness(){
   const iter=a=>{let i=0;return {hasNext:()=>i<a.length,next:()=>a[i++]};};
   class Sheet{
     constructor(name,values=[],formulas=[],maxRows=1000){this.name=name;this.values=clone(values);this.formulas=clone(formulas);this.maxRows=maxRows;this.protected=true;this.formUrl=null;}
-    getName(){return this.name;} getLastRow(){return Math.max(1,...[this.values,this.formulas].flatMap(grid=>grid.map((r,i)=>r?.some(v=>v!==''&&v!==undefined)?i+1:0)));} getMaxRows(){return this.maxRows;} getMaxColumns(){return 20;} getFormUrl(){return this.formUrl;}
+    getName(){return this.name;} getLastRow(){return Math.max(1,...[this.values,this.formulas].flatMap(grid=>grid.map((r,i)=>r?.some(v=>v!==''&&v!==undefined)?i+1:0)));} getMaxRows(){return this.maxRows;} getMaxColumns(){return 20;} getFormUrl(){return this.formUrl;} getSheetId(){return this.sheetId??=(Sheet.nextId=(Sheet.nextId||0)+1);}
     insertRowsAfter(_,n){writes.push('resize');this.maxRows+=n;}
     deleteRow(row){writes.push(`delete row:${this.name}:${row}`);this.values.splice(row-1,1);this.formulas.splice(row-1,1);this.maxRows--;}
     getProtections(){return this.protected?[{isWarningOnly:()=>this.protected==='warning'}]:[];}
@@ -49,7 +50,7 @@ function harness(){
   }
   function book(id,sheets){const b={id,sheets:new Map(sheets.map(s=>[s.name,s])),getId:()=>id,getSheetByName:n=>b.sheets.get(n),getSheets:()=>{const list=[...b.sheets.values()];if(observationDelay>0&&list.some(s=>s.formUrl)){observationDelay--;return list.filter(s=>!s.formUrl);}return list;},insertSheet:name=>{writes.push('archive');const s=new Sheet(name);b.sheets.set(name,s);return s;},getSpreadsheetTimeZone:()=> 'America/New_York',toast:()=>{}};books.set(id,b);return b;}
   function form(id){const f={id,destination:null,accepting:false,responses:[],choices:[],choiceWrites:0,title:'template',getId:()=>id,getResponses:()=>f.responses,deleteAllResponses:()=>{throw Error('Bulk deletion must not be used');},deleteResponse:responseId=>{writes.push('delete form responses');f.responses=f.responses.filter(r=>r.getId()!==responseId);},isAcceptingResponses:()=>f.accepting,setAcceptingResponses:v=>{writes.push('intake');f.accepting=v;},setTitle:v=>{writes.push('title');f.title=v;},getDestinationId:()=>{if(!f.destination)throw Error('Exception: The form currently has no response destination.');return f.destination;},setDestination:(_,dest)=>{writes.push('destination');f.destination=dest;const s=new Sheet('Observed response 8',[clone(ctx.ASME_RESPONSE_HEADERS)]);s.formUrl='form:'+id;books.get(dest).sheets.set(s.name,s);},getPublishedUrl:()=>`https://docs.google.com/forms/d/e/${id}/viewform`,getEditUrl:()=>`https://docs.google.com/forms/d/${id}/edit`,getItems:()=>[{getTitle:()=> 'Event ID',asListItem:()=>({getChoices:()=>f.choices.map(c=>({getValue:()=>c})),setChoiceValues:a=>{f.choiceWrites++;writes.push('choices');f.choices=clone(a);}})}]};forms.set(id,f);return f;}
-  const ctx=vm.createContext({console,Date,PropertiesService:{getScriptProperties:()=>({getProperty:k=>props.get(k)||null,getProperties:()=>Object.fromEntries(props),setProperty:(k,v)=>{props.set(k,v);}})},Session:{getEffectiveUser:()=>({getEmail:()=>actor}),getActiveUser:()=>({getEmail:()=>activeActor})},LockService:{getScriptLock:()=>({tryLock:()=>{if(locked)return false;locked=true;return true;},releaseLock:()=>{locked=false;}})},DriveApp:{Access:{PRIVATE:'private'},getFolderById:id=>{const f=files.get(id);if(!f?.folder)throw Error('folder missing');return f;},getFileById:id=>{const f=files.get(id);if(!f||f.folder)throw Error('file missing');return f;}},SpreadsheetApp:{ProtectionType:{SHEET:'sheet'},openById:id=>{if(!books.has(id))throw Error('book missing');return books.get(id);},getActiveSpreadsheet:()=>books.get('annual-master'),flush:()=>{}},FormApp:{DestinationType:{SPREADSHEET:'spreadsheet'},ItemType:{LIST:'list'},openById:id=>{if(!forms.has(id))throw Error('form missing');return forms.get(id);},openByUrl:url=>forms.get(url.slice(5))},Utilities:{sleep:()=>{},parseDate:(date,tz,pattern)=>{assert.equal(tz,'America/New_York');assert.equal(pattern,'yyyy-MM-dd');return date;}},ScriptApp:{EventType:{ON_EDIT:'onEdit'},getProjectTriggers:()=>triggers,newTrigger:handler=>{let id;const b={forSpreadsheet:ss=>{id=ss.getId();return b;},onEdit:()=>b,create:()=>{writes.push('trigger');const t={getHandlerFunction:()=>handler,getTriggerSourceId:()=>id,getEventType:()=> 'onEdit'};triggers.push(t);return t;}};return b;}}});
+  const ctx=vm.createContext({console,Date,PropertiesService:{getScriptProperties:()=>({getProperty:k=>props.get(k)||null,getProperties:()=>Object.fromEntries(props),setProperty:(k,v)=>{props.set(k,v);}})},Session:{getEffectiveUser:()=>({getEmail:()=>actor}),getActiveUser:()=>({getEmail:()=>activeActor})},LockService:{getScriptLock:()=>({tryLock:()=>{if(locked)return false;locked=true;return true;},releaseLock:()=>{locked=false;}})},DriveApp:{Access:{PRIVATE:'private'},getFolderById:id=>{const f=files.get(id);if(!f?.folder)throw Error('folder missing');return f;},getFileById:id=>{const f=files.get(id);if(!f||f.folder)throw Error('file missing');return f;}},SpreadsheetApp:{ProtectionType:{SHEET:'sheet'},openById:id=>{if(!books.has(id))throw Error('book missing');return books.get(id);},getActiveSpreadsheet:()=>books.get('annual-master'),flush:()=>{}},FormApp:{DestinationType:{SPREADSHEET:'spreadsheet'},ItemType:{LIST:'list'},openById:id=>{if(!forms.has(id))throw Error('form missing');return forms.get(id);},openByUrl:url=>forms.get(url.slice(5))},Utilities:{DigestAlgorithm:{SHA_256:'sha256'},Charset:{UTF_8:'utf8'},computeDigest:(algorithm,text)=>[...createHash(algorithm).update(text).digest()],base64Encode:bytes=>Buffer.from(bytes).toString('base64'),sleep:()=>{},parseDate:(date,tz,pattern)=>{assert.equal(tz,'America/New_York');assert.equal(pattern,'yyyy-MM-dd');return date;}},ScriptApp:{EventType:{ON_EDIT:'onEdit'},getProjectTriggers:()=>triggers,newTrigger:handler=>{let id;const b={forSpreadsheet:ss=>{id=ss.getId();return b;},onEdit:()=>b,create:()=>{writes.push('trigger');const t={getHandlerFunction:()=>handler,getTriggerSourceId:()=>id,getEventType:()=> 'onEdit'};triggers.push(t);return t;}};return b;}}});
   ctx.Utilities.getUuid = randomUUID;
   const folders = id => [...files.values()].filter(f => f.parent === id && f.folder && !f.trashed);
   File.prototype.getFolders = function() { return iter(folders(this.id)); };
@@ -955,27 +956,46 @@ test('Practice never repeats submitting check-ins after a temporary error mid-st
   h.assertClean();
 });
 test('Practice self-test proves check-ins reached only the linked response tab and fails when another tab changes', () => {
-  const ok = practiceSelfTestHarness();
+  // An older, hidden-or-unlinked response tab exists before the check-ins.
+  function withLegacyTab(h) {
+    const provision = h.ctx.asmeProvisionAnnualYear_;
+    h.ctx.asmeProvisionAnnualYear_ = (...args) => {
+      const result = provision(...args);
+      const state = h.state();
+      const master = h.books.get(state.ids.pointsMaster);
+      const legacy = master.insertSheet('Form Responses 2');
+      legacy.getRange('A1').setValue('Timestamp');
+      legacy.getRange('A2').setValue('older fictional record');
+      return result;
+    };
+    return h;
+  }
+  const ok = withLegacyTab(practiceSelfTestHarness());
   ok.start();
   const passed = ok.finish();
   const tab = passed.checks.find(check => check.id === 'responseTab');
   assert.equal(tab.label, 'Check-ins went only to the linked response tab');
   assert.equal(tab.pass, true, tab.detail);
-  assert.match(tab.detail, /^Only the linked tab \(.+\) received the five records; \d+ other response tabs stayed unchanged\.$/);
+  assert.match(tab.detail, /^Only the linked tab \(.+\) received the five records; 1 other response tabs stayed exactly the same\.$/);
   assert.ok(passed.checks.every(check => typeof check.id === 'string' && check.id), 'every saved check carries its id');
+  assert.match(passed.runId, /^[a-f0-9-]{36}$/i);
+  assert.equal(passed.testVersion, 2);
   ok.assertClean();
-  const stray = practiceSelfTestHarness();
-  const submit = stray.ctx.asmePracticeTestSubmit_;
-  stray.ctx.asmePracticeTestSubmit_ = context => {
-    submit(context);
-    context.master.insertSheet('Form Responses 9').getRange('A2').setValue('stray fictional record');
-  };
-  stray.start();
-  const failed = stray.finish();
-  const strayTab = failed.checks.find(check => check.id === 'responseTab');
-  assert.equal(strayTab.pass, false);
-  assert.match(strayTab.detail, /Another response tab changed/);
-  assert.equal(failed.pass, false);
+  for (const change of ['new tab', 'same-size edit']) {
+    const h = withLegacyTab(practiceSelfTestHarness());
+    const submit = h.ctx.asmePracticeTestSubmit_;
+    h.ctx.asmePracticeTestSubmit_ = context => {
+      submit(context);
+      if (change === 'new tab') context.master.insertSheet('Form Responses 9').getRange('A2').setValue('stray fictional record');
+      else context.master.getSheetByName('Form Responses 2').getRange('A2').setValue('edited fictional record');
+    };
+    h.start();
+    const failed = h.finish();
+    const result = failed.checks.find(check => check.id === 'responseTab');
+    assert.equal(result.pass, false, change);
+    assert.match(result.detail, /Another response tab changed/);
+    assert.equal(failed.pass, false);
+  }
 });
 test('Practice self-test reports incorrect points and still cleans up', () => {
   const h = practiceSelfTestHarness({badPoints: true});
