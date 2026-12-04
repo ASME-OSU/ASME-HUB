@@ -1504,7 +1504,9 @@ if (section) {
   // answer cards and note drafts elsewhere in the step are never rebuilt.
   const SELF_TEST_MINUTES = 10;
   const SELF_TEST_COVERS = ["V26", "V04"];
-  const selfTest = { channel: null, opening: false, ready: false, workspaceSaved: false, status: null, error: "", starting: false, pollTimer: null, clockTimer: null, seconds: 0, secondsAt: 0, panel: null };
+  const selfTest = { channel: null, opening: false, ready: false, workspaceSaved: false, status: null, error: "", starting: false, pollTimer: null, clockTimer: null, seconds: 0, secondsAt: 0, panel: null, recorded: "" };
+  // First answer button per check, rebuilt on each render, so the panel can jump to a question.
+  const answerFocus = new Map();
   function selfTestTime(seconds) {
     const minutes = Math.floor(seconds / 60), rest = seconds % 60;
     return minutes ? `${minutes} min ${String(rest).padStart(2, "0")} s` : `${rest} s`;
@@ -1517,7 +1519,11 @@ if (section) {
   }
   function selfTestActive() { return Boolean(selfTest.status?.running || selfTest.status?.finishing); }
   function setSelfTestStatus(status) {
+    const wasActive = selfTestActive(), previousAt = selfTest.status?.last?.at;
     selfTest.status = status; selfTest.error = "";
+    // A run watched to the end that passed records its answers straight away.
+    const last = status.last;
+    if (wasActive && !selfTestActive() && last?.pass && last.at !== previousAt) recordSelfTestAnswers(last, true);
     clearTimeout(selfTest.pollTimer); selfTest.pollTimer = null;
     if (selfTestActive()) {
       selfTest.seconds = status.progress?.elapsedSeconds || 0; selfTest.secondsAt = Date.now();
@@ -1559,15 +1565,26 @@ if (section) {
       selfTest.starting = false; selfTest.error = error.message; renderSelfTest();
     });
   }
-  function recordSelfTestAnswers(last) {
+  function recordSelfTestAnswers(last, automatic = false) {
     const when = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }).format(new Date(last.at));
     const passed = last.checks.filter(check => check.pass).length;
     const checks = { ...progress.checks }, notes = { ...progress.notes };
-    for (const id of SELF_TEST_COVERS) {
+    // Automatic recording fills only unanswered questions; the button may overwrite.
+    const ids = SELF_TEST_COVERS.filter(id => !automatic || ["not_checked", "needs_recheck"].includes(checkOf(id)));
+    if (!ids.length) return;
+    for (const id of ids) {
       checks[id] = "passed";
       if (!notes[id]) notes[id] = `Automatic Practice check passed ${passed} of ${last.checks.length} on ${when}.`;
     }
-    if (save(reconcileProgress({ ...progress, checks, notes }, TRANSITION_STEPS, TRANSITION_CHECKS, progress), SELF_TEST_COVERS[0])) say("Recorded the automatic check in this checklist.");
+    selfTest.recorded = last.at;
+    if (save(reconcileProgress({ ...progress, checks, notes }, TRANSITION_STEPS, TRANSITION_CHECKS, progress), automatic ? undefined : SELF_TEST_COVERS[0])) say("Recorded the automatic check in this checklist.");
+  }
+  function goToQuestion(id) {
+    const target = answerFocus.get(id);
+    if (!target) return;
+    for (let parent = target.parentElement; parent; parent = parent.parentElement) if (parent.tagName === "DETAILS") parent.open = true;
+    target.scrollIntoView?.({ behavior: "smooth", block: "center" });
+    target.focus?.();
   }
   function renderSelfTest() {
     const panel = selfTest.panel;
@@ -1618,7 +1635,17 @@ if (section) {
     summary.dataset.result = last.pass ? "passed" : "failed";
     body.append(summary, selfTestList(last.checks));
     if (last.exportImports) body.append(node("p", "transition-control-help", last.exportImports));
-    if (last.pass && SELF_TEST_COVERS.some(id => checkOf(id) !== "passed")) {
+    if (SELF_TEST_COVERS.every(id => checkOf(id) === "passed")) {
+      const left = unchecked(TRANSITION_STEPS[currentIndex]);
+      const next = node("div", "transition-self-test-next");
+      next.append(node("p", "", `${selfTest.recorded === last.at ? "Recorded in the checklist. " : ""}${left.length ? `${left.length} more Step 3 ${left.length === 1 ? "question" : "questions"} to answer.` : "All Step 3 questions are answered. Choose Save and continue when you’re ready."}`));
+      if (left.length) {
+        const go = node("button", "secondary-button", "Go to the next question"); go.type = "button";
+        go.addEventListener("click", () => { const ids = new Set(left.map(check => check.id)); goToQuestion([...answerFocus.keys()].find(id => ids.has(id)) || left[0].id); });
+        next.append(go);
+      }
+      body.append(next);
+    } else if (last.pass) {
       const record = node("div", "transition-self-test-record");
       const use = node("button", "secondary-button", "Record these results in the checklist"); use.type = "button";
       use.addEventListener("click", () => recordSelfTestAnswers(last));
@@ -1784,6 +1811,7 @@ if (section) {
     resources.hidden = !resources.childElementCount;
   }
   function render() {
+    answerFocus.clear();
     workLinkRefreshers.length = 0;
     stepAnnualMessage = null;
     renderBackups();
@@ -2100,6 +2128,7 @@ if (section) {
         const choices = node("div", "transition-answer-buttons"); choices.setAttribute("role", "group"); choices.setAttribute("aria-label", questionFor(check));
         for (const [value, text] of [["passed", "✓ Done"], ["unable", "Need help"], ["skipped", "Doesn’t apply"]]) {
           const answer = node("button", "transition-answer-button", text); answer.type = "button"; answer.dataset.answer = value; answer.dataset.answerFor = check.id;
+          if (!answerFocus.has(check.id)) answerFocus.set(check.id, answer);
           answer.setAttribute("aria-pressed", String(checkOf(check.id) === value));
           answer.addEventListener("click", () => { select.value = checkOf(check.id) === value ? "not_checked" : value; recordCheck(); });
           choices.append(answer);
