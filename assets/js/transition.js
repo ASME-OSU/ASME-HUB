@@ -1,10 +1,10 @@
-import { TRANSITION_OFFICER_COPY, TRANSITION_OFFICER_QUESTIONS, TRANSITION_HOW_TO_CHECK, TRANSITION_CHECKS, TRANSITION_STEPS, TRANSITION_TEST_CASES, TRANSITION_TEST_IDENTITIES } from "./transition-steps.js?v=20261201p1";
+import { TRANSITION_OFFICER_COPY, TRANSITION_OFFICER_QUESTIONS, TRANSITION_HOW_TO_CHECK, TRANSITION_CHECKS, TRANSITION_STEPS, TRANSITION_TEST_CASES, TRANSITION_TEST_IDENTITIES } from "./transition-steps.js?v=20261204b";
 import { RESERVED_TRANSITION_START_YEAR, MAX_TRANSITION_PROGRESS_BYTES, checkApplies, createTransitionRun, progressSummary, launchEligibility, parseProgress, TRANSITION_LEGACY_STORAGE_PREFIX, emptyProgress, exportProgress, importProgress, migrateProgress, reconcileProgress, storageKey, transitionYear, transitionYearChoices, TRANSITION_STORAGE_PREFIX, TRANSITION_PREVIOUS_GUIDE_VERSIONS, validTransitionYear, TRANSITION_CHECK_STATUSES, TRANSITION_STATUSES } from "./transition-state.js?v=20261203b";
 import { ANNUAL_HANDOFF_TYPE, PRIVATE_RECORD_FIELDS, ANNUAL_LINK_FIELDS, MOCK_ANNUAL_FIELDS, annualLinkStorageKey, importAnnualLinkDraft, validateAnnualLinkDraft, reopenAnnualChecks, reviewAnnualLinkImport } from "./annual-link-draft.js?v=20261203b";
 
 import { validateAnnualReadiness, validAnnualRunKey, annualEventControlsUrl } from "./annual-readiness.js?v=20261202a1";
 
-import { runEmbeddedAnnualAction, openPracticeSelfTest } from "./annual-controls-bridge.js?v=20261204a";
+import { runEmbeddedAnnualAction, openPracticeSelfTest } from "./annual-controls-bridge.js?v=20261204b";
 
 import { createAnnualSetupClient } from "./annual-setup-api.js?v=20261201p2a";
 
@@ -1504,7 +1504,7 @@ if (section) {
   // answer cards and note drafts elsewhere in the step are never rebuilt.
   const SELF_TEST_MINUTES = 10;
   // Checklist question → the self-test checks that must all pass to answer it.
-  const SELF_TEST_COVERS = { V26: ["submit", "arrival"], V04: ["memberA", "memberB", "duplicate", "missing"], V03: ["responseTab"] };
+  const SELF_TEST_COVERS = { V26: ["submit", "arrival"], V04: ["memberA", "memberB", "duplicate", "missing"], V03: ["responseTab"], V24: ["budget"] };
   // Results saved before checks carried ids are matched by their fixed labels.
   const SELF_TEST_LABEL_IDS = { "Five fictional check-ins submitted": "submit", "Five check-ins arrived in the response sheet": "arrival", "Member A has 13 points": "memberA", "Member B has 8 points": "memberB", "Duplicate check-in is in the review queue": "duplicate", "Missing profile is in the review queue": "missing", "Check-ins went only to the linked response tab": "responseTab" };
   function selfTestAnswers(last) {
@@ -1531,9 +1531,9 @@ if (section) {
     // Credit only the run this checklist attempt started, once, after it fully
     // passed and cleaned up. A run started elsewhere is shown but not recorded.
     const last = status.last, mine = selfTestRunFor();
-    if (last && mine && !mine.recorded && last.runId && last.runId === mine.runId && !selfTestActive()) {
+    if (last?.runId && last.runId === mine?.runId && !mine.recorded && !selfTestActive() && !status.cleanupPending &&
+        selfTestRecordable(last) && recordSelfTestAnswers(last)) {
       saveSelfTestRunFor({ ...mine, recorded: true });
-      if (selfTestRecordable(last)) recordSelfTestAnswers(last);
     }
     clearTimeout(selfTest.pollTimer); selfTest.pollTimer = null;
     if (selfTestActive()) {
@@ -1597,12 +1597,14 @@ if (section) {
     // Fill only unanswered questions. A person's answer, or one marked to
     // check again, is never replaced by an automatic result.
     const ids = selfTestAnswers(last).filter(id => checkOf(id) === "not_checked");
-    if (!ids.length) return;
+    if (!ids.length) return true;
     for (const id of ids) {
       checks[id] = "passed";
       if (!notes[id]) notes[id] = `Automatic Practice check passed ${passed} of ${last.checks.length} on ${when}.`;
     }
-    if (save(reconcileProgress({ ...progress, checks, notes }, TRANSITION_STEPS, TRANSITION_CHECKS, progress), undefined)) say("Recorded the automatic check in this checklist.");
+    const saved = save(reconcileProgress({ ...progress, checks, notes }, TRANSITION_STEPS, TRANSITION_CHECKS, progress), undefined);
+    if (saved) say("Recorded the automatic check in this checklist.");
+    return saved;
   }
   function goToQuestion(id) {
     const target = answerFocus.get(id);
@@ -1661,7 +1663,7 @@ if (section) {
     body.append(summary, selfTestList(last.checks));
     if (last.exportImports) body.append(node("p", "transition-control-help", last.exportImports));
     const mine = selfTestRunFor(), ours = Boolean(mine && last.runId && mine.runId === last.runId);
-    if (ours && selfTestRecordable(last)) {
+    if (ours && mine.recorded && selfTestRecordable(last)) {
       const left = unchecked(TRANSITION_STEPS[currentIndex]);
       const next = node("div", "transition-self-test-next");
       next.append(node("p", "", `Recorded in the checklist. ${left.length ? `${left.length} more Step 3 ${left.length === 1 ? "question" : "questions"} to answer.` : "All Step 3 questions are answered. Choose Save and continue when you’re ready."}`));
@@ -1689,7 +1691,7 @@ if (section) {
     const panel = node("section", "transition-work-group transition-self-test"); panel.dataset.workGroup = "self-test";
     panel.append(
       node("h4", "", "Automatic Practice check"),
-      node("p", "", `Google makes temporary Practice files, tries five fictional check-ins, checks points, connections and auto-close, then cleans everything up. It takes about ${SELF_TEST_MINUTES} minutes and keeps going if you close the Hub.`),
+      node("p", "", "Google runs these checks on temporary Practice files and puts them in Trash afterward. Use your own Practice files for the access, event update and export checks below."),
       node("div", "transition-self-test-body")
     );
     selfTest.panel = panel;
@@ -1710,8 +1712,8 @@ if (section) {
       card.append(selfTestPanel());
     }
     const groups = step.id === "T03" ? [
-      { key: "attendance", title: "Attendance", ...(practice ? { lead: "The automatic check above answers the two sample check-in questions. Answer the rest below. To look at this checklist’s own Practice copies, open Check by hand instead.", handCheck: true } : {}), text: practice ? "Start on the Points Master’s README tab. Try five sample check-ins in these private copies, then compare the Points Export. Use the form editor to check events and close intake." : "Start on the Points Master’s README tab. Add this year’s events, check the form editor’s event list, and compare the Points Export.", links: [["Open Points Master", savedAnnualLinks.pointsMaster], ["Open attendance form editor", savedAnnualLinks.attendanceFormEditor], ...(practice ? [["Open check-in form", savedAnnualLinks.attendanceFormRespondent]] : []), ["Open Points Export", savedAnnualLinks.pointsExport]], checks: ["V03", "V04", "V05", "V19", "V23", "V26"] },
-      { key: "budget", title: "Budget", text: practice ? "Begin on the Budget Tracker’s Start Here tab. Try the sample entries in the Practice instructions, then compare the Budget Export." : "Begin on the Budget Tracker’s Start Here tab. Confirm balances and the spending plan with the Treasurer, then compare the Budget Export.", links: [["Open Budget Tracker", savedAnnualLinks.budgetTracker], ["Open Budget Export", savedAnnualLinks.budgetExport]], checks: ["V06", "V12", "V13", "V24"] }
+      { key: "attendance", title: "Attendance", ...(practice ? { lead: "The automatic check above covers check-in arrival, the response tab and points. Open Check by hand instead to use this checklist’s own Practice copies.", handCheck: true } : {}), text: practice ? "Start on the Points Master’s README tab. Try five sample check-ins in these private copies, then compare the Points Export. Use the form editor to check events and close intake." : "Start on the Points Master’s README tab. Add this year’s events, check the form editor’s event list, and compare the Points Export.", links: [["Open Points Master", savedAnnualLinks.pointsMaster], ["Open attendance form editor", savedAnnualLinks.attendanceFormEditor], ...(practice ? [["Open check-in form", savedAnnualLinks.attendanceFormRespondent]] : []), ["Open Points Export", savedAnnualLinks.pointsExport]], checks: ["V03", "V04", "V05", "V19", "V23", "V26"] },
+      { key: "budget", title: "Budget", text: practice ? "The automatic check covers the sample totals in the Budget Tracker. In your own Practice Budget Export, check Budget_Public for the approved totals after following the Practice budget check in the walkthrough." : "Begin on the Budget Tracker’s Start Here tab. Confirm balances and the spending plan with the Treasurer, then compare the Budget Export.", links: [["Open Budget Tracker", savedAnnualLinks.budgetTracker], ["Open Budget Export", savedAnnualLinks.budgetExport]], checks: ["V06", "V12", "V13", "V24"] }
     ] : step.id === "T04" ? [
       { key: "events", title: "Check events", text: practice ? "Try the fictional preview, then return to Upcoming. Compare live event titles and descriptions with the public calendar before importing." : "Compare event titles, dates, times and locations across the Hub, website and newsletter. Check descriptions before importing.", links: [["Open calendar", () => urlFor("events-calendar") || "https://org.osu.edu/asme/calendar/"], ["Open Newsletter Builder", () => urlFor("newsletter-builder")]], hub: true, checks: ["V08", "V14", "V25"] },
       { key: "newsletter", title: "Preview newsletter", text: practice ? "Preview an unsent MOCK draft on a phone and computer." : "Update the draft and approved website changes. Preview on a phone and computer; get approval before sharing.", links: [["Open Newsletter Builder", () => urlFor("newsletter-builder")], ...(practice ? [] : [["Open website editor", () => urlFor("website-editor")]])], checks: ["V09", "V11", "V15"] },

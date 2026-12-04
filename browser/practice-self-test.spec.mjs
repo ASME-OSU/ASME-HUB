@@ -12,17 +12,27 @@ const google = "https://script.google.com";
 const now = "2027-06-02T15:00:00.000Z";
 const page_ = readFileSync(new URL("integrations/apps-script/transition-simple/EmbeddedSelfTest.html", repo), "utf8");
 const type = { html: "text/html", js: "application/javascript", css: "text/css", json: "application/json", svg: "image/svg+xml", png: "image/png", woff2: "font/woff2" };
-const labels = ["Earlier test files cleared", "Private test year created", "Five fictional check-ins submitted", "Five check-ins arrived in the response sheet", "Member A has 13 points", "Member B has 8 points", "Duplicate check-in is in the review queue", "Missing profile is in the review queue", "All eight pre-flight checks pass", "Annual connections are ready", "Form choices match the open, scored events", "Auto-close closes only the past event", "Test files and settings cleared"];
-const checks = labels.map(label => ({ label, pass: true, detail: "Checked with fictional records." }));
+const checks = [
+  ["preclean", "Earlier test files cleared"], ["setup", "Private test year created"],
+  ["submit", "Five fictional check-ins submitted"], ["arrival", "Five check-ins arrived in the response sheet"],
+  ["responseTab", "Check-ins went only to the linked response tab"], ["memberA", "Member A has 13 points"],
+  ["memberB", "Member B has 8 points"], ["duplicate", "Duplicate check-in is in the review queue"],
+  ["missing", "Missing profile is in the review queue"], ["sanity", "All eight pre-flight checks pass"],
+  ["readiness", "Annual connections are ready"], ["choices", "Form choices match the open, scored events"],
+  ["autoClose", "Auto-close closes only the past event"],
+  ["budget", "Sample budget totals match (80 approved, 70 projected, 10 pending)"],
+  ["cleanup", "Test files and settings cleared"]
+].map(([id, label]) => ({ id, label, pass: true, detail: "Checked with fictional records." }));
 
 async function simulateGoogle(page, theme) {
   const calls = [];
-  let polls = 0, started = false;
+  let polls = 0, run = 0;
+  const runId = () => `3b1e8bf3-30de-4ac5-9633-ceda8b08794${run}`;
   const status = () => {
-    if (!started) return { running: false, finishing: false, cleanupPending: false, last: null };
+    if (!run) return { running: false, finishing: false, cleanupPending: false, last: null };
     polls++;
-    if (polls < 2) return { running: true, finishing: false, cleanupPending: false, last: null, progress: { step: "Waiting for the check-ins and checking points", stepNumber: 3, stepCount: 6, elapsedSeconds: 190, checkCount: 13, done: checks.slice(0, 3) } };
-    return { running: false, finishing: false, cleanupPending: false, last: { at: "2027-06-02T14:58:00.000Z", elapsedSeconds: 835, pass: true, checks, exportImports: "Export imports: not checked — new copies need Allow access by hand" } };
+    if (polls < 2) return { running: true, finishing: false, cleanupPending: false, last: null, progress: { runId: runId(), step: "Waiting for the check-ins and checking points", stepNumber: 3, stepCount: 7, elapsedSeconds: 190, checkCount: checks.length, done: checks.slice(0, 3) } };
+    return { running: false, finishing: false, cleanupPending: false, last: { runId: runId(), testVersion: 3, at: "2027-06-02T14:58:00.000Z", elapsedSeconds: 835, pass: true, checks, exportImports: "Export imports: not checked — new copies need Allow access by hand" } };
   };
   await page.addInitScript(({ theme, now }) => {
     if (location.origin !== "https://asme-osu.github.io") return;
@@ -61,7 +71,7 @@ async function simulateGoogle(page, theme) {
       calls.push({ action, args: request.postDataJSON() });
       if (action === "getAnnualSetupConfig") return route.fulfill({ json: { workspaceMode: "rehearsal", rootFolderId: "practice_root", controlCenterId: "practice_center", configRevision: "practice-revision" } });
       if (action === "getPracticeSelfTestStatus") return route.fulfill({ json: status() });
-      if (action === "runPracticeSelfTest") { started = true; return route.fulfill({ json: status() }); }
+      if (action === "runPracticeSelfTest") { run++; polls = 0; return route.fulfill({ json: status() }); }
     }
     return route.abort();
   });
@@ -89,30 +99,38 @@ for (const { name, theme, width, height } of [
     const pagesBefore = context.pages().length;
     await page.clock.install();
     await panel.getByRole("button", { name: "Run the automatic check", exact: true }).click();
-    await expect(panel.locator(".transition-self-test-status")).toHaveText("Step 3 of 6: Waiting for the check-ins and checking points…");
-    await expect(panel.locator(".transition-self-test-summary")).toHaveText("Checks finished so far: 3 of 13");
+    await expect(panel.locator(".transition-self-test-status")).toHaveText("Step 3 of 7: Waiting for the check-ins and checking points…");
+    await expect(panel.locator(".transition-self-test-summary")).toHaveText("Checks finished so far: 3 of 15");
     await expect(panel.locator(".transition-self-test-clock")).toContainText("It usually takes about 10 minutes.");
     const { violations } = await new AxeBuilder({ page }).include('[data-work-group="self-test"]').analyze();
     expect(violations.filter(({ impact }) => ["serious", "critical"].includes(impact)).map(({ id }) => id)).toEqual([]);
 
     await page.clock.runFor(6000);
-    await expect(panel.locator(".transition-self-test-summary")).toContainText("Last automatic check: passed, 13 of 13 checks passed");
-    await expect(panel.locator(".transition-self-test-checks li")).toHaveCount(13);
+    await expect(panel.locator(".transition-self-test-summary")).toContainText("Last automatic check: passed, 15 of 15 checks passed");
+    await expect(panel.locator(".transition-self-test-checks li")).toHaveCount(15);
     await expect(panel.locator(".transition-self-test-checks li").first()).toContainText("✓ Passed: Earlier test files cleared.");
     expect(context.pages().length).toBe(pagesBefore);
     expect(mock.calls.filter(call => call.action === "runPracticeSelfTest")).toEqual([{ action: "runPracticeSelfTest", args: ["rehearsal", "practice-revision"] }]);
 
-    // Watched to the end and passed: the two covered answers are recorded without a click.
+    // The passing run records all four covered answers.
     await expect(panel.getByRole("button", { name: "Record these results in the checklist" })).toHaveCount(0);
     await expect(panel.locator(".transition-self-test-next")).toContainText(/Recorded in the checklist\. \d+ more Step 3 questions to answer\./);
-    await expect(page.locator('[data-answer="passed"][data-answer-for="V26"]')).toHaveAttribute("aria-pressed", "true");
+    const covered = ["V26", "V04", "V03", "V24"];
+    for (const id of covered) {
+      await expect(page.locator(`[data-answer="passed"][data-answer-for="${id}"]`)).toHaveAttribute("aria-pressed", "true");
+    }
     await panel.getByRole("button", { name: "Go to the next question" }).click();
     const focusedFor = await page.evaluate(() => document.activeElement?.dataset?.answerFor);
     expect(focusedFor).toBeTruthy();
-    expect(["V26", "V04"]).not.toContain(focusedFor);
+    expect(covered).not.toContain(focusedFor);
     await expect(page.locator(`[data-answer-for="${focusedFor}"]`).first()).toBeInViewport();
     const final = await new AxeBuilder({ page }).include('[data-work-group="self-test"]').analyze();
     expect(final.violations.filter(({ impact }) => ["serious", "critical"].includes(impact)).map(({ id }) => id)).toEqual([]);
+    await panel.getByRole("button", { name: "Run the automatic check again" }).click();
+    await expect(panel.locator(".transition-self-test-status")).toHaveText("Step 3 of 7: Waiting for the check-ins and checking points…");
+    await page.clock.runFor(6000);
+    await expect(panel.locator(".transition-self-test-summary")).toContainText("15 of 15 checks passed");
+    expect(mock.calls.filter(call => call.action === "runPracticeSelfTest")).toHaveLength(2);
     const attendance = page.locator('[data-work-group="attendance"]');
     const hand = attendance.locator("details.transition-hand-check");
     await expect(hand.locator("summary")).toHaveText("Check by hand instead");

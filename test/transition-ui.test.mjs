@@ -1846,13 +1846,13 @@ test("Practice Step 3 leads with the automatic check; a local preview explains i
  const steps=practice.$("transition-steps");const panel=steps.find(n=>n.dataset.workGroup==="self-test");
  assert.ok(panel,"automatic check panel is shown in Practice");
  assert.equal(panel.find(n=>n.tagName==="h4").textContent,"Automatic Practice check");
- assert.match(panel.find(n=>n.tagName==="p").textContent,/five fictional check-ins.*about 10 minutes.*keeps going if you close the Hub/);
+ assert.equal(panel.find(n=>n.tagName==="p").textContent,"Google runs these checks on temporary Practice files and puts them in Trash afterward. Use your own Practice files for the access, event update and export checks below.");
  const groups=steps.filter?steps.filter(n=>n.dataset.workGroup):null;
  const run=panel.find(n=>n.tagName==="button"&&/Run the automatic check/.test(n.textContent));assert.ok(run);assert.equal(run.disabled,true);
  const status=panel.querySelector(".transition-self-test-status");assert.match(status.textContent,/live Officer Hub/);
  assert.ok(panel.find(n=>n.tagName==="button"&&n.textContent==="Try again"));
  const fallback=panel.find(n=>n.tagName==="a");const url=new URL(fallback.href);assert.equal(url.searchParams.get("mode"),"rehearsal");assert.equal(fallback.textContent,"Open Annual Setup instead ↗");
- const attendance=steps.find(n=>n.dataset.workGroup==="attendance");assert.match(attendance.find(n=>n.tagName==="p").textContent,/^The automatic check above answers the two sample check-in questions/);
+ const attendance=steps.find(n=>n.dataset.workGroup==="attendance");assert.match(attendance.find(n=>n.tagName==="p").textContent,/^The automatic check above covers check-in arrival, the response tab and points/);
  const hand=attendance.find(n=>n.tagName==="details"&&n.className.includes("transition-hand-check"));assert.ok(hand,"hand-check steps sit in a drop-down");assert.equal(hand.open,false);
  assert.equal(hand.find(n=>n.tagName==="summary").textContent,"Check by hand instead");
  assert.match(hand.find(n=>n.tagName==="p").textContent,/^Start on the Points Master’s README tab/);
@@ -1864,93 +1864,182 @@ test("Practice Step 3 leads with the automatic check; a local preview explains i
 
 
 // The self-test's saved checks, in order, as the Google side reports them.
-const SELF_TEST_CHECKS=[["preclean","Earlier test files cleared"],["setup","Private test year created"],["submit","Five fictional check-ins submitted"],["arrival","Five check-ins arrived in the response sheet"],["responseTab","Check-ins went only to the linked response tab"],["memberA","Member A has 13 points"],["memberB","Member B has 8 points"],["duplicate","Duplicate check-in is in the review queue"],["missing","Missing profile is in the review queue"],["sanity","All eight pre-flight checks pass"],["readiness","Annual connections are ready"],["choices","Form choices match the open, scored events"],["autoClose","Auto-close closes only the past event"],["cleanup","Test files and settings cleared"]];
-const selfTestChecks=(failing=[])=>SELF_TEST_CHECKS.map(([id,label])=>({id,label,pass:!failing.includes(id),detail:label==="Member A has 13 points"?"The annual total was 13.":"Checked."}));
-test("Practice Step 3 runs the automatic check in the Hub, shows progress and every result, and can record the covered answers",async()=>{
- const tick=()=>new Promise(resolve=>setImmediate(resolve));
- const checks=selfTestChecks();
- const last={at:"2026-12-04T00:40:29.764Z",elapsedSeconds:835,pass:true,checks,exportImports:"Export imports: not checked"};
- const requests=[],opened=[],timers=[];let readyResolve,closed=0;const replies=[];
- const faults={setTimeout:(fn,delay)=>{timers.push({fn,delay});return timers.length;},clearTimeout:()=>{},openPracticeSelfTest:options=>{opened.push(options);return {ready:new Promise(resolve=>{readyResolve=resolve;}),request:type=>{requests.push(type);return new Promise((resolve,reject)=>replies.push({resolve,reject}));},close:()=>{closed++;}};}};
- const ui=browser(new Map(),[],false,null,faults);ui.window.ASME_HUB_CONFIG.annualProvisioner={url:"https://script.google.com/macros/s/chapter_setup/exec"};
- ui.$("transition-run-mode").value="rehearsal";await startRun(ui);await ui.go("T03");await tick();
- assert.equal(opened.length,1);assert.equal(opened[0].url,"https://script.google.com/macros/s/chapter_setup/exec");
- const panel=()=>ui.$("transition-steps").find(n=>n.dataset.workGroup==="self-test");
- const run=()=>panel().find(n=>n.tagName==="button"&&/Run the automatic check/.test(n.textContent));
- const status=()=>panel().querySelector(".transition-self-test-status").textContent;
- assert.match(status(),/Connecting/);assert.equal(run().disabled,true);
- readyResolve({workspaceSaved:true,status:{running:false,finishing:false,cleanupPending:false,last:null}});await tick();
- assert.match(status(),/No automatic check has run yet/);assert.equal(run().disabled,false);
- await run().click();assert.deepEqual(requests,["run"]);assert.match(status(),/Starting/);assert.equal(run().disabled,true);
- replies.shift().resolve({running:true,finishing:false,cleanupPending:false,last:null,progress:{step:"Checking annual connections",stepNumber:4,stepCount:6,elapsedSeconds:252,checkCount:13,done:checks.slice(0,2)}});await tick();
- assert.equal(status(),"Step 4 of 6: Checking annual connections…");
- assert.match(panel().querySelector(".transition-self-test-clock").textContent,/^Running for 4 min 1\d s\. It usually takes about 10 minutes\.$/);
- assert.equal(panel().querySelector(".transition-self-test-summary").textContent,"Checks finished so far: 2 of 13");
- assert.equal(panel().querySelector("ul").children.length,2);
- const poll=timers.filter(timer=>timer.delay===5000).at(-1);assert.ok(poll,"polls while running");poll.fn();assert.deepEqual(requests,["run","status"]);
- replies.shift().resolve({running:false,finishing:false,cleanupPending:false,last});await tick();
- const summary=panel().querySelector(".transition-self-test-summary");assert.match(summary.textContent,/^Last automatic check: passed, 14 of 14 checks passed · .* · took 13 min 55 s$/);assert.equal(summary.dataset.result,"passed");
- assert.equal(panel().querySelector("ul").children.length,14);assert.ok(panel().querySelector("ul").children.every(item=>item.dataset.result==="passed"));
- assert.match(panel().querySelector("ul").children[5].textContent,/✓ Passed: Member A has 13 points\.\s+The annual total was 13\./);
- assert.match(run().textContent,/again/);assert.equal(run().disabled,false);
- // A run watched to the end that passed records its two answers without a click.
- assert.equal(ui.saved().checks.V26,"passed");assert.equal(ui.saved().checks.V04,"passed");assert.match(ui.saved().notes.V04,/^Automatic Practice check passed 14 of 14 on /);
- assert.equal(ui.saved().checks.V03,"passed","the response-tab check answers V03");
- assert.equal(ui.saved().checks.V19,undefined,"checks the test does not cover stay unanswered");
- await tick();assert.equal(panel().find(n=>n.tagName==="button"&&n.textContent==="Record these results in the checklist"),null);
- const next=panel().querySelector(".transition-self-test-next");assert.match(next.find(n=>n.tagName==="p").textContent,/^Recorded in the checklist\. \d+ more Step 3 questions to answer\.$/);
- const go=next.find(n=>n.tagName==="button");assert.equal(go.textContent,"Go to the next question");
- let focused=null;const buttons=[];ui.$("transition-steps").find(n=>{if(n.tagName==="button"&&n.dataset?.answerFor)buttons.push(n);return false;});for(const button of buttons)button.focus=()=>{focused=button.dataset.answerFor;};
- await go.click();assert.ok(focused,"focuses a question");assert.ok(!["V26","V04","V03"].includes(focused),"never one the check already answered");assert.equal(ui.saved().checks[focused],undefined,"an unanswered question");
- ui.$("transition-dialog").emit?.("close");
+const SELF_TEST_CHECKS = [
+ ["preclean", "Earlier test files cleared"], ["setup", "Private test year created"],
+ ["submit", "Five fictional check-ins submitted"], ["arrival", "Five check-ins arrived in the response sheet"],
+ ["responseTab", "Check-ins went only to the linked response tab"], ["memberA", "Member A has 13 points"],
+ ["memberB", "Member B has 8 points"], ["duplicate", "Duplicate check-in is in the review queue"],
+ ["missing", "Missing profile is in the review queue"], ["sanity", "All eight pre-flight checks pass"],
+ ["readiness", "Annual connections are ready"], ["choices", "Form choices match the open, scored events"],
+ ["autoClose", "Auto-close closes only the past event"], ["budget", "Sample budget totals match"],
+ ["cleanup", "Test files and settings cleared"]
+];
+const AUTO_ANSWERS = ["V26", "V04", "V03", "V24"];
+const SELF_TEST_RUN = "3b1e8bf3-30de-4ac5-9633-ceda8b08794b";
+const OTHER_SELF_TEST_RUN = "092f6e4d-2a3d-4ccd-bd9e-ac12b3422988";
+const tickSelfTest = () => new Promise(resolve => setImmediate(resolve));
+const finishedSelfTest = (runId, failedCheck) => ({
+ running: false, finishing: false, cleanupPending: false,
+ last: {
+   at: "2026-12-04T00:40:29.764Z", elapsedSeconds: 835, pass: !failedCheck, runId, testVersion: 3,
+   checks: SELF_TEST_CHECKS.map(([id, label]) => ({
+     id, label, pass: id !== failedCheck, detail: id === "memberA" ? "The annual total was 13." : "Checked."
+   }))
+ }
+});
+function selfTestUI(existing = new Map()) {
+ const requests = [], connections = [], timers = [], replies = [];
+ const faults = {
+   setTimeout: (fn, delay) => timers.push({fn, delay}), clearTimeout() {},
+   openPracticeSelfTest: options => ({
+     ready: new Promise(resolve => connections.push({resolve, options})),
+     request: type => new Promise(resolve => { requests.push(type); replies.push(resolve); }),
+     close() {}
+   })
+ };
+ const ui = browser(existing, [], false, null, faults);
+ ui.window.ASME_HUB_CONFIG.annualProvisioner = {url: "https://script.google.com/macros/s/chapter_setup/exec"};
+ const panel = () => ui.$("transition-steps").find(node => node.dataset.workGroup === "self-test");
+ const run = () => panel().find(node => node.tagName === "button" && /Run the automatic check/.test(node.textContent));
+ const status = () => panel().querySelector(".transition-self-test-status").textContent;
+ const receiptKey = () => `asmeHubSelfTestRunV1:2027-2028:${ui.saved().run.id}`;
+ const receipt = () => JSON.parse(existing.get(receiptKey()) || "null");
+ const open = async () => {
+   if (!ui.$("transition-run").value) {
+     ui.$("transition-run-mode").value = "rehearsal";
+     await startRun(ui);
+   }
+   await ui.go("T03");
+   await tickSelfTest();
+ };
+ const ready = async (status = {running: false, finishing: false, cleanupPending: false, last: null}) => {
+   connections.shift().resolve({workspaceSaved: true, status}); await tickSelfTest();
+ };
+ const reply = async status => { replies.shift()(status); await tickSelfTest(); };
+ const start = async (runId = SELF_TEST_RUN) => {
+   await run().click();
+   assert.match(status(), /Starting/);
+   assert.equal(run().disabled, true);
+   const {last} = finishedSelfTest(runId);
+   await reply({running: true, finishing: false, cleanupPending: false, last: null, progress: {
+     runId, step: "Checking annual connections", stepNumber: 4, stepCount: 7,
+     elapsedSeconds: 252, checkCount: 15, done: last.checks.slice(0, 2)
+   }});
+ };
+ const finish = async result => {
+   const poll = timers.filter(timer => timer.delay === 5000).at(-1);
+   assert.ok(poll, "polls while running");
+   poll.fn();
+   assert.equal(requests.at(-1), "status");
+   await reply(result);
+ };
+ return {...ui, panel, run, status, open, ready, start, finish, receipt, receiptKey, connections, requests};
+}
+
+test("Practice Step 3 records only its watched run, shows all checks and starts again in the same panel", async () => {
+ const ui = selfTestUI();
+ await ui.open();
+ assert.equal(ui.connections[0].options.url, ui.window.ASME_HUB_CONFIG.annualProvisioner.url);
+ assert.match(ui.status(), /Connecting/);
+ await ui.ready();
+ assert.equal(ui.status(), "No automatic check has run yet.");
+ assert.equal(ui.run().disabled, false);
+ await ui.start();
+ assert.deepEqual(ui.requests, ["run"]);
+ assert.deepEqual(ui.receipt(), {runId: SELF_TEST_RUN, recorded: false});
+ assert.equal(ui.status(), "Step 4 of 7: Checking annual connections…");
+ assert.match(ui.panel().querySelector(".transition-self-test-clock").textContent, /^Running for 4 min 1\d s\. It usually takes about 10 minutes\.$/);
+ assert.equal(ui.panel().querySelector(".transition-self-test-summary").textContent, "Checks finished so far: 2 of 15");
+ await ui.finish(finishedSelfTest(SELF_TEST_RUN));
+
+ const summary = ui.panel().querySelector(".transition-self-test-summary");
+ assert.match(summary.textContent, /^Last automatic check: passed, 15 of 15 checks passed · .* · took 13 min 55 s$/);
+ const results = ui.panel().querySelector("ul").children;
+ assert.equal(results.length, 15);
+ assert.ok(results.every(item => item.dataset.result === "passed"));
+ assert.match(results[5].textContent, /✓ Passed: Member A has 13 points\.\s+The annual total was 13\./);
+ for (const id of AUTO_ANSWERS) {
+   assert.equal(ui.saved().checks[id], "passed", id);
+   assert.match(ui.saved().notes[id], /^Automatic Practice check passed 15 of 15 on /);
+ }
+ assert.equal(ui.saved().checks.V19, undefined);
+ assert.deepEqual(ui.receipt(), {runId: SELF_TEST_RUN, recorded: true});
+ const next = ui.panel().querySelector(".transition-self-test-next");
+ assert.match(next.textContent, /Recorded in the checklist\. \d+ more Step 3 questions to answer\./);
+ assert.equal(ui.panel().find(node => node.tagName === "button" && /Record these results/.test(node.textContent)), null);
+ const go = next.find(node => node.tagName === "button");
+ let focused;
+ ui.$("transition-steps").find(node => {
+   if (node.tagName === "button" && node.dataset.answerFor) node.focus = () => { focused = node.dataset.answerFor; };
+   return false;
+ });
+ await go.click();
+ assert.ok(focused && !AUTO_ANSWERS.includes(focused));
+ assert.equal(ui.saved().checks[focused], undefined);
+
+ assert.match(ui.run().textContent, /again/);
+ assert.equal(ui.run().disabled, false);
+ await ui.start(OTHER_SELF_TEST_RUN);
+ assert.deepEqual(ui.requests, ["run", "status", "run"]);
+ assert.deepEqual(ui.receipt(), {runId: OTHER_SELF_TEST_RUN, recorded: false});
+ await ui.finish(finishedSelfTest(OTHER_SELF_TEST_RUN));
+ assert.equal(ui.receipt().recorded, true);
 });
 
-test("a failed automatic check lists the failure and does not offer to record answers",async()=>{
- const tick=()=>new Promise(resolve=>setImmediate(resolve));let readyResolve;
- const faults={openPracticeSelfTest:()=>({ready:new Promise(resolve=>{readyResolve=resolve;}),request:()=>new Promise(()=>{}),close(){}})};
- const ui=browser(new Map(),[],false,null,faults);ui.window.ASME_HUB_CONFIG.annualProvisioner={url:"https://script.google.com/macros/s/chapter_setup/exec"};
- ui.$("transition-run-mode").value="rehearsal";await startRun(ui);await ui.go("T03");await tick();
- readyResolve({workspaceSaved:true,status:{running:false,finishing:false,cleanupPending:false,last:{at:"2026-12-04T00:08:27.968Z",elapsedSeconds:770,pass:false,checks:[{label:"Annual connections are ready",pass:false,detail:"Google could not finish this step."},{label:"Member B has 8 points",pass:true,detail:"The annual total was 8."}]}}});await tick();
- const panel=ui.$("transition-steps").find(n=>n.dataset.workGroup==="self-test");
- assert.match(panel.querySelector(".transition-self-test-summary").textContent,/^Last automatic check: failed, 1 of 2 checks passed/);
- assert.match(panel.querySelector("ul").children[0].textContent,/✗ Failed: Annual connections are ready\./);
- assert.equal(panel.find(n=>n.tagName==="button"&&/Record these results/.test(n.textContent)),null);
+test("a passing result without a matching run and attempt is shown without recording", async () => {
+ for (const scenario of ["another attempt", "another run", "no run ID"]) {
+   const ui = selfTestUI();
+   await ui.open();
+   if (scenario !== "another attempt") {
+     ui.existing.set(ui.receiptKey(), JSON.stringify({runId: SELF_TEST_RUN, recorded: false}));
+   } else {
+     ui.existing.set("asmeHubSelfTestRunV1:2027-2028:other-attempt", JSON.stringify({runId: OTHER_SELF_TEST_RUN, recorded: false}));
+   }
+   await ui.ready(finishedSelfTest(scenario === "no run ID" ? undefined : OTHER_SELF_TEST_RUN));
+   assert.match(ui.panel().textContent, /Last automatic check: passed/);
+   assert.match(ui.panel().textContent, /This result came from a run started outside this checklist/);
+   assert.equal(ui.panel().querySelector(".transition-self-test-next"), null);
+   for (const id of AUTO_ANSWERS) assert.equal(ui.saved().checks[id], undefined, `${scenario}: ${id}`);
+ }
 });
 
-test("an earlier passing result never changes answers by itself; the button records it, and automatic recording keeps your own answers",async()=>{
- const tick=()=>new Promise(resolve=>setImmediate(resolve));
- const last={at:"2026-12-04T00:40:29.764Z",elapsedSeconds:835,pass:true,checks:selfTestChecks()};
- let readyResolve;const replies=[],timers=[];
- const faults={setTimeout:(fn,delay)=>{timers.push({fn,delay});return timers.length;},clearTimeout:()=>{},openPracticeSelfTest:()=>({ready:new Promise(resolve=>{readyResolve=resolve;}),request:()=>new Promise(resolve=>replies.push(resolve)),close(){}})};
- const ui=browser(new Map(),[],false,null,faults);ui.window.ASME_HUB_CONFIG.annualProvisioner={url:"https://script.google.com/macros/s/chapter_setup/exec"};
- ui.$("transition-run-mode").value="rehearsal";await startRun(ui);await ui.go("T03");await tick();
- readyResolve({workspaceSaved:true,status:{running:false,finishing:false,cleanupPending:false,last}});await tick();
- const panel=()=>ui.$("transition-steps").find(n=>n.dataset.workGroup==="self-test");
- assert.equal(ui.saved().checks.V26,undefined,"an old result does not answer anything on load");
- assert.equal(panel().querySelector(".transition-self-test-next"),null);
- await ui.choose("V04","unable");await tick();
- // A new watched run that passes fills only the unanswered question.
- await panel().find(n=>n.tagName==="button"&&/Run the automatic check/.test(n.textContent)).click();
- replies.shift()({running:true,finishing:false,cleanupPending:false,last,progress:{step:"Testing auto-close",stepNumber:5,stepCount:6,elapsedSeconds:600,checkCount:13,done:[]}});await tick();
- timers.filter(timer=>timer.delay===5000).at(-1).fn();
- replies.shift()({running:false,finishing:false,cleanupPending:false,last:{...last,at:"2026-12-04T02:00:00.000Z"}});await tick();
- assert.equal(ui.saved().checks.V26,"passed");assert.equal(ui.saved().checks.V04,"unable","your own answer is kept");
- const record=panel().find(n=>n.tagName==="button"&&n.textContent==="Record these results in the checklist");assert.ok(record,"the button stays for questions you answered differently");
- await record.click();assert.equal(ui.saved().checks.V04,"passed");
- await tick();assert.match(panel().querySelector(".transition-self-test-next").textContent,/Recorded in the checklist/);
+test("reopening mid-run records once and preserves needs-recheck, unable and skipped answers", async () => {
+ const ui = selfTestUI();
+ await ui.open();
+ await ui.ready();
+ await ui.choose("V04", "needs_recheck");
+ await ui.choose("V03", "unable");
+ await ui.choose("V24", "skipped");
+ await ui.reason("V24", "Already reviewed separately");
+ await ui.start();
+ await ui.$("transition-dialog").emit("close");
+
+ const reopened = selfTestUI(ui.existing);
+ await reopened.open();
+ await reopened.ready(finishedSelfTest(SELF_TEST_RUN));
+ assert.equal(reopened.saved().checks.V26, "passed");
+ assert.equal(reopened.saved().checks.V04, "needs_recheck");
+ assert.equal(reopened.saved().checks.V03, "unable");
+ assert.equal(reopened.saved().checks.V24, "skipped");
+ assert.equal(reopened.receipt().recorded, true);
+ await reopened.choose("V26", "not_checked");
+
+ const reopenedAgain = selfTestUI(ui.existing);
+ await reopenedAgain.open();
+ await reopenedAgain.ready(finishedSelfTest(SELF_TEST_RUN));
+ assert.equal(reopenedAgain.saved().checks.V26, undefined, "the previous run does not fill the question again");
 });
 
-test("older results without the response-tab check never answer V03, and a failed check answers nothing",async()=>{
- const tick=()=>new Promise(resolve=>setImmediate(resolve));
- for(const [checks,expected] of [[selfTestChecks().filter(check=>check.id!=="responseTab").map(({id,...rest})=>rest),["V26","V04"]],[selfTestChecks(["memberB"]),[]]]){
-  let readyResolve;const faults={openPracticeSelfTest:()=>({ready:new Promise(resolve=>{readyResolve=resolve;}),request:()=>new Promise(()=>{}),close(){}})};
-  const ui=browser(new Map(),[],false,null,faults);ui.window.ASME_HUB_CONFIG.annualProvisioner={url:"https://script.google.com/macros/s/chapter_setup/exec"};
-  ui.$("transition-run-mode").value="rehearsal";await startRun(ui);await ui.go("T03");await tick();
-  readyResolve({workspaceSaved:true,status:{running:false,finishing:false,cleanupPending:false,last:{at:"2026-12-04T00:40:29.764Z",elapsedSeconds:835,pass:checks.every(check=>check.pass),checks}}});await tick();
-  const panel=ui.$("transition-steps").find(n=>n.dataset.workGroup==="self-test");
-  const record=panel.find(n=>n.tagName==="button"&&n.textContent==="Record these results in the checklist");
-  if(!expected.length){assert.equal(record,null);continue;}
-  await record.click();
-  for(const id of ["V26","V04","V03"])assert.equal(ui.saved().checks[id],expected.includes(id)?"passed":undefined,id);
+test("a failed check or failed cleanup records nothing even for the matching attempt", async () => {
+ for (const failedCheck of ["memberB", "cleanup"]) {
+   const ui = selfTestUI();
+   await ui.open();
+   await ui.ready();
+   await ui.start();
+   await ui.finish(finishedSelfTest(SELF_TEST_RUN, failedCheck));
+   assert.match(ui.panel().textContent, /Last automatic check: failed, 14 of 15 checks passed/);
+   assert.match(ui.panel().find(node => node.dataset.result === "failed" && node.tagName === "li").textContent, /✗ Failed/);
+   assert.equal(ui.panel().querySelector(".transition-self-test-next"), null);
+   for (const id of AUTO_ANSWERS) assert.equal(ui.saved().checks[id], undefined, id);
  }
 });
