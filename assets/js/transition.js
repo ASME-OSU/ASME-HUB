@@ -1508,6 +1508,22 @@ if (section) {
     const practice = progress.run.mode === "rehearsal";
     const urlFor = id => resolvedGuideResources().find(item => item.id === id)?.url;
     if (step.id === "T03") card.append(node("p", "transition-control-help", `${practice ? "Practice copies" : "Annual files"} · ${selectedYear.replace("-", "–")}. These buttons open this checklist’s files. Exports supply dashboard totals. ${practice ? "Practice does not change the active dashboard." : "The dashboard changes only after the real handoff is approved."}`));
+    if (step.id === "T03" && practice) {
+      // The one-click self-test lives on Annual Setup; point Practice users to it.
+      const selfTest = node("section", "transition-work-group transition-self-test"); selfTest.dataset.workGroup = "self-test";
+      selfTest.append(
+        node("h4", "", "Short on time? Run the automatic self-test"),
+        node("p", "", "On Annual Setup, choose Practice and wait for Run practice self-test to turn on, then choose it. Google makes temporary files, tries five fictional check-ins, checks points, connections and auto-close, and cleans up. It takes about 10 minutes and keeps going if you close the page. Use Chrome’s ASME profile, and never choose Create or reopen there for this. Record what it reports in your answers below.")
+      );
+      const setupUrl = annualSetupPageUrl(selectedYear, "rehearsal");
+      if (setupUrl) {
+        const actions = node("div", "transition-work-actions");
+        const link = node("a", "secondary-button", "Open Annual Setup to run the self-test ↗");
+        link.href = setupUrl; link.target = "_blank"; link.rel = "noopener noreferrer";
+        actions.append(link); selfTest.append(actions);
+      } else selfTest.append(node("p", "transition-control-help", "Ask the President for the Annual Setup link."));
+      card.append(selfTest);
+    }
     const groups = step.id === "T03" ? [
       { key: "attendance", title: "Attendance", text: practice ? "Start on the Points Master’s README tab. Try five sample check-ins in these private copies, then compare the Points Export. Use the form editor to check events and close intake." : "Start on the Points Master’s README tab. Add this year’s events, check the form editor’s event list, and compare the Points Export.", links: [["Open Points Master", savedAnnualLinks.pointsMaster], ["Open attendance form editor", savedAnnualLinks.attendanceFormEditor], ...(practice ? [["Open check-in form", savedAnnualLinks.attendanceFormRespondent]] : []), ["Open Points Export", savedAnnualLinks.pointsExport]], checks: ["V03", "V04", "V05", "V19", "V23", "V26"] },
       { key: "budget", title: "Budget", text: practice ? "Begin on the Budget Tracker’s Start Here tab. Try the sample entries in the Practice instructions, then compare the Budget Export." : "Begin on the Budget Tracker’s Start Here tab. Confirm balances and the spending plan with the Treasurer, then compare the Budget Export.", links: [["Open Budget Tracker", savedAnnualLinks.budgetTracker], ["Open Budget Export", savedAnnualLinks.budgetExport]], checks: ["V06", "V12", "V13", "V24"] }

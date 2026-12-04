@@ -1839,3 +1839,18 @@ test("connection report shows delivery time in plain words, not raw ISO", async 
   const text = ui.$("transition-steps").textContent;
   assert.doesNotMatch(text, /\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d/);
 });
+
+test("Practice Step 3 points to the one-click self-test on Annual Setup; Real handoff does not",async()=>{
+ const practice=browser();practice.window.ASME_HUB_CONFIG.annualProvisioner={url:"https://script.google.com/macros/s/chapter_setup/exec"};practice.$("transition-run-mode").value="rehearsal";await startRun(practice);await practice.go("T03");
+ const steps=practice.$("transition-steps");const group=steps.find(n=>n.dataset.workGroup==="self-test");
+ assert.ok(group,"self-test box is shown in Practice");
+ assert.match(group.find(n=>n.tagName==="h4").textContent,/automatic self-test/);
+ assert.match(group.find(n=>n.tagName==="p").textContent,/Run practice self-test.*about 10 minutes.*never choose Create or reopen/);
+ const link=group.find(n=>n.tagName==="a");assert.equal(link.textContent,"Open Annual Setup to run the self-test ↗");
+ const url=new URL(link.href);assert.equal(url.origin+url.pathname,"https://script.google.com/macros/s/chapter_setup/exec");assert.equal(url.searchParams.get("mode"),"rehearsal");
+ assert.equal(link.target,"_blank");assert.equal(link.rel,"noopener noreferrer");
+ const attendance=steps.find(n=>n.dataset.workGroup==="attendance");assert.ok(attendance,"attendance checks still follow");
+ practice.window.ASME_HUB_CONFIG.annualProvisioner.url="https://evil.example/macros/s/chapter_setup/exec";await practice.go("T02");await practice.go("T03");
+ const unsafe=practice.$("transition-steps").find(n=>n.dataset.workGroup==="self-test");assert.equal(unsafe.find(n=>n.tagName==="a"),null);assert.match(unsafe.textContent,/Ask the President/);
+ const real=browser();await startRun(real);await real.go("T03");assert.equal(real.$("transition-steps").find(n=>n.dataset.workGroup==="self-test"),null);
+});
