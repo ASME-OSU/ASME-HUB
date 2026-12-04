@@ -58,6 +58,8 @@ function asmePracticeTestStatus_(properties) {
       stepNumber: steps.indexOf(phase) + 1,
       stepCount: steps.length,
       elapsedSeconds: Math.max(0, Math.round((now - job.started) / 1000)),
+      retry: !finishing && job.retry && job.retry.phase === job.phase ?
+        'Google had a temporary error, so this step will try again in a minute (retry ' + job.retry.count + ' of ' + ASME_PRACTICE_TEST_RETRIES + ').' : '',
       checkCount: Object.keys(ASME_PRACTICE_TEST_CHECKS).length,
       done: Object.keys(ASME_PRACTICE_TEST_CHECKS).filter(function(id) { return job.checks[id]; }).map(function(id) {
         return {label: ASME_PRACTICE_TEST_CHECKS[id], pass: job.checks[id].pass, detail: job.checks[id].detail};
@@ -189,7 +191,7 @@ function asmeContinuePracticeSelfTest_(event) {
       asmePracticeTestFinish_(properties, job);
       return;
     }
-    var continueLater = false;
+    var continueLater = false, working = false;
     try {
       // This alarm cleans up if Google terminates the current phase at its
       // six-minute limit. The lock is released before each scheduled wait.
@@ -197,20 +199,47 @@ function asmeContinuePracticeSelfTest_(event) {
       asmePracticeTestSchedule_(properties, job, 7 * 60 * 1000);
       var workspace = asmePracticeTestWorkspace_(properties, job);
       if (asmeAnnualConfigRevision_(workspace.cfg) !== job.revision) throw new Error('Practice settings changed during the test.');
+      working = true;
+      var phase = job.phase;
       continueLater = asmePracticeTestAdvance_(properties, job, workspace);
+      if (job.phase !== phase) delete job.retry;
       if (continueLater) {
         job.inFlight = false;
         job.expires = Date.now() + 9 * 60 * 1000;
         asmePracticeTestSchedule_(properties, job, 1000);
       }
     } catch (error) {
-      continueLater = false;
+      continueLater = asmePracticeTestRetryLater_(properties, job, error, working);
       var check = {provision: 'setup', submit: 'submit', verify: 'arrival', readiness: 'readiness', autoClose: 'autoClose'}[job.phase];
-      if (check && !job.checks[check]) asmePracticeTestRecord_(job, check, false, 'Google could not finish this step: ' + String(error && error.message || error).slice(0, 200));
+      if (!continueLater && check && !job.checks[check]) asmePracticeTestRecord_(job, check, false, 'Google could not finish this step: ' + String(error && error.message || error).slice(0, 200));
     } finally {
       if (!continueLater) asmePracticeTestFinish_(properties, job);
     }
   } finally { lock.releaseLock(); }
+}
+// Google sometimes fails a request with a temporary error. Retry the same
+// step after a minute, up to ASME_PRACTICE_TEST_RETRIES times, when that is
+// safe: before the step's work began, or in steps that only read or that
+// check their own earlier progress. Submitting check-ins is never repeated.
+var ASME_PRACTICE_TEST_RETRIES = 2;
+var ASME_PRACTICE_TEST_RETRY_DELAY = 60 * 1000;
+var ASME_PRACTICE_TEST_REPEATABLE = {verify: true, readiness: true, autoClose: true};
+function asmePracticeTestTransient_(error) {
+  return /server error occurred|try again|service unavailable|temporarily unavailable|backend error|internal error|timed out|rate limit|too many/i
+    .test(String(error && error.message || error));
+}
+function asmePracticeTestRetryLater_(properties, job, error, working) {
+  if (!asmePracticeTestTransient_(error) || working && !ASME_PRACTICE_TEST_REPEATABLE[job.phase]) return false;
+  var retry = job.retry && job.retry.phase === job.phase ? job.retry : {phase: job.phase, count: 0};
+  if (retry.count >= ASME_PRACTICE_TEST_RETRIES) return false;
+  retry.count++;
+  retry.detail = String(error && error.message || error).slice(0, 200);
+  job.retry = retry;
+  job.inFlight = false;
+  job.expires = Date.now() + 9 * 60 * 1000 + ASME_PRACTICE_TEST_RETRY_DELAY;
+  try { asmePracticeTestSchedule_(properties, job, ASME_PRACTICE_TEST_RETRY_DELAY); }
+  catch (scheduleError) { return false; }
+  return true;
 }
 function asmePracticeTestAdvance_(properties, job, workspace) {
   if (job.phase === 'provision') {
@@ -568,6 +597,8 @@ function asmePracticeTestReadiness_(job, ctx) {
       'The annual connections checked by the self-test passed.' : 'Annual Readiness found an unresolved connection.');
   } catch (error) {
     var detail = String(error && error.message || error).slice(0, 200);
+    var retry = job.retry && job.retry.phase === 'readiness' ? job.retry.count : 0;
+    if (asmePracticeTestTransient_(error) && retry < ASME_PRACTICE_TEST_RETRIES) throw error;
     if (!pending && error && error.pendingTriggerUid) {
       // Google acknowledged creation. Check the pending receipt in a fresh
       // execution without trying to create another trigger.
