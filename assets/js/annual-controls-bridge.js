@@ -74,7 +74,7 @@ const plainObject = value => !!value && typeof value === 'object' && !Array.isAr
 const boundedText = (value, max) => typeof value === 'string' && value.length <= max;
 const count = (value, max) => Number.isInteger(value) && value >= 0 && value <= max;
 function validChecks(list, max) {
-  return Array.isArray(list) && list.length <= max && list.every(check => plainObject(check) && boundedText(check.label, 200) && typeof check.pass === 'boolean' && boundedText(check.detail, 600));
+  return Array.isArray(list) && list.length <= max && list.every(check => plainObject(check) && (check.id === undefined || (boundedText(check.id, 40) && /^[A-Za-z]+$/.test(check.id))) && boundedText(check.label, 200) && typeof check.pass === 'boolean' && boundedText(check.detail, 600));
 }
 export function validatePracticeSelfTestStatus(value) {
   const invalid = () => Error('Google returned an unexpected self-test status. Try again in a minute.');

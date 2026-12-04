@@ -562,15 +562,18 @@ export const TRANSITION_HOW_TO_CHECK = {
   },
   V02: "Open the attendance form editor → Responses → View in Sheets. It should open this year’s Points Master, not last year’s.",
   V07: "Open the Control Center → Hub_Settings_Public tab. This year’s row should show the right goal and calendar, with is_active and is_current set to FALSE for now.",
-  V10: "Open each file button on this step while signed in as the chapter account. Every one should open without asking for access.",
-  V26: "Open the Points Master’s response tab. You should see all five sample check-ins you submitted.",
-  V03: "In the copied Points Master, only the response tab named in Config B7 should have the five check-ins. Other response tabs should be unchanged.",
-  V04: "Open Member Totals. Member A should have 13 points and member B should have 8, with the duplicate and missing-profile entries flagged in Review Queue.",
+  V10: {
+    production: "Open each file button on this step while signed in as the chapter account. Every one should open without asking for access.",
+    rehearsal: "Open Check by hand instead, then open each file button there while signed in as the chapter account. Every one should open without asking for access."
+  },
+  V26: "The automatic check answers this. To check by hand instead, submit five sample check-ins with Open check-in form, then open the Points Master’s response tab. All five should be there.",
+  V03: "The automatic check answers this. To check by hand instead, open your Practice Points Master after submitting the sample check-ins. Only the response tab named in Config B7 should have the five check-ins; other response tabs should be unchanged.",
+  V04: "The automatic check answers this. To check by hand instead, open Member Totals after the sample check-ins. Member A should have 13 points and member B should have 8, with the duplicate and missing-profile entries flagged in Review Queue.",
   V19: {
     production: "After connecting event updates, add or rename an event in the Events tab, then open the form. The event list should update on its own.",
-    rehearsal: "Rename a MOCK event in the Events tab, then open the test form. Its event list should update on its own within a minute."
+    rehearsal: "The automatic check confirms the setup, but only a real edit proves Google runs it for you. Open Check by hand instead → Open Points Master, rename a MOCK event in the Events tab, then open the check-in form. Its event list should show the new name within a minute."
   },
-  V23: "Set Config B5 to TESTING, then PAUSED. In both modes the Points Export’s Leaderboard_Public tab should show headers but no member names.",
+  V23: "Open Check by hand instead → Open Points Master. In the Config tab set B5 to TESTING, then PAUSED. Each time, open the Points Export’s Leaderboard_Public tab: it should show headers but no member names. If Google asks, choose Allow access. Set B5 back to TESTING when you’re done.",
   V05: "With Points not yet LIVE, the Points Export should show no member rows. Which columns are public is a separate decision for the President.",
   V11: "Confirm which Points Export columns are allowed to be public, and write down who approved them.",
   V24: "Enter the three sample transactions. The Budget Tracker should show 80 approved, 70 projected and 10 pending.",

@@ -783,7 +783,7 @@ test('Practice self-test exercises provisioning, delivery, scoring, auto-close a
   h.settings.getRange('A3').setValue('2030-2031');
   const out = h.finish();
   assert.equal(out.pass, true, JSON.stringify([out.checks.filter(check => !check.pass), h.readinessReports.at(-1)?.checks.filter(check => check.status !== 'passed')]));
-  assert.equal(out.checks.length, 13);
+  assert.equal(out.checks.length, 14);
   assert.deepEqual(h.writes.filter(write => write.startsWith('delete row:')), ['delete row:Hub_Settings_Public:2']);
   assert.equal(h.settings.getRange('A2').getValue(), '2030-2031');
   h.assertClean();
@@ -795,7 +795,7 @@ test('Practice self-test passes readiness with fresh blocked imports and reports
   assert.equal(out.pass, true);
   assert.equal(out.checks.find(check => /connections/.test(check.label)).pass, true);
   assert.equal(out.exportImports, 'Export imports: not checked — new copies need Allow access by hand');
-  assert.equal(out.checks.length, 13);
+  assert.equal(out.checks.length, 14);
   const checks = h.readinessReports.at(-1).checks;
   assert.deepEqual(Array.from(checks.filter(check => /Export_/.test(check.id)), check => [check.id, check.status]),
     [['pointsExport_pointer', 'passed'], ['budgetExport_pointer', 'passed']]);
@@ -954,6 +954,29 @@ test('Practice never repeats submitting check-ins after a temporary error mid-st
   assert.equal(out.checks.at(-1).pass, true);
   h.assertClean();
 });
+test('Practice self-test proves check-ins reached only the linked response tab and fails when another tab changes', () => {
+  const ok = practiceSelfTestHarness();
+  ok.start();
+  const passed = ok.finish();
+  const tab = passed.checks.find(check => check.id === 'responseTab');
+  assert.equal(tab.label, 'Check-ins went only to the linked response tab');
+  assert.equal(tab.pass, true, tab.detail);
+  assert.match(tab.detail, /^Only the linked tab \(.+\) received the five records; \d+ other response tabs stayed unchanged\.$/);
+  assert.ok(passed.checks.every(check => typeof check.id === 'string' && check.id), 'every saved check carries its id');
+  ok.assertClean();
+  const stray = practiceSelfTestHarness();
+  const submit = stray.ctx.asmePracticeTestSubmit_;
+  stray.ctx.asmePracticeTestSubmit_ = context => {
+    submit(context);
+    context.master.insertSheet('Form Responses 9').getRange('A2').setValue('stray fictional record');
+  };
+  stray.start();
+  const failed = stray.finish();
+  const strayTab = failed.checks.find(check => check.id === 'responseTab');
+  assert.equal(strayTab.pass, false);
+  assert.match(strayTab.detail, /Another response tab changed/);
+  assert.equal(failed.pass, false);
+});
 test('Practice self-test reports incorrect points and still cleans up', () => {
   const h = practiceSelfTestHarness({badPoints: true});
   h.start();
@@ -1003,7 +1026,7 @@ test('Practice self-test status reports each step, finished checks and time whil
     assert.equal(started.progress.stepNumber, 1);
     assert.equal(started.progress.stepCount, 6);
     assert.equal(started.progress.step, 'Creating the private test year');
-    assert.equal(started.progress.checkCount, 13);
+    assert.equal(started.progress.checkCount, 14);
     assert.deepEqual(Array.from(started.progress.done, check => check.label), ['Earlier test files cleared']);
     const steps = [];
     while (h.getJob() && steps.length < 15) {

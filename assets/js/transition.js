@@ -1503,7 +1503,15 @@ if (section) {
   // hidden, message-gated Google frame. Polling updates only this panel, so
   // answer cards and note drafts elsewhere in the step are never rebuilt.
   const SELF_TEST_MINUTES = 10;
-  const SELF_TEST_COVERS = ["V26", "V04"];
+  // Checklist question → the self-test checks that must all pass to answer it.
+  const SELF_TEST_COVERS = { V26: ["submit", "arrival"], V04: ["memberA", "memberB", "duplicate", "missing"], V03: ["responseTab"] };
+  // Results saved before checks carried ids are matched by their fixed labels.
+  const SELF_TEST_LABEL_IDS = { "Five fictional check-ins submitted": "submit", "Five check-ins arrived in the response sheet": "arrival", "Member A has 13 points": "memberA", "Member B has 8 points": "memberB", "Duplicate check-in is in the review queue": "duplicate", "Missing profile is in the review queue": "missing", "Check-ins went only to the linked response tab": "responseTab" };
+  function selfTestAnswers(last) {
+    if (!last?.pass) return [];
+    const passed = new Set(last.checks.filter(check => check.pass).map(check => check.id || SELF_TEST_LABEL_IDS[check.label]));
+    return Object.keys(SELF_TEST_COVERS).filter(id => SELF_TEST_COVERS[id].every(check => passed.has(check)));
+  }
   const selfTest = { channel: null, opening: false, ready: false, workspaceSaved: false, status: null, error: "", starting: false, pollTimer: null, clockTimer: null, seconds: 0, secondsAt: 0, panel: null, recorded: "" };
   // First answer button per check, rebuilt on each render, so the panel can jump to a question.
   const answerFocus = new Map();
@@ -1570,14 +1578,14 @@ if (section) {
     const passed = last.checks.filter(check => check.pass).length;
     const checks = { ...progress.checks }, notes = { ...progress.notes };
     // Automatic recording fills only unanswered questions; the button may overwrite.
-    const ids = SELF_TEST_COVERS.filter(id => !automatic || ["not_checked", "needs_recheck"].includes(checkOf(id)));
+    const ids = selfTestAnswers(last).filter(id => !automatic || ["not_checked", "needs_recheck"].includes(checkOf(id)));
     if (!ids.length) return;
     for (const id of ids) {
       checks[id] = "passed";
       if (!notes[id]) notes[id] = `Automatic Practice check passed ${passed} of ${last.checks.length} on ${when}.`;
     }
     selfTest.recorded = last.at;
-    if (save(reconcileProgress({ ...progress, checks, notes }, TRANSITION_STEPS, TRANSITION_CHECKS, progress), automatic ? undefined : SELF_TEST_COVERS[0])) say("Recorded the automatic check in this checklist.");
+    if (save(reconcileProgress({ ...progress, checks, notes }, TRANSITION_STEPS, TRANSITION_CHECKS, progress), automatic ? undefined : ids[0])) say("Recorded the automatic check in this checklist.");
   }
   function goToQuestion(id) {
     const target = answerFocus.get(id);
@@ -1635,7 +1643,8 @@ if (section) {
     summary.dataset.result = last.pass ? "passed" : "failed";
     body.append(summary, selfTestList(last.checks));
     if (last.exportImports) body.append(node("p", "transition-control-help", last.exportImports));
-    if (SELF_TEST_COVERS.every(id => checkOf(id) === "passed")) {
+    const answers = selfTestAnswers(last);
+    if (answers.length && answers.every(id => checkOf(id) === "passed")) {
       const left = unchecked(TRANSITION_STEPS[currentIndex]);
       const next = node("div", "transition-self-test-next");
       next.append(node("p", "", `${selfTest.recorded === last.at ? "Recorded in the checklist. " : ""}${left.length ? `${left.length} more Step 3 ${left.length === 1 ? "question" : "questions"} to answer.` : "All Step 3 questions are answered. Choose Save and continue when you’re ready."}`));
@@ -1645,11 +1654,12 @@ if (section) {
         next.append(go);
       }
       body.append(next);
-    } else if (last.pass) {
+    } else if (answers.length) {
       const record = node("div", "transition-self-test-record");
       const use = node("button", "secondary-button", "Record these results in the checklist"); use.type = "button";
       use.addEventListener("click", () => recordSelfTestAnswers(last));
-      record.append(use, node("small", "", `Marks “${SELF_TEST_COVERS.map(id => questionFor(TRANSITION_CHECKS.find(check => check.id === id))).join("” and “")}” as done, with a short note.`));
+      const questions = answers.map(id => `“${questionFor(TRANSITION_CHECKS.find(check => check.id === id))}”`);
+      record.append(use, node("small", "", `Marks ${questions.length > 1 ? `${questions.slice(0, -1).join(", ")} and ${questions.at(-1)}` : questions[0]} as done, with a short note.`));
       body.append(record);
     }
   }

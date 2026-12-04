@@ -9,6 +9,7 @@ var ASME_PRACTICE_TEST_CHECKS = {
   setup: 'Private test year created',
   submit: 'Five fictional check-ins submitted',
   arrival: 'Five check-ins arrived in the response sheet',
+  responseTab: 'Check-ins went only to the linked response tab',
   memberA: 'Member A has 13 points',
   memberB: 'Member B has 8 points',
   duplicate: 'Duplicate check-in is in the review queue',
@@ -62,7 +63,7 @@ function asmePracticeTestStatus_(properties) {
         'Google had a temporary error, so this step will try again in a minute (retry ' + job.retry.count + ' of ' + ASME_PRACTICE_TEST_RETRIES + ').' : '',
       checkCount: Object.keys(ASME_PRACTICE_TEST_CHECKS).length,
       done: Object.keys(ASME_PRACTICE_TEST_CHECKS).filter(function(id) { return job.checks[id]; }).map(function(id) {
-        return {label: ASME_PRACTICE_TEST_CHECKS[id], pass: job.checks[id].pass, detail: job.checks[id].detail};
+        return {id: id, label: ASME_PRACTICE_TEST_CHECKS[id], pass: job.checks[id].pass, detail: job.checks[id].detail};
       })
     };
   }
@@ -264,6 +265,9 @@ function asmePracticeTestAdvance_(properties, job, workspace) {
     year: ASME_PRACTICE_SELF_TEST_YEAR, mode: 'rehearsal', expectedRunKey: job.runKey, expectedConfigRevision: job.revision
   }, false, false, {runKey: job.runKey, token: job.token, protectedIds: workspace.protectedIds});
   if (job.phase === 'submit') {
+    // Note every other response tab's size first, so verify can prove the
+    // check-ins landed only in the linked tab (checklist question V03).
+    job.responseBaseline = asmePracticeTestResponseTabs_(ctx.master, ctx.state.responseTab);
     asmePracticeTestSubmit_(ctx);
     asmePracticeTestRecord_(job, 'submit', true, 'Submitted five fictional records and closed check-in.');
     job.phase = 'verify';
@@ -274,6 +278,7 @@ function asmePracticeTestAdvance_(properties, job, workspace) {
     var observed = asmePracticeTestObserve_(ctx);
     if ((!observed.delivery || !observed.ordered || !observed.a || !observed.b || !observed.duplicate || !observed.missing) && ++job.attempts < 3) return true;
     asmePracticeTestVerify_(job, ctx, observed);
+    asmePracticeTestResponseTabCheck_(job, ctx, observed);
     job.phase = 'readiness'; job.attempts = 0;
     return true;
   }
@@ -401,7 +406,7 @@ function asmePracticeTestFinish_(properties, job) {
     'Some test items could not be verified or cleared. Run again to retry cleanup in the same Practice workspace.');
   var checks = Object.keys(ASME_PRACTICE_TEST_CHECKS).map(function(id) {
     var result = job.checks[id];
-    return {label: ASME_PRACTICE_TEST_CHECKS[id], pass: !!result && result.pass, detail: result ? result.detail : 'An earlier step stopped before this check.'};
+    return {id: id, label: ASME_PRACTICE_TEST_CHECKS[id], pass: !!result && result.pass, detail: result ? result.detail : 'An earlier step stopped before this check.'};
   });
   var completed = Date.now();
   properties.setProperty(ASME_PRACTICE_TEST_RESULT, JSON.stringify({
@@ -555,6 +560,28 @@ function asmePracticeTestObserve_(ctx) {
     b: member(ASME_PRACTICE_TEST_MEMBERS[1], 8),
     duplicate: exception(ASME_PRACTICE_TEST_MEMBERS[0], 'DUPLICATE_SUBMISSION'),
     missing: exception(ASME_PRACTICE_TEST_MEMBERS[1], 'MEMBER_NOT_FOUND')};
+}
+// Response-like tabs other than the linked one: Google's "Form Responses N"
+// names, or any tab Google reports as linked to a Form. Returns name → rows.
+function asmePracticeTestResponseTabs_(master, linked) {
+  var tabs = {};
+  master.getSheets().forEach(function(sheet) {
+    var name = sheet.getName(), formUrl = null;
+    if (name === linked) return;
+    try { formUrl = sheet.getFormUrl(); } catch (error) { formUrl = null; }
+    if (/^Form Responses(?: \d+)?$/i.test(name) || formUrl) tabs[name] = sheet.getLastRow();
+  });
+  return tabs;
+}
+function asmePracticeTestResponseTabCheck_(job, ctx, observed) {
+  var before = job.responseBaseline, linked = ctx.state.responseTab;
+  asmePracticeTestCheck_(job, 'responseTab', function() {
+    if (!before || !observed.delivery) return false;
+    var after = asmePracticeTestResponseTabs_(ctx.master, linked);
+    var names = Object.keys(before);
+    return Object.keys(after).length === names.length && names.every(function(name) { return after[name] === before[name]; });
+  }, 'Only the linked tab (' + linked + ') received the five records; ' + Object.keys(before || {}).length + ' other response tabs stayed unchanged.',
+    'Another response tab changed, or the five records did not arrive in the linked tab (' + linked + ').');
 }
 function asmePracticeTestChoices_(ctx, rows) {
   var target = asmeEventSyncTarget_(ctx.master, ctx.form);
