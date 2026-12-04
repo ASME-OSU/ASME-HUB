@@ -996,7 +996,7 @@ test('Practice readiness omits raw errors and still checks auto-close and cleanu
   const out = h.finish();
   const readiness = out.checks.find(check => /connections/.test(check.label));
   assert.equal(readiness.pass, false);
-  assert.equal(readiness.detail, 'Google could not complete the connection check. Run the automatic check again.');
+  assert.match(readiness.detail, /^Google could not complete the connection check: .+\. Run the automatic check again\.$/);
   assert.equal(out.checks.find(check => /Auto-close/.test(check.label)).pass, true);
   assert.equal(out.checks.at(-1).pass, true);
   h.assertClean();
@@ -1089,7 +1089,7 @@ test('Practice never repeats submitting check-ins after a temporary error mid-st
   h.start();
   const out = h.finish();
   assert.equal(submitRuns, 1);
-  assert.equal(out.checks.find(check => check.id === "submit").detail, "Google could not finish this step. Run the automatic check again.");
+  assert.match(out.checks.find(check => check.id === "submit").detail, /^Google could not finish this step: .+\. Run the automatic check again\.$/);
   assert.equal(out.checks.at(-1).pass, true);
   h.assertClean();
 });

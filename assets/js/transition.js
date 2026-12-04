@@ -1502,7 +1502,7 @@ if (section) {
   // Practice Step 3: run the one-click self-test inside the Hub through a
   // hidden, message-gated Google frame. Polling updates only this panel, so
   // answer cards and note drafts elsewhere in the step are never rebuilt.
-  const SELF_TEST_MINUTES = 10;
+  const SELF_TEST_MINUTES = 15;
   // Checklist question → the self-test checks that must all pass to answer it.
   const SELF_TEST_COVERS = { V26: ["submit", "arrival"], V04: ["memberA", "memberB", "duplicate", "missing"], V03: ["responseTab"], V24: ["budget"] };
   // Results saved before checks carried ids are matched by their fixed labels.
@@ -1691,7 +1691,7 @@ if (section) {
     const panel = node("section", "transition-work-group transition-self-test"); panel.dataset.workGroup = "self-test";
     panel.append(
       node("h4", "", "Automatic Practice check"),
-      node("p", "", "Google runs these checks on temporary Practice files and puts them in Trash afterward. Use your own Practice files for the access, event update and export checks below."),
+      node("p", "", `Google runs these checks on temporary Practice files and puts them in Trash afterward. It takes about ${SELF_TEST_MINUTES} minutes and keeps going if you close the Hub. Use your own Practice files for the access, event update and export checks below.`),
       node("div", "transition-self-test-body")
     );
     selfTest.panel = panel;

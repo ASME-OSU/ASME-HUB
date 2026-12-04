@@ -1846,7 +1846,7 @@ test("Practice Step 3 leads with the automatic check; a local preview explains i
  const steps=practice.$("transition-steps");const panel=steps.find(n=>n.dataset.workGroup==="self-test");
  assert.ok(panel,"automatic check panel is shown in Practice");
  assert.equal(panel.find(n=>n.tagName==="h4").textContent,"Automatic Practice check");
- assert.equal(panel.find(n=>n.tagName==="p").textContent,"Google runs these checks on temporary Practice files and puts them in Trash afterward. Use your own Practice files for the access, event update and export checks below.");
+ assert.equal(panel.find(n=>n.tagName==="p").textContent,"Google runs these checks on temporary Practice files and puts them in Trash afterward. It takes about 15 minutes and keeps going if you close the Hub. Use your own Practice files for the access, event update and export checks below.");
  const groups=steps.filter?steps.filter(n=>n.dataset.workGroup):null;
  const run=panel.find(n=>n.tagName==="button"&&/Run the automatic check/.test(n.textContent));assert.ok(run);assert.equal(run.disabled,true);
  const status=panel.querySelector(".transition-self-test-status");assert.match(status.textContent,/live Officer Hub/);
@@ -1948,7 +1948,7 @@ test("Practice Step 3 records only its watched run, shows all checks and starts 
  assert.deepEqual(ui.requests, ["run"]);
  assert.deepEqual(ui.receipt(), {runId: SELF_TEST_RUN, recorded: false});
  assert.equal(ui.status(), "Step 4 of 7: Checking annual connections…");
- assert.match(ui.panel().querySelector(".transition-self-test-clock").textContent, /^Running for 4 min 1\d s\. It usually takes about 10 minutes\.$/);
+ assert.match(ui.panel().querySelector(".transition-self-test-clock").textContent, /^Running for 4 min 1\d s\. It usually takes about 15 minutes\.$/);
  assert.equal(ui.panel().querySelector(".transition-self-test-summary").textContent, "Checks finished so far: 2 of 15");
  await ui.finish(finishedSelfTest(SELF_TEST_RUN));
 

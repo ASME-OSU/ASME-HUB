@@ -101,7 +101,7 @@ for (const { name, theme, width, height } of [
     await panel.getByRole("button", { name: "Run the automatic check", exact: true }).click();
     await expect(panel.locator(".transition-self-test-status")).toHaveText("Step 3 of 7: Waiting for the check-ins and checking points…");
     await expect(panel.locator(".transition-self-test-summary")).toHaveText("Checks finished so far: 3 of 15");
-    await expect(panel.locator(".transition-self-test-clock")).toContainText("It usually takes about 10 minutes.");
+    await expect(panel.locator(".transition-self-test-clock")).toContainText("It usually takes about 15 minutes.");
     const { violations } = await new AxeBuilder({ page }).include('[data-work-group="self-test"]').analyze();
     expect(violations.filter(({ impact }) => ["serious", "critical"].includes(impact)).map(({ id }) => id)).toEqual([]);
 

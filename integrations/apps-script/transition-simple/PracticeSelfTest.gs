@@ -229,8 +229,8 @@ function asmeContinuePracticeSelfTest_(event) {
         var check = {provision: 'setup', submit: 'submit', verify: 'arrival', readiness: 'readiness',
           autoClose: 'autoClose', budget: 'budget'}[job.phase];
         if (check && !job.checks[check]) asmePracticeTestRecord_(job, check, false,
-          check === 'budget' ? 'Google could not prepare or read the temporary Budget Tracker. Check the reviewed Tracker layout before retrying.' :
-            'Google could not finish this step. Run the automatic check again.');
+          (check === 'budget' ? 'Google could not prepare or read the temporary Budget Tracker: ' : 'Google could not finish this step: ') +
+            asmePracticeTestErrorText_(error) + '. Run the automatic check again.');
         job.phase = 'cleanup';
         job.inFlight = false;
         job.expires = Date.now() + 9 * 60 * 1000;
@@ -251,6 +251,11 @@ function asmeContinuePracticeSelfTest_(event) {
 var ASME_PRACTICE_TEST_RETRIES = 2;
 var ASME_PRACTICE_TEST_RETRY_DELAY = 60 * 1000;
 var ASME_PRACTICE_TEST_REPEATABLE = {verify: true, readiness: true, autoClose: true, budget: true};
+// Google's own error text, bounded and with long file IDs masked. It shows in
+// the self-test result only, never in checklist notes.
+function asmePracticeTestErrorText_(error) {
+  return String(error && error.message || error).replace(/^Exception:\s*/, '').replace(/[A-Za-z0-9_-]{25,}/g, '[file]').slice(0, 160);
+}
 function asmePracticeTestTransient_(error) {
   return /server error occurred|try again|service unavailable|temporarily unavailable|backend error|internal error|timed out|rate limit|too many/i
     .test(String(error && error.message || error));
@@ -666,7 +671,7 @@ function asmePracticeTestReadiness_(job, ctx) {
       job.readinessReadback = {uid: error.pendingTriggerUid};
       return true;
     }
-    asmePracticeTestRecord_(job, 'readiness', false, 'Google could not complete the connection check. Run the automatic check again.');
+    asmePracticeTestRecord_(job, 'readiness', false, 'Google could not complete the connection check: ' + asmePracticeTestErrorText_(error) + '. Run the automatic check again.');
   }
   delete job.readinessReadback;
   job.phase = 'autoClose';
