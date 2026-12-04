@@ -896,6 +896,64 @@ test('Practice gives up on an absent trigger after two readbacks and never insta
   assert.equal(out.checks.find(check => /Auto-close/.test(check.label)).pass, true);
   h.assertClean();
 });
+test('Practice retries a step after Google\'s temporary server error and still passes', () => {
+  const h = practiceSelfTestHarness();
+  const workspace = h.ctx.asmePracticeTestWorkspace_;
+  let failures = 0;
+  h.ctx.asmePracticeTestWorkspace_ = (properties, job) => {
+    if (job && job.phase === 'readiness' && failures < 1) {
+      failures++;
+      throw new Error('We\'re sorry, a server error occurred. Please wait a bit and try again.');
+    }
+    return workspace(properties, job);
+  };
+  h.start();
+  for (let i = 0; h.getJob() && h.getJob().phase !== 'readiness' && i < 15; i++) h.advance();
+  h.advance();
+  const waiting = h.ctx.getPracticeSelfTestStatus('rehearsal');
+  assert.equal(waiting.running, true);
+  assert.match(waiting.progress.retry, /temporary error.*retry 1 of 2/);
+  const out = h.finish();
+  assert.equal(failures, 1);
+  assert.equal(out.pass, true, JSON.stringify(out.checks.filter(check => !check.pass)));
+  h.assertClean();
+});
+test('Practice retries a temporary connection-check error twice, then reports it and still checks auto-close', () => {
+  for (const [errors, pass] of [[2, true], [3, false]]) {
+    const h = practiceSelfTestHarness();
+    const report = h.ctx.asmeAnnualReadinessReport_;
+    let calls = 0;
+    h.ctx.asmeAnnualReadinessReport_ = context => {
+      if (++calls <= errors) throw new Error('Service unavailable. Try again later.');
+      return report(context);
+    };
+    h.start();
+    const out = h.finish();
+    const readiness = out.checks.find(check => /connections/.test(check.label));
+    assert.equal(readiness.pass, pass, readiness.detail);
+    if (!pass) assert.match(readiness.detail, /could not complete the connection check: Service unavailable/);
+    assert.equal(calls, 3);
+    assert.equal(out.checks.find(check => /Auto-close/.test(check.label)).pass, true);
+    h.assertClean();
+  }
+});
+test('Practice never repeats submitting check-ins after a temporary error mid-step', () => {
+  const h = practiceSelfTestHarness();
+  const workspace = h.ctx.asmePracticeTestWorkspace_;
+  let submitRuns = 0;
+  const advance = h.ctx.asmePracticeTestAdvance_;
+  h.ctx.asmePracticeTestAdvance_ = (properties, job, space) => {
+    if (job.phase === 'submit') { submitRuns++; throw new Error('We\'re sorry, a server error occurred. Please wait a bit and try again.'); }
+    return advance(properties, job, space);
+  };
+  h.ctx.asmePracticeTestWorkspace_ = workspace;
+  h.start();
+  const out = h.finish();
+  assert.equal(submitRuns, 1);
+  assert.match(out.checks.find(check => /submitted/.test(check.label)).detail, /server error occurred/);
+  assert.equal(out.checks.at(-1).pass, true);
+  h.assertClean();
+});
 test('Practice self-test reports incorrect points and still cleans up', () => {
   const h = practiceSelfTestHarness({badPoints: true});
   h.start();

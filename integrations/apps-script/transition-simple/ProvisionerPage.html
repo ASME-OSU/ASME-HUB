@@ -99,7 +99,7 @@
       selfTestRunning = Boolean(result.running || result.finishing);
       updateControls();
       const progress = selfTestRunning ? result.progress : null;
-      selfTestStatus.textContent = progress ? 'Step ' + progress.stepNumber + ' of ' + progress.stepCount + ': ' + progress.step + '…' :
+      selfTestStatus.textContent = progress ? 'Step ' + progress.stepNumber + ' of ' + progress.stepCount + ': ' + progress.step + '…' + (progress.retry ? ' ' + progress.retry : '') :
         selfTestRunning ? 'Practice self-test is running.' :
         result.cleanupPending ? 'An earlier self-test needs cleanup. Choose Run practice self-test to retry.' :
         !hasPracticeWorkspace() ? 'Save the Practice workspace to run the self-test.' : '';
