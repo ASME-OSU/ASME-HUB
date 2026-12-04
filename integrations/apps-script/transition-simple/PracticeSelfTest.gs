@@ -9,6 +9,7 @@ var ASME_PRACTICE_TEST_CHECKS = {
   setup: 'Private test year created',
   submit: 'Five fictional check-ins submitted',
   arrival: 'Five check-ins arrived in the response sheet',
+  responseTab: 'Check-ins went only to the linked response tab',
   memberA: 'Member A has 13 points',
   memberB: 'Member B has 8 points',
   duplicate: 'Duplicate check-in is in the review queue',
@@ -17,8 +18,11 @@ var ASME_PRACTICE_TEST_CHECKS = {
   readiness: 'Annual connections are ready',
   choices: 'Form choices match the open, scored events',
   autoClose: 'Auto-close closes only the past event',
+  budget: 'Sample budget totals match (80 approved, 70 projected, 10 pending)',
   cleanup: 'Test files and settings cleared'
 };
+// Bumped when the set or meaning of checks changes, so the Hub can tell results apart.
+var ASME_PRACTICE_TEST_VERSION = 3;
 var ASME_PRACTICE_TEST_MEMBERS = ['mockselftesta.999', 'mockselftestb.999'];
 
 function asmePracticeTestRead_(properties, key) {
@@ -37,9 +41,11 @@ var ASME_PRACTICE_TEST_STEPS = {
   verify: 'Waiting for the check-ins and checking points',
   readiness: 'Checking annual connections',
   autoClose: 'Testing auto-close',
+  budget: 'Checking the sample budget',
   cleanup: 'Cleaning up the test files'
 };
 var ASME_PRACTICE_TEST_CLEANUP_WINDOW = 3 * 60 * 1000;
+var ASME_PRACTICE_TEST_WATCHDOG = 7 * 60 * 1000;
 function asmePracticeTestStatus_(properties) {
   var job = asmePracticeTestRead_(properties, ASME_PRACTICE_TEST_JOB), now = Date.now();
   var running = !!job && !job.needsCleanup && now < job.expires;
@@ -54,6 +60,7 @@ function asmePracticeTestStatus_(properties) {
   if (running || finishing) {
     var phase = finishing ? 'cleanup' : job.phase, steps = Object.keys(ASME_PRACTICE_TEST_STEPS);
     status.progress = {
+      runId: job.runId || '',
       step: ASME_PRACTICE_TEST_STEPS[phase] || 'Working',
       stepNumber: steps.indexOf(phase) + 1,
       stepCount: steps.length,
@@ -62,7 +69,7 @@ function asmePracticeTestStatus_(properties) {
         'Google had a temporary error, so this step will try again in a minute (retry ' + job.retry.count + ' of ' + ASME_PRACTICE_TEST_RETRIES + ').' : '',
       checkCount: Object.keys(ASME_PRACTICE_TEST_CHECKS).length,
       done: Object.keys(ASME_PRACTICE_TEST_CHECKS).filter(function(id) { return job.checks[id]; }).map(function(id) {
-        return {label: ASME_PRACTICE_TEST_CHECKS[id], pass: job.checks[id].pass, detail: job.checks[id].detail};
+        return {id: id, label: ASME_PRACTICE_TEST_CHECKS[id], pass: job.checks[id].pass, detail: job.checks[id].detail};
       })
     };
   }
@@ -165,7 +172,8 @@ function runPracticeSelfTest(mode, revision) {
     if (asmePracticeTestRows_(workspace.settings).length) throw new Error('The Practice settings sheet already contains the reserved self-test year.');
     if (ScriptApp.getProjectTriggers().length > 17) throw new Error('Google has too few free trigger slots to run the self-test and guarantee cleanup.');
     var now = Date.now(), cfg = workspace.cfg;
-    var job = {token: Utilities.getUuid(), rootId: cfg.rootFolderId, centerId: cfg.controlCenterId,
+    // runId is shown to the Hub so it can credit only the run it started; token stays private.
+    var job = {token: Utilities.getUuid(), runId: Utilities.getUuid(), rootId: cfg.rootFolderId, centerId: cfg.controlCenterId,
       revision: revision, runKey: asmeAnnualRunKey_(ASME_PRACTICE_SELF_TEST_YEAR, cfg.rootFolderId, cfg.controlCenterId),
       phase: 'provision', attempts: 0, expires: now + 9 * 60 * 1000, started: now, checks: {}};
     asmePracticeTestRecord_(job, 'preclean', true, old ? 'Cleaned up the interrupted test.' : 'No earlier test needed cleanup.');
@@ -191,12 +199,19 @@ function asmeContinuePracticeSelfTest_(event) {
       asmePracticeTestFinish_(properties, job);
       return;
     }
+    if (job.phase === 'cleanup') {
+      job.inFlight = true;
+      try { asmePracticeTestSchedule_(properties, job, ASME_PRACTICE_TEST_WATCHDOG); }
+      catch (error) { /* Still attempt cleanup even if Google cannot schedule the watchdog. */ }
+      asmePracticeTestFinish_(properties, job);
+      return;
+    }
     var continueLater = false, working = false;
     try {
       // This alarm cleans up if Google terminates the current phase at its
       // six-minute limit. The lock is released before each scheduled wait.
       job.inFlight = true;
-      asmePracticeTestSchedule_(properties, job, 7 * 60 * 1000);
+      asmePracticeTestSchedule_(properties, job, ASME_PRACTICE_TEST_WATCHDOG);
       var workspace = asmePracticeTestWorkspace_(properties, job);
       if (asmeAnnualConfigRevision_(workspace.cfg) !== job.revision) throw new Error('Practice settings changed during the test.');
       working = true;
@@ -210,8 +225,20 @@ function asmeContinuePracticeSelfTest_(event) {
       }
     } catch (error) {
       continueLater = asmePracticeTestRetryLater_(properties, job, error, working);
-      var check = {provision: 'setup', submit: 'submit', verify: 'arrival', readiness: 'readiness', autoClose: 'autoClose'}[job.phase];
-      if (!continueLater && check && !job.checks[check]) asmePracticeTestRecord_(job, check, false, 'Google could not finish this step: ' + String(error && error.message || error).slice(0, 200));
+      if (!continueLater) {
+        var check = {provision: 'setup', submit: 'submit', verify: 'arrival', readiness: 'readiness',
+          autoClose: 'autoClose', budget: 'budget'}[job.phase];
+        if (check && !job.checks[check]) asmePracticeTestRecord_(job, check, false,
+          (check === 'budget' ? 'Google could not prepare or read the temporary Budget Tracker: ' : 'Google could not finish this step: ') +
+            asmePracticeTestErrorText_(error) + '. Run the automatic check again.');
+        job.phase = 'cleanup';
+        job.inFlight = false;
+        job.expires = Date.now() + 9 * 60 * 1000;
+        try {
+          asmePracticeTestSchedule_(properties, job, 1000);
+          continueLater = true;
+        } catch (scheduleError) { /* Use the existing cleanup fallback if no new execution can be scheduled. */ }
+      }
     } finally {
       if (!continueLater) asmePracticeTestFinish_(properties, job);
     }
@@ -223,7 +250,12 @@ function asmeContinuePracticeSelfTest_(event) {
 // check their own earlier progress. Submitting check-ins is never repeated.
 var ASME_PRACTICE_TEST_RETRIES = 2;
 var ASME_PRACTICE_TEST_RETRY_DELAY = 60 * 1000;
-var ASME_PRACTICE_TEST_REPEATABLE = {verify: true, readiness: true, autoClose: true};
+var ASME_PRACTICE_TEST_REPEATABLE = {verify: true, readiness: true, autoClose: true, budget: true};
+// Google's own error text, bounded and with long file IDs masked. It shows in
+// the self-test result only, never in checklist notes.
+function asmePracticeTestErrorText_(error) {
+  return String(error && error.message || error).replace(/^Exception:\s*/, '').replace(/[A-Za-z0-9_-]{25,}/g, '[file]').slice(0, 160);
+}
 function asmePracticeTestTransient_(error) {
   return /server error occurred|try again|service unavailable|temporarily unavailable|backend error|internal error|timed out|rate limit|too many/i
     .test(String(error && error.message || error));
@@ -233,7 +265,6 @@ function asmePracticeTestRetryLater_(properties, job, error, working) {
   var retry = job.retry && job.retry.phase === job.phase ? job.retry : {phase: job.phase, count: 0};
   if (retry.count >= ASME_PRACTICE_TEST_RETRIES) return false;
   retry.count++;
-  retry.detail = String(error && error.message || error).slice(0, 200);
   job.retry = retry;
   job.inFlight = false;
   job.expires = Date.now() + 9 * 60 * 1000 + ASME_PRACTICE_TEST_RETRY_DELAY;
@@ -259,11 +290,18 @@ function asmePracticeTestAdvance_(properties, job, workspace) {
   var state = asmePracticeTestState_(properties, job);
   if (!state || state.phase !== 'draft_ready') throw new Error('The test files are incomplete.');
   var proof = asmePracticeTestArtifacts_(workspace, job, state);
+  if (job.phase === 'budget') {
+    if (!proof.budgetTracker || proof.budgetTracker.getId() !== state.ids.budgetTracker) throw new Error('The test Tracker has moved.');
+    return asmePracticeTestBudget_(job, SpreadsheetApp.openById(state.ids.budgetTracker));
+  }
   if (!proof.pointsMaster || !proof.attendanceForm) throw new Error('The test workbook or Form has moved.');
   var ctx = asmeAnnualReadinessContext_({
     year: ASME_PRACTICE_SELF_TEST_YEAR, mode: 'rehearsal', expectedRunKey: job.runKey, expectedConfigRevision: job.revision
   }, false, false, {runKey: job.runKey, token: job.token, protectedIds: workspace.protectedIds});
   if (job.phase === 'submit') {
+    // Fingerprint every other response tab first, so verify can prove the
+    // check-ins landed only in the linked tab (checklist question V03).
+    job.responseBaseline = asmePracticeTestResponseTabs_(ctx.master, ctx.state.responseTab);
     asmePracticeTestSubmit_(ctx);
     asmePracticeTestRecord_(job, 'submit', true, 'Submitted five fictional records and closed check-in.');
     job.phase = 'verify';
@@ -274,13 +312,15 @@ function asmePracticeTestAdvance_(properties, job, workspace) {
     var observed = asmePracticeTestObserve_(ctx);
     if ((!observed.delivery || !observed.ordered || !observed.a || !observed.b || !observed.duplicate || !observed.missing) && ++job.attempts < 3) return true;
     asmePracticeTestVerify_(job, ctx, observed);
+    asmePracticeTestResponseTabCheck_(job, ctx, observed);
     job.phase = 'readiness'; job.attempts = 0;
     return true;
   }
   if (job.phase === 'readiness') return asmePracticeTestReadiness_(job, ctx);
   if (job.phase === 'autoClose') {
     asmePracticeTestAutoClose_(job, ctx);
-    return false;
+    job.phase = 'budget'; job.attempts = 0;
+    return true;
   }
   throw new Error('Unknown self-test step.');
 }
@@ -401,10 +441,11 @@ function asmePracticeTestFinish_(properties, job) {
     'Some test items could not be verified or cleared. Run again to retry cleanup in the same Practice workspace.');
   var checks = Object.keys(ASME_PRACTICE_TEST_CHECKS).map(function(id) {
     var result = job.checks[id];
-    return {label: ASME_PRACTICE_TEST_CHECKS[id], pass: !!result && result.pass, detail: result ? result.detail : 'An earlier step stopped before this check.'};
+    return {id: id, label: ASME_PRACTICE_TEST_CHECKS[id], pass: !!result && result.pass, detail: result ? result.detail : 'An earlier step stopped before this check.'};
   });
   var completed = Date.now();
   properties.setProperty(ASME_PRACTICE_TEST_RESULT, JSON.stringify({
+    runId: job.runId || '', testVersion: ASME_PRACTICE_TEST_VERSION,
     at: new Date(completed).toISOString(), elapsedSeconds: Math.round((completed - job.started) / 1000),
     pass: checks.every(function(check) { return check.pass; }), checks: checks,
     exportImports: 'Export imports: not checked — new copies need Allow access by hand'
@@ -556,6 +597,32 @@ function asmePracticeTestObserve_(ctx) {
     duplicate: exception(ASME_PRACTICE_TEST_MEMBERS[0], 'DUPLICATE_SUBMISSION'),
     missing: exception(ASME_PRACTICE_TEST_MEMBERS[1], 'MEMBER_NOT_FOUND')};
 }
+// Raw response tabs other than the linked one, keyed by sheet ID (so a
+// rename can't hide a change): Google's "Form Responses N" names or any tab
+// linked to a Form, hidden ones included. _Raw_Ingest mirrors the linked tab
+// by design, so it's skipped. Each tab is fingerprinted by its full contents.
+function asmePracticeTestResponseTabs_(master, linked) {
+  var tabs = {};
+  master.getSheets().forEach(function(sheet) {
+    var name = sheet.getName(), formUrl = null;
+    if (name === linked || name === '_Raw_Ingest') return;
+    try { formUrl = sheet.getFormUrl(); } catch (error) { formUrl = null; }
+    if (!/^Form Responses(?: \d+)?$/i.test(name) && !formUrl) return;
+    var text = JSON.stringify(sheet.getDataRange().getValues());
+    tabs[String(sheet.getSheetId())] = Utilities.base64Encode(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, text, Utilities.Charset.UTF_8));
+  });
+  return tabs;
+}
+function asmePracticeTestResponseTabCheck_(job, ctx, observed) {
+  var before = job.responseBaseline, linked = ctx.state.responseTab;
+  asmePracticeTestCheck_(job, 'responseTab', function() {
+    if (!before || !observed.delivery || !observed.ordered) return false;
+    var after = asmePracticeTestResponseTabs_(ctx.master, linked);
+    var ids = Object.keys(before);
+    return Object.keys(after).length === ids.length && ids.every(function(id) { return after[id] === before[id]; });
+  }, 'Only the linked tab (' + linked + ') received the five records; ' + Object.keys(before || {}).length + ' other response tabs stayed exactly the same.',
+    'Another response tab changed, or the five records did not arrive in order in the linked tab (' + linked + ').');
+}
 function asmePracticeTestChoices_(ctx, rows) {
   var target = asmeEventSyncTarget_(ctx.master, ctx.form);
   if (target.id !== ctx.form.getId()) throw new Error('The test Form identity changed.');
@@ -590,22 +657,21 @@ function asmePracticeTestReadiness_(job, ctx) {
   try {
     if (asmeInstallAnnualEventUpdates_(ctx, pending && pending.uid) === false) {
       if (++job.attempts < 2) return true;
-      throw new Error(pending.detail);
+      throw new Error('The saved event update trigger could not be verified.');
     }
     var report = asmeAnnualReadinessReport_(ctx);
     asmePracticeTestRecord_(job, 'readiness', report.ready, report.ready ?
       'The annual connections checked by the self-test passed.' : 'Annual Readiness found an unresolved connection.');
   } catch (error) {
-    var detail = String(error && error.message || error).slice(0, 200);
     var retry = job.retry && job.retry.phase === 'readiness' ? job.retry.count : 0;
     if (asmePracticeTestTransient_(error) && retry < ASME_PRACTICE_TEST_RETRIES) throw error;
     if (!pending && error && error.pendingTriggerUid) {
       // Google acknowledged creation. Check the pending receipt in a fresh
       // execution without trying to create another trigger.
-      job.readinessReadback = {uid: error.pendingTriggerUid, detail: detail};
+      job.readinessReadback = {uid: error.pendingTriggerUid};
       return true;
     }
-    asmePracticeTestRecord_(job, 'readiness', false, 'Google could not complete the connection check: ' + detail);
+    asmePracticeTestRecord_(job, 'readiness', false, 'Google could not complete the connection check: ' + asmePracticeTestErrorText_(error) + '. Run the automatic check again.');
   }
   delete job.readinessReadback;
   job.phase = 'autoClose';
@@ -625,4 +691,109 @@ function asmePracticeTestAutoClose_(job, ctx) {
       asmeEventChoices_(after).length === 1 && asmePracticeTestChoices_(ctx, after);
   }, 'The past event closed. The future event, scores and points stayed the same, and the Form refreshed.',
   'The past-event switch, Form choices or scoring inputs did not match the expectation.');
+}
+
+// Tracker inputs and formulas reviewed against the private workbook. Keep the
+// Budget Export out of this phase: copied imports require a person to grant access.
+function asmePracticeTestBudget_(job, tracker) {
+  var funding = tracker.getSheetByName('Funding Setup');
+  var categories = tracker.getSheetByName('Category Budgets');
+  var dashboard = tracker.getSheetByName('Dashboard');
+  if (!funding || !categories || !dashboard) throw new Error('The Tracker tabs changed.');
+  var dashboardTotals = dashboard.getRange(5, 5, 1, 5); // E5, G5, I5
+  var planTotals = funding.getRange(12, 2, 4, 1); // B12, B14, B15
+  var formulas = dashboardTotals.getFormulas()[0], planFormulas = planTotals.getFormulas();
+  if (![formulas[0], formulas[2], formulas[4], planFormulas[0][0], planFormulas[2][0], planFormulas[3][0]].every(Boolean)) {
+    throw new Error('The Tracker result formulas changed.');
+  }
+  var unallocated = categories.getRange(23, 2, 1, 2);
+  if (!unallocated.getFormulas()[0].every(Boolean)) throw new Error('The category balance formulas changed.');
+
+  if (!job.budgetReadback) {
+    var setup = tracker.getSheetByName('Setup & Lists');
+    var transactions = tracker.getSheetByName('Transactions');
+    if (!setup || !transactions) throw new Error('The Tracker input tabs changed.');
+    var allocations = Array.from({length: 14}, function(_, i) { return [i === 0 ? 100 : 0, 0]; });
+    var inputs = [
+      [setup.getRange(6, 2, 2, 1), [[0], [0]]],
+      [funding.getRange(5, 2, 2, 3), [[100, 0, 0], [0, 0, 0]]],
+      [funding.getRange('B8'), [['None — MOCK rehearsal only']]],
+      [categories.getRange(5, 2, 14, 2), allocations],
+      [funding.getRange('B10'), [[true]]]
+    ];
+    if (inputs.some(function(input) { return input[0].getFormulas().some(function(row) { return row.some(Boolean); }); })) {
+      throw new Error('A Tracker input cell contains a formula.');
+    }
+    asmePracticeTestBudgetTransactions_(transactions, tracker.getSpreadsheetTimeZone());
+    inputs.slice(0, -1).forEach(function(input) {
+      if (JSON.stringify(input[0].getValues()) !== JSON.stringify(input[1])) input[0].setValues(input[1]);
+    });
+    SpreadsheetApp.flush();
+    if (unallocated.getValues()[0].some(function(value) { return value !== 0; })) {
+      throw new Error('The sample category allocations did not balance.');
+    }
+    if (funding.getRange('B10').getValue() !== true) funding.getRange('B10').setValue(true);
+    SpreadsheetApp.flush();
+    job.budgetReadback = true;
+    return true;
+  }
+
+  var cash = dashboardTotals.getValues()[0], plan = planTotals.getValues();
+  var cashMatches = cash[0] === 80 && cash[2] === 70 && cash[4] === 10;
+  var planMatches = plan[0][0] === 'Confirmed' && plan[2][0] === 100 && plan[3][0] === 80 &&
+    unallocated.getValues()[0].every(function(value) { return value === 0; });
+  if ((!cashMatches || !planMatches) && ++job.attempts < 3) return true;
+  asmePracticeTestRecord_(job, 'budget', cashMatches && planMatches, cashMatches && planMatches ?
+    'The private Tracker showed 80 approved cash, 70 projected and 10 pending. Funding Setup was Confirmed, with 100 planned and 80 remaining.' :
+    'The private Tracker did not match the expected ' + (!cashMatches && !planMatches ? 'ledger and funding plan totals.' :
+      !cashMatches ? 'approved, projected and pending ledger totals.' : 'confirmed funding plan and remaining amount.'));
+  job.phase = 'cleanup';
+  return true;
+}
+
+function asmePracticeTestBudgetTransactions_(sheet, zone) {
+  var columns = {0: 'Date', 1: 'Semester', 2: 'Transaction Type', 3: 'Account / From Account', 5: 'Category',
+    7: 'Description', 9: 'Amount ($)', 10: 'Status', 15: 'Signed Cash Flow ($)'};
+  var headers = sheet.getRange(1, 1, 1, 16).getValues()[0];
+  if (Object.keys(columns).some(function(index) { return headers[index] !== columns[index]; })) {
+    throw new Error('The Tracker transaction columns changed.');
+  }
+  var startYear = ASME_PRACTICE_SELF_TEST_YEAR.slice(0, 4);
+  var samples = [
+    ['Income', 'OSU Funding', 'MOCK self-test budget income', 100, 'Approved'],
+    ['Expense', 'General Meetings', 'MOCK self-test budget approved expense', 20, 'Approved'],
+    ['Expense', 'General Meetings', 'MOCK self-test budget pending expense', 10, 'Pending Approval']
+  ].map(function(sample, i) {
+    var date = Utilities.parseDate(startYear + '-09-0' + (i + 1), zone, 'yyyy-MM-dd');
+    return [date, '', sample[0], 'OSU Bank Account', '', sample[1], '', sample[2], '', sample[3], sample[4]];
+  });
+  // The Tracker formulas cover rows 2–501 and pre-fill B and P. Read that
+  // whole input area before writing so a misplaced or duplicate MOCK row fails.
+  var rows = sheet.getRange(2, 1, 500, 16).getValues();
+  var formulas = sheet.getRange(2, 1, samples.length, 16).getFormulas();
+  function same(value, expected) {
+    return value instanceof Date && expected instanceof Date ? value.getTime() === expected.getTime() : value === expected;
+  }
+  if (rows.some(function(row, i) {
+    var expected = samples[i], marked = expected && row[7] === expected[7];
+    return row.some(function(value, col) {
+      if (col === 1 || col === 15 || value === '') return false;
+      return !marked || !same(value, expected[col]);
+    });
+  }) || formulas.some(function(row) {
+    return !row[1] || !row[15] || [0, 2, 3, 5, 7, 9, 10].some(function(index) { return row[index]; });
+  })) throw new Error('The Tracker transaction area has unexpected inputs or formulas.');
+
+  // Commit the markers before the inputs. If Google loses a reply after a
+  // write, the next execution can recognize those rows and fill missing inputs.
+  if (samples.some(function(_, i) { return rows[i][7] === ''; })) {
+    sheet.getRange(2, 8, samples.length, 1).setValues(samples.map(function(row) { return [row[7]]; }));
+    SpreadsheetApp.flush();
+  }
+  [[0, 1], [2, 2], [5, 1], [9, 2]].forEach(function(group) {
+    var start = group[0], end = start + group[1];
+    if (samples.some(function(_, i) { return rows[i].slice(start, end).some(function(value) { return value === ''; }); })) {
+      sheet.getRange(2, start + 1, samples.length, group[1]).setValues(samples.map(function(row) { return row.slice(start, end); }));
+    }
+  });
 }

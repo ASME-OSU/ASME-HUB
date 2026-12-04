@@ -107,6 +107,10 @@ test('status validation keeps only the expected bounded fields', () => {
   const copy = validatePracticeSelfTestStatus({...running, extra: 'ignored'});
   assert.equal(copy.extra, undefined);
   assert.equal(copy.progress.step, 'Checking annual connections');
+  const runId = '3b1e8bf3-30de-4ac5-9633-ceda8b08794b';
+  const tagged = {...last, runId, testVersion: 3, checks: [{...last.checks[0], id: 'memberA'}]};
+  assert.deepEqual(validatePracticeSelfTestStatus({...idle, last: tagged}).last, tagged);
+  assert.throws(() => validatePracticeSelfTestStatus({...idle, last: {...tagged, checks: [{...tagged.checks[0], pass: false}]}}), /unexpected self-test status/);
   for (const bad of [null, [], {...idle, running: 'yes'}, {...idle, last: {...last, at: 'never'}}, {...idle, last: {...last, checks: Array(21).fill(last.checks[0])}}, {...running, progress: {...running.progress, done: [{label: 'x'.repeat(201), pass: true, detail: ''}]}}]) {
     assert.throws(() => validatePracticeSelfTestStatus(bad), /unexpected self-test status/);
   }
@@ -116,8 +120,8 @@ test('status validation keeps only the expected bounded fields', () => {
 const dir = new URL('../integrations/apps-script/transition-simple/', import.meta.url);
 const html = readFileSync(new URL('EmbeddedSelfTest.html', dir), 'utf8');
 const server = readFileSync(new URL('ProvisionerWeb.gs', dir), 'utf8');
-function page({config = {workspaceMode: 'rehearsal', rootFolderId: 'root', controlCenterId: 'center', configRevision: 'rev-1'}, overrides = {}} = {}) {
-  const calls = [], messages = [], listeners = {};
+function page({config = {workspaceMode: 'rehearsal', rootFolderId: 'root', controlCenterId: 'center', configRevision: 'rev-1'}, overrides = {}, deferStart = false} = {}) {
+  const calls = [], messages = [], listeners = {}, starts = [];
   const nonce = 'ab'.repeat(32), origin = 'https://asme-osu.github.io';
   const elements = {mode: {value: 'rehearsal'}, nonce: {value: nonce}, status: {textContent: ''}};
   const top = {postMessage: (data, target) => messages.push({data: JSON.parse(JSON.stringify(data)), target})};
@@ -126,16 +130,24 @@ function page({config = {workspaceMode: 'rehearsal', rootFolderId: 'root', contr
   const makeRunner = () => { const runner = {}; const proxy = new Proxy({}, {get: (_, key) => {
     if (key === 'withSuccessHandler') return fn => { runner.success = fn; return proxy; };
     if (key === 'withFailureHandler') return fn => { runner.failure = fn; return proxy; };
-    return (...args) => { calls.push({name: key, args}); try { runner.success?.((overrides[key] || defaults[key])(...args)); } catch (error) { runner.failure?.(error); } };
+    return (...args) => {
+      calls.push({name: key, args});
+      const respond = () => {
+        try { runner.success?.((overrides[key] || defaults[key])(...args)); }
+        catch (error) { runner.failure?.(error); }
+      };
+      if (key === 'runPracticeSelfTest' && deferStart) starts.push(respond);
+      else respond();
+    };
   }}); return proxy; };
   const google = {script: {}}; Object.defineProperty(google.script, 'run', {get: makeRunner});
   vm.runInNewContext(html.match(/<script>([\s\S]*?)<\/script>/)[1], {window, document: {getElementById: id => elements[id]}, google});
   const send = (patch = {}, event = {}) => listeners.message({source: top, origin, data: {channel: 'asme-practice-self-test-v1', nonce, mode: 'rehearsal', type: 'status', requestId: '0123456789abcdef', ...patch}, ...event});
-  return {calls, messages, send};
+  return {calls, messages, send, finishStart: () => starts.shift()()};
 }
 
 test('the Google page reads status on load and starts a run only on a trusted Hub request', () => {
-  const p = page();
+  const p = page({deferStart: true});
   assert.deepEqual(p.calls.map(call => call.name), ['getAnnualSetupConfig', 'getPracticeSelfTestStatus']);
   assert.deepEqual(p.calls[0].args, ['', 'rehearsal']);
   assert.equal(p.messages[0].data.type, 'ready');
@@ -145,9 +157,14 @@ test('the Google page reads status on load and starts a run only on a trusted Hu
   assert.equal(p.calls.length, 2);
   p.send({type: 'run'});
   assert.deepEqual(p.calls[2], {name: 'runPracticeSelfTest', args: ['rehearsal', 'rev-1']});
+  p.send({type: 'run', requestId: 'fedcba9876543210'});
+  assert.equal(p.calls.filter(call => call.name === 'runPracticeSelfTest').length, 1, 'one start while a reply is pending');
+  p.finishStart();
   assert.deepEqual(p.messages.at(-1).data.status, running);
-  p.send({type: 'run'});
-  assert.equal(p.calls.filter(call => call.name === 'runPracticeSelfTest').length, 1, 'one start per frame');
+  p.send({type: 'run', requestId: '1234567890abcdef'});
+  assert.equal(p.calls.filter(call => call.name === 'runPracticeSelfTest').length, 2, 'a successful reply permits a new start');
+  p.finishStart();
+  assert.equal(p.messages.at(-1).data.requestId, '1234567890abcdef');
   p.send({type: 'status', requestId: 'fedcba9876543210'});
   assert.equal(p.messages.at(-1).data.requestId, 'fedcba9876543210');
   assert.doesNotMatch(html, /<form|<button|saveAnnualSetupConfig|runAnnualSetup/);

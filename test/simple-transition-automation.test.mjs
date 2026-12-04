@@ -1,3 +1,4 @@
+import {createHash} from 'node:crypto';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
@@ -12,7 +13,7 @@ function harness(){
   const iter=a=>{let i=0;return {hasNext:()=>i<a.length,next:()=>a[i++]};};
   class Sheet{
     constructor(name,values=[],formulas=[],maxRows=1000){this.name=name;this.values=clone(values);this.formulas=clone(formulas);this.maxRows=maxRows;this.protected=true;this.formUrl=null;}
-    getName(){return this.name;} getLastRow(){return Math.max(1,...[this.values,this.formulas].flatMap(grid=>grid.map((r,i)=>r?.some(v=>v!==''&&v!==undefined)?i+1:0)));} getMaxRows(){return this.maxRows;} getMaxColumns(){return 20;} getFormUrl(){return this.formUrl;}
+    getName(){return this.name;} getLastRow(){return Math.max(1,...[this.values,this.formulas].flatMap(grid=>grid.map((r,i)=>r?.some(v=>v!==''&&v!==undefined)?i+1:0)));} getMaxRows(){return this.maxRows;} getMaxColumns(){return 20;} getFormUrl(){return this.formUrl;} getSheetId(){return this.sheetId??=(Sheet.nextId=(Sheet.nextId||0)+1);}
     insertRowsAfter(_,n){writes.push('resize');this.maxRows+=n;}
     deleteRow(row){writes.push(`delete row:${this.name}:${row}`);this.values.splice(row-1,1);this.formulas.splice(row-1,1);this.maxRows--;}
     getProtections(){return this.protected?[{isWarningOnly:()=>this.protected==='warning'}]:[];}
@@ -49,7 +50,7 @@ function harness(){
   }
   function book(id,sheets){const b={id,sheets:new Map(sheets.map(s=>[s.name,s])),getId:()=>id,getSheetByName:n=>b.sheets.get(n),getSheets:()=>{const list=[...b.sheets.values()];if(observationDelay>0&&list.some(s=>s.formUrl)){observationDelay--;return list.filter(s=>!s.formUrl);}return list;},insertSheet:name=>{writes.push('archive');const s=new Sheet(name);b.sheets.set(name,s);return s;},getSpreadsheetTimeZone:()=> 'America/New_York',toast:()=>{}};books.set(id,b);return b;}
   function form(id){const f={id,destination:null,accepting:false,responses:[],choices:[],choiceWrites:0,title:'template',getId:()=>id,getResponses:()=>f.responses,deleteAllResponses:()=>{throw Error('Bulk deletion must not be used');},deleteResponse:responseId=>{writes.push('delete form responses');f.responses=f.responses.filter(r=>r.getId()!==responseId);},isAcceptingResponses:()=>f.accepting,setAcceptingResponses:v=>{writes.push('intake');f.accepting=v;},setTitle:v=>{writes.push('title');f.title=v;},getDestinationId:()=>{if(!f.destination)throw Error('Exception: The form currently has no response destination.');return f.destination;},setDestination:(_,dest)=>{writes.push('destination');f.destination=dest;const s=new Sheet('Observed response 8',[clone(ctx.ASME_RESPONSE_HEADERS)]);s.formUrl='form:'+id;books.get(dest).sheets.set(s.name,s);},getPublishedUrl:()=>`https://docs.google.com/forms/d/e/${id}/viewform`,getEditUrl:()=>`https://docs.google.com/forms/d/${id}/edit`,getItems:()=>[{getTitle:()=> 'Event ID',asListItem:()=>({getChoices:()=>f.choices.map(c=>({getValue:()=>c})),setChoiceValues:a=>{f.choiceWrites++;writes.push('choices');f.choices=clone(a);}})}]};forms.set(id,f);return f;}
-  const ctx=vm.createContext({console,Date,PropertiesService:{getScriptProperties:()=>({getProperty:k=>props.get(k)||null,getProperties:()=>Object.fromEntries(props),setProperty:(k,v)=>{props.set(k,v);}})},Session:{getEffectiveUser:()=>({getEmail:()=>actor}),getActiveUser:()=>({getEmail:()=>activeActor})},LockService:{getScriptLock:()=>({tryLock:()=>{if(locked)return false;locked=true;return true;},releaseLock:()=>{locked=false;}})},DriveApp:{Access:{PRIVATE:'private'},getFolderById:id=>{const f=files.get(id);if(!f?.folder)throw Error('folder missing');return f;},getFileById:id=>{const f=files.get(id);if(!f||f.folder)throw Error('file missing');return f;}},SpreadsheetApp:{ProtectionType:{SHEET:'sheet'},openById:id=>{if(!books.has(id))throw Error('book missing');return books.get(id);},getActiveSpreadsheet:()=>books.get('annual-master'),flush:()=>{}},FormApp:{DestinationType:{SPREADSHEET:'spreadsheet'},ItemType:{LIST:'list'},openById:id=>{if(!forms.has(id))throw Error('form missing');return forms.get(id);},openByUrl:url=>forms.get(url.slice(5))},Utilities:{sleep:()=>{},parseDate:(date,tz,pattern)=>{assert.equal(tz,'America/New_York');assert.equal(pattern,'yyyy-MM-dd');return date;}},ScriptApp:{EventType:{ON_EDIT:'onEdit'},getProjectTriggers:()=>triggers,newTrigger:handler=>{let id;const b={forSpreadsheet:ss=>{id=ss.getId();return b;},onEdit:()=>b,create:()=>{writes.push('trigger');const t={getHandlerFunction:()=>handler,getTriggerSourceId:()=>id,getEventType:()=> 'onEdit'};triggers.push(t);return t;}};return b;}}});
+  const ctx=vm.createContext({console,Date,PropertiesService:{getScriptProperties:()=>({getProperty:k=>props.get(k)||null,getProperties:()=>Object.fromEntries(props),setProperty:(k,v)=>{props.set(k,v);}})},Session:{getEffectiveUser:()=>({getEmail:()=>actor}),getActiveUser:()=>({getEmail:()=>activeActor})},LockService:{getScriptLock:()=>({tryLock:()=>{if(locked)return false;locked=true;return true;},releaseLock:()=>{locked=false;}})},DriveApp:{Access:{PRIVATE:'private'},getFolderById:id=>{const f=files.get(id);if(!f?.folder)throw Error('folder missing');return f;},getFileById:id=>{const f=files.get(id);if(!f||f.folder)throw Error('file missing');return f;}},SpreadsheetApp:{ProtectionType:{SHEET:'sheet'},openById:id=>{if(!books.has(id))throw Error('book missing');return books.get(id);},getActiveSpreadsheet:()=>books.get('annual-master'),flush:()=>{}},FormApp:{DestinationType:{SPREADSHEET:'spreadsheet'},ItemType:{LIST:'list'},openById:id=>{if(!forms.has(id))throw Error('form missing');return forms.get(id);},openByUrl:url=>forms.get(url.slice(5))},Utilities:{DigestAlgorithm:{SHA_256:'sha256'},Charset:{UTF_8:'utf8'},computeDigest:(algorithm,text)=>[...createHash(algorithm).update(text).digest()],base64Encode:bytes=>Buffer.from(bytes).toString('base64'),sleep:()=>{},parseDate:(date,tz,pattern)=>{assert.equal(tz,'America/New_York');assert.equal(pattern,'yyyy-MM-dd');return date;}},ScriptApp:{EventType:{ON_EDIT:'onEdit'},getProjectTriggers:()=>triggers,newTrigger:handler=>{let id;const b={forSpreadsheet:ss=>{id=ss.getId();return b;},onEdit:()=>b,create:()=>{writes.push('trigger');const t={getHandlerFunction:()=>handler,getTriggerSourceId:()=>id,getEventType:()=> 'onEdit'};triggers.push(t);return t;}};return b;}}});
   ctx.Utilities.getUuid = randomUUID;
   const folders = id => [...files.values()].filter(f => f.parent === id && f.folder && !f.trashed);
   File.prototype.getFolders = function() { return iter(folders(this.id)); };
@@ -663,6 +664,53 @@ function practiceSelfTestHarness({badPoints = false, throwOnSubmit = false, impo
   };
   makeSheet('Member Totals', ['name_number', 'annual_points']);
   makeSheet('Review Queue', ['name_number', 'event_id', 'reason', 'queue_status']);
+  const trackerTemplate = h.books.get(ctx.ASME_ANNUAL_TEMPLATES.budgetTracker);
+  const ledgerHeaders = ['Date', 'Semester', 'Transaction Type', 'Account / From Account', 'Transfer To Account',
+    'Category', 'Event / Project', 'Description', 'Vendor / Sponsor', 'Amount ($)', 'Status',
+    'Approved By', 'Paid Personally By (Optional)', 'Reimbursement Status (Optional)', 'Notes', 'Signed Cash Flow ($)'];
+  const transactionCalculations = [[], ...Array.from({length: 3}, (_, index) => {
+    const row = index + 2, formulas = Array(16).fill('');
+    formulas[1] = `=SEMESTER(A${row})`;
+    formulas[15] = `=SIGNED_CASH_FLOW(A${row}:K${row})`;
+    return formulas;
+  })];
+  trackerTemplate.sheets.set('Transactions', new h.Sheet('Transactions', [ledgerHeaders], transactionCalculations, 501));
+  trackerTemplate.sheets.set('Funding Setup', new h.Sheet('Funding Setup'));
+  trackerTemplate.sheets.set('Category Budgets', new h.Sheet('Category Budgets'));
+  for (const [name, cells] of [
+    ['Dashboard', [[5, 5], [5, 7], [5, 9]]],
+    ['Funding Setup', [[12, 2], [14, 2], [15, 2]]],
+    ['Category Budgets', [[23, 2], [23, 3]]]
+  ]) {
+    const sheet = trackerTemplate.getSheetByName(name);
+    for (const [row, col] of cells) (sheet.formulas[row - 1] ??= [])[col - 1] = '=TEST_FORMULA()';
+  }
+  const flushPoints = ctx.SpreadsheetApp.flush;
+  ctx.SpreadsheetApp.flush = () => {
+    flushPoints();
+    for (const tracker of h.books.values()) {
+      const ledger = tracker.getSheetByName('Transactions');
+      if (!ledger || tracker === trackerTemplate) continue;
+      const category = tracker.getSheetByName('Category Budgets'), funding = tracker.getSheetByName('Funding Setup');
+      const setup = tracker.getSheetByName('Setup & Lists'), dashboard = tracker.getSheetByName('Dashboard');
+      const plan = [0, 1].map(col => category.values.slice(4, 18).reduce((sum, row) => sum + (row?.[col + 1] || 0), 0));
+      const available = funding.values.slice(4, 6).map(row => row?.[1] - row?.[2] - row?.[3]);
+      const unallocated = plan.map((amount, col) => available[col] - amount);
+      category.values[22] = ['', ...unallocated];
+      const reviewed = funding.values[9]?.[1] === true && Boolean(funding.values[7]?.[1]) &&
+        unallocated.every(value => value === 0);
+      const from = setup.values[3]?.[1], to = setup.values[4]?.[1];
+      const valid = ledger.values.slice(1).filter(row => row[0] >= from && row[0] <= to && row[3] === 'OSU Bank Account');
+      const sum = (type, status) => valid.filter(row => row[2] === type && row[10] === status).reduce((total, row) => total + row[9], 0);
+      const approved = sum('Income', 'Approved') - sum('Expense', 'Approved') +
+        setup.values[5]?.[1] + setup.values[6]?.[1];
+      const pending = sum('Expense', 'Pending Approval');
+      dashboard.values[4] = ['', '', '', '', approved, '', approved + sum('Income', 'Pending Approval') - pending, '', pending];
+      funding.values[11] = ['', reviewed ? 'Confirmed' : 'Needs confirmation'];
+      funding.values[13] = ['', reviewed ? plan[0] + plan[1] : ''];
+      funding.values[14] = ['', reviewed ? plan[0] + plan[1] - sum('Expense', 'Approved') : ''];
+    }
+  };
   const fakeExports = [
     ['pointsExport', ['Leaderboard_Public', 'Point_Values_Public', 'System_Status', 'Event_Metrics_Public', 'Monthly_Metrics_Public', 'Semester_Metrics_Public'], ['A1']],
     ['budgetExport', ['Budget_Public'], ['C2', 'C3', 'C4', 'C5', 'C6', ...Array.from({length: 28}, (_, i) => 'C' + (i + 10)), 'C38', 'F2']]
@@ -783,11 +831,102 @@ test('Practice self-test exercises provisioning, delivery, scoring, auto-close a
   h.settings.getRange('A3').setValue('2030-2031');
   const out = h.finish();
   assert.equal(out.pass, true, JSON.stringify([out.checks.filter(check => !check.pass), h.readinessReports.at(-1)?.checks.filter(check => check.status !== 'passed')]));
-  assert.equal(out.checks.length, 13);
+  assert.equal(out.checks.length, 15);
   assert.deepEqual(h.writes.filter(write => write.startsWith('delete row:')), ['delete row:Hub_Settings_Public:2']);
   assert.equal(h.settings.getRange('A2').getValue(), '2030-2031');
   h.assertClean();
 });
+function reachPracticeBudget(h) {
+  h.start();
+  for (let i = 0; h.getJob()?.phase !== 'budget' && i < 8; i++) h.advance();
+  assert.equal(h.getJob()?.phase, 'budget');
+  return h.books.get(h.state().ids.budgetTracker);
+}
+
+test('Practice budget resumes a partially written ledger and verifies formulas before its own cleanup execution', () => {
+  const h = practiceSelfTestHarness();
+  const tracker = reachPracticeBudget(h), ledger = tracker.getSheetByName('Transactions');
+  const originalRange = ledger.getRange, savedFormulas = clone(ledger.formulas);
+  const template = h.books.get(h.ctx.ASME_ANNUAL_TEMPLATES.budgetTracker);
+  const templateState = clone([...template.sheets]);
+  let interrupted = false;
+  ledger.getRange = function(row, col, height, width) {
+    const range = originalRange.call(this, row, col, height, width);
+    if (row === 2 && col === 1 && height === 3 && width === 1) {
+      const write = range.setValues;
+      range.setValues = values => {
+        write(values);
+        if (!interrupted) {
+          interrupted = true;
+          throw new Error('Service unavailable after the write.');
+        }
+      };
+    }
+    return range;
+  };
+  h.advance();
+  assert.equal(interrupted, true);
+  assert.equal(h.getJob().retry.count, 1);
+  assert.equal(h.getJob().budgetReadback, undefined);
+  assert.equal(ledger.getRange(2, 8).getValue(), 'MOCK self-test budget income');
+  assert.equal(ledger.getRange(2, 3).getValue(), '');
+  assert.equal(ledger.getRange(2, 1).getValue().toISOString().slice(0, 10), '2098-09-01');
+  h.advance();
+  assert.equal(h.getJob().budgetReadback, true);
+  assert.equal(h.getJob().checks.budget, undefined, 'totals wait for another execution');
+  assert.equal(h.writes.filter(write => write === 'Transactions!2:1').length, 1, 'committed dates were reused');
+  assert.equal(h.writes.filter(write => write === 'Transactions!2:8').length, 1, 'committed markers were reused');
+  assert.deepEqual(ledger.values.slice(1).map(row => [row[2], row[3], row[9], row[10]]), [
+    ['Income', 'OSU Bank Account', 100, 'Approved'],
+    ['Expense', 'OSU Bank Account', 20, 'Approved'],
+    ['Expense', 'OSU Bank Account', 10, 'Pending Approval']
+  ]);
+  assert.equal(ledger.getLastRow(), 4);
+  assert.deepEqual(ledger.formulas, savedFormulas);
+  assert.deepEqual(clone([...template.sheets]), templateState);
+  h.advance();
+  assert.equal(h.getJob().checks.budget.pass, true);
+  assert.equal(h.getJob().phase, 'cleanup');
+  assert.ok(!h.writes.some(write => write.startsWith('trash:')));
+  h.advance();
+  assert.equal(h.result().pass, true);
+  h.assertClean();
+});
+
+test('Practice budget fails on unexpected transaction inputs, a pending mismatch or a funding mismatch', () => {
+  for (const scenario of ['foreign input', 'input formula', 'pending mismatch', 'funding mismatch']) {
+    const h = practiceSelfTestHarness();
+    const tracker = reachPracticeBudget(h), ledger = tracker.getSheetByName('Transactions');
+    if (scenario === 'foreign input') ledger.getRange(501, 8).setValue('Unexpected input');
+    if (scenario === 'input formula') ledger.formulas[1][0] = '=IF(TRUE,"","")';
+    h.advance();
+    if (scenario === 'pending mismatch') tracker.getSheetByName('Dashboard').values[4][8] = 0;
+    if (scenario === 'funding mismatch') tracker.getSheetByName('Funding Setup').values[13][1] = 99;
+    if (scenario.endsWith('input') || scenario === 'input formula') {
+      assert.equal(ledger.getRange(2, 8).getValue(), '', 'unexpected cells are detected before any fixture write');
+    }
+    const result = h.finish();
+    assert.equal(result.checks.find(check => check.id === 'budget').pass, false, scenario);
+    assert.equal(result.pass, false, scenario);
+    assert.equal(result.checks.at(-1).pass, true, scenario);
+    h.assertClean();
+  }
+});
+
+test('Practice budget refuses a Tracker that moved outside the marked test folder', () => {
+  const h = practiceSelfTestHarness();
+  reachPracticeBudget(h);
+  const id = h.state().ids.budgetTracker;
+  h.files.get(id).parent = 'root';
+  const reads = h.driveOperations.filter(target => target === id).length;
+  h.advance();
+  h.advance();
+  assert.equal(h.result().checks.find(check => check.id === 'budget').pass, false);
+  assert.equal(h.result().checks.at(-1).pass, false);
+  assert.equal(h.driveOperations.filter(target => target === id).length, reads, 'the moved workbook was never opened');
+  assert.ok(!h.writes.some(write => write.startsWith('Transactions!') || write.startsWith('trash:')));
+});
+
 test('Practice self-test passes readiness with fresh blocked imports and reports the skip outside the pass count', () => {
   const h = practiceSelfTestHarness({importBlocked: true});
   h.start();
@@ -795,7 +934,7 @@ test('Practice self-test passes readiness with fresh blocked imports and reports
   assert.equal(out.pass, true);
   assert.equal(out.checks.find(check => /connections/.test(check.label)).pass, true);
   assert.equal(out.exportImports, 'Export imports: not checked — new copies need Allow access by hand');
-  assert.equal(out.checks.length, 13);
+  assert.equal(out.checks.length, 15);
   const checks = h.readinessReports.at(-1).checks;
   assert.deepEqual(Array.from(checks.filter(check => /Export_/.test(check.id)), check => [check.id, check.status]),
     [['pointsExport_pointer', 'passed'], ['budgetExport_pointer', 'passed']]);
@@ -849,7 +988,7 @@ test('Practice readiness confirms a delayed event trigger in a fresh execution w
   assert.ok(observedOn.scoring < installedOn && installedOn < observedOn.readiness && observedOn.readiness < observedOn.autoClose);
   h.assertClean();
 });
-test('Practice readiness displays the bounded exception and still checks auto-close and cleanup', () => {
+test('Practice readiness omits raw errors and still checks auto-close and cleanup', () => {
   const h = practiceSelfTestHarness();
   const message = 'The test trigger service refused the request. ' + 'x'.repeat(210);
   h.ctx.asmeAnnualReadinessReport_ = () => { throw new Error(message); };
@@ -857,7 +996,7 @@ test('Practice readiness displays the bounded exception and still checks auto-cl
   const out = h.finish();
   const readiness = out.checks.find(check => /connections/.test(check.label));
   assert.equal(readiness.pass, false);
-  assert.equal(readiness.detail, 'Google could not complete the connection check: ' + message.slice(0, 200));
+  assert.match(readiness.detail, /^Google could not complete the connection check: .+\. Run the automatic check again\.$/);
   assert.equal(out.checks.find(check => /Auto-close/.test(check.label)).pass, true);
   assert.equal(out.checks.at(-1).pass, true);
   h.assertClean();
@@ -892,7 +1031,7 @@ test('Practice gives up on an absent trigger after two readbacks and never insta
   assert.equal(retries, 2);
   const readiness = out.checks.find(check => /connections/.test(check.label));
   assert.equal(readiness.pass, false);
-  assert.match(readiness.detail, /Google could not complete the connection check: Automatic-update installation could not be read back/);
+  assert.match(readiness.detail, /Google could not complete the connection check/);
   assert.equal(out.checks.find(check => /Auto-close/.test(check.label)).pass, true);
   h.assertClean();
 });
@@ -931,7 +1070,7 @@ test('Practice retries a temporary connection-check error twice, then reports it
     const out = h.finish();
     const readiness = out.checks.find(check => /connections/.test(check.label));
     assert.equal(readiness.pass, pass, readiness.detail);
-    if (!pass) assert.match(readiness.detail, /could not complete the connection check: Service unavailable/);
+    if (!pass) assert.match(readiness.detail, /could not complete the connection check/);
     assert.equal(calls, 3);
     assert.equal(out.checks.find(check => /Auto-close/.test(check.label)).pass, true);
     h.assertClean();
@@ -950,9 +1089,51 @@ test('Practice never repeats submitting check-ins after a temporary error mid-st
   h.start();
   const out = h.finish();
   assert.equal(submitRuns, 1);
-  assert.match(out.checks.find(check => /submitted/.test(check.label)).detail, /server error occurred/);
+  assert.match(out.checks.find(check => check.id === "submit").detail, /^Google could not finish this step: .+\. Run the automatic check again\.$/);
   assert.equal(out.checks.at(-1).pass, true);
   h.assertClean();
+});
+test('Practice self-test proves check-ins reached only the linked response tab and fails when another tab changes', () => {
+  // An older, hidden-or-unlinked response tab exists before the check-ins.
+  function withLegacyTab(h) {
+    const provision = h.ctx.asmeProvisionAnnualYear_;
+    h.ctx.asmeProvisionAnnualYear_ = (...args) => {
+      const result = provision(...args);
+      const state = h.state();
+      const master = h.books.get(state.ids.pointsMaster);
+      const legacy = master.insertSheet('Form Responses 2');
+      legacy.getRange('A1').setValue('Timestamp');
+      legacy.getRange('A2').setValue('older fictional record');
+      return result;
+    };
+    return h;
+  }
+  const ok = withLegacyTab(practiceSelfTestHarness());
+  ok.start();
+  const passed = ok.finish();
+  const tab = passed.checks.find(check => check.id === 'responseTab');
+  assert.equal(tab.label, 'Check-ins went only to the linked response tab');
+  assert.equal(tab.pass, true, tab.detail);
+  assert.match(tab.detail, /^Only the linked tab \(.+\) received the five records; 1 other response tabs stayed exactly the same\.$/);
+  assert.ok(passed.checks.every(check => typeof check.id === 'string' && check.id), 'every saved check carries its id');
+  assert.match(passed.runId, /^[a-f0-9-]{36}$/i);
+  assert.equal(passed.testVersion, 3);
+  ok.assertClean();
+  for (const change of ['new tab', 'same-size edit']) {
+    const h = withLegacyTab(practiceSelfTestHarness());
+    const submit = h.ctx.asmePracticeTestSubmit_;
+    h.ctx.asmePracticeTestSubmit_ = context => {
+      submit(context);
+      if (change === 'new tab') context.master.insertSheet('Form Responses 9').getRange('A2').setValue('stray fictional record');
+      else context.master.getSheetByName('Form Responses 2').getRange('A2').setValue('edited fictional record');
+    };
+    h.start();
+    const failed = h.finish();
+    const result = failed.checks.find(check => check.id === 'responseTab');
+    assert.equal(result.pass, false, change);
+    assert.match(result.detail, /Another response tab changed/);
+    assert.equal(failed.pass, false);
+  }
 });
 test('Practice self-test reports incorrect points and still cleans up', () => {
   const h = practiceSelfTestHarness({badPoints: true});
@@ -1001,9 +1182,10 @@ test('Practice self-test status reports each step, finished checks and time whil
   try {
     const started = h.start();
     assert.equal(started.progress.stepNumber, 1);
-    assert.equal(started.progress.stepCount, 6);
+    assert.equal(started.progress.stepCount, 7);
+    assert.match(started.progress.runId, /^[a-f0-9-]{36}$/);
     assert.equal(started.progress.step, 'Creating the private test year');
-    assert.equal(started.progress.checkCount, 13);
+    assert.equal(started.progress.checkCount, 15);
     assert.deepEqual(Array.from(started.progress.done, check => check.label), ['Earlier test files cleared']);
     const steps = [];
     while (h.getJob() && steps.length < 15) {
@@ -1013,7 +1195,10 @@ test('Practice self-test status reports each step, finished checks and time whil
       h.advance();
     }
     assert.deepEqual([...new Set(steps)], ['Creating the private test year', 'Submitting five fictional check-ins',
-      'Waiting for the check-ins and checking points', 'Checking annual connections', 'Testing auto-close']);
+      'Waiting for the check-ins and checking points', 'Checking annual connections', 'Testing auto-close',
+      'Checking the sample budget', 'Cleaning up the test files']);
+    assert.equal(h.result().runId, started.progress.runId);
+    assert.equal(h.result().testVersion, 3);
     const job = {token: 'x', phase: 'autoClose', started: now - 600000, expires: now + 60000,
       needsCleanup: true, cleanupStarted: now - 1000, checks: {setup: {pass: true, detail: 'ok'}}};
     h.props.set(h.jobKey, JSON.stringify(job));
@@ -1022,7 +1207,7 @@ test('Practice self-test status reports each step, finished checks and time whil
     assert.equal(finishing.finishing, true);
     assert.equal(finishing.cleanupPending, false);
     assert.equal(finishing.progress.step, 'Cleaning up the test files');
-    assert.equal(finishing.progress.stepNumber, 6);
+    assert.equal(finishing.progress.stepNumber, 7);
     assert.equal(finishing.progress.elapsedSeconds, 600);
     now += 4 * 60000;
     const stuck = status();
@@ -1096,6 +1281,7 @@ test('Practice self-test quarantines a changed artifact receipt without opening 
   h.advance();
   const job = h.getJob(), saved = h.state();
   h.props.set(job.runKey, JSON.stringify({...saved, ids: {...saved.ids, attendanceForm:'real-form'}}));
+  h.advance();
   h.advance();
   assert.equal(h.result().pass, false);
   assert.equal(h.result().checks.at(-1).pass, false);

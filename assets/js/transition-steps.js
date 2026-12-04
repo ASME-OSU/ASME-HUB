@@ -508,7 +508,10 @@ export const TRANSITION_OFFICER_QUESTIONS = {
   },
   "V02": "Does the attendance form save to this year\u2019s Points Master?",
   "V03": "Did you check that the test responses went only to the right tab?",
-  "V04": "Did the sample check-ins earn the expected points?",
+  "V04": {
+    "production": "Did the sample check-ins earn the expected points?",
+    "rehearsal": "Did the sample check-ins earn the expected points and flag the two exceptions?"
+  },
   "V05": "Does non-live Points output contain no member rows, with public fields approved separately?",
   "V06": "Do the budget totals match the Treasurer\u2019s records?",
   "V07": "Have you checked this year\u2019s saved settings?",
@@ -516,7 +519,7 @@ export const TRANSITION_OFFICER_QUESTIONS = {
   "V09": "Do the public pages and links work on a phone and computer?",
   "V10": {
     "production": "Can you open the required tools after chapter sign-in?",
-    "rehearsal": "Can you open all the Practice files after chapter sign-in?"
+    "rehearsal": "Can you open this checklist’s Practice files with the chapter Google account?"
   },
   "V11": "Has the owner approved what can be shown publicly?",
   "V12": "Has the authorized person approved the funding?",
@@ -534,7 +537,7 @@ export const TRANSITION_OFFICER_QUESTIONS = {
   "V18": "Have you written down when you\u2019ll switch on the new year and how to undo it?",
   "V19": {
     "production": "Are automatic event updates connected and the Form choices correct?",
-    "rehearsal": "Did a Google Sheets edit automatically update the test Form?"
+    "rehearsal": "Did editing a MOCK event in your Practice Points Master update the check-in form automatically?"
   },
   "V20": {
     "production": "Do you have the chapter account, officer folder and handoff responsibilities?",
@@ -545,8 +548,14 @@ export const TRANSITION_OFFICER_QUESTIONS = {
     "production": "Did you restore and compare all three backups in a separate profile?",
     "rehearsal": "Did you restore and compare all three backups?"
   },
-  "V23": "Are member rows hidden in both test modes?",
-  "V24": "Do the sample budget totals match the expected amounts?",
+  "V23": {
+    "production": "Are member rows hidden in both test modes?",
+    "rehearsal": "Does your Practice Points Export hide member rows in TESTING and PAUSED?"
+  },
+  "V24": {
+    "production": "Do the sample budget totals match the expected amounts?",
+    "rehearsal": "Does the Budget Tracker show the expected totals for the sample entries?"
+  },
   "V25": "Did the Newsletter fictional preview work and return to Upcoming, and did you check the live public calendar?",
   "V26": "Did all five sample check-ins arrive?"
 };
@@ -562,18 +571,36 @@ export const TRANSITION_HOW_TO_CHECK = {
   },
   V02: "Open the attendance form editor → Responses → View in Sheets. It should open this year’s Points Master, not last year’s.",
   V07: "Open the Control Center → Hub_Settings_Public tab. This year’s row should show the right goal and calendar, with is_active and is_current set to FALSE for now.",
-  V10: "Open each file button on this step while signed in as the chapter account. Every one should open without asking for access.",
-  V26: "Open the Points Master’s response tab. You should see all five sample check-ins you submitted.",
-  V03: "In the copied Points Master, only the response tab named in Config B7 should have the five check-ins. Other response tabs should be unchanged.",
-  V04: "Open Member Totals. Member A should have 13 points and member B should have 8, with the duplicate and missing-profile entries flagged in Review Queue.",
+  V10: {
+    production: "Open each file button on this step while signed in as the chapter account. Every one should open without asking for access.",
+    rehearsal: "Sign in with the chapter account. Open each Attendance file under Check by hand instead, then open the Budget Tracker and Budget Export below. All six links should open without asking you to request file access."
+  },
+  V26: {
+    production: "Open the Points Master’s response tab. You should see all five sample check-ins you submitted.",
+    rehearsal: "The automatic check answers this. To check by hand instead, submit five sample check-ins with Open check-in form, then open the Points Master’s response tab. All five should be there."
+  },
+  V03: {
+    production: "In the copied Points Master, only the response tab named in Config B7 should have the five check-ins. Other response tabs should be unchanged.",
+    rehearsal: "The automatic check answers this. To check by hand instead, open your Practice Points Master after submitting the sample check-ins. Only the response tab named in Config B7 should have the five check-ins; other response tabs should be unchanged."
+  },
+  V04: {
+    production: "Open Member Totals. Member A should have 13 points and member B should have 8, with the duplicate and missing-profile entries flagged in Review Queue.",
+    rehearsal: "The automatic check answers this. To check by hand, open Member Totals after the five sample check-ins. Member A should have 13 points and member B should have 8. In Review Queue, look for the duplicate check-in and the missing profile."
+  },
   V19: {
     production: "After connecting event updates, add or rename an event in the Events tab, then open the form. The event list should update on its own.",
-    rehearsal: "Rename a MOCK event in the Events tab, then open the test form. Its event list should update on its own within a minute."
+    rehearsal: "In your Practice Points Master, rename an open, scored MOCK event in Events. Open the attendance form editor and refresh it. The new name should appear in the Event ID choices within a minute. Restore the original event name afterward."
   },
-  V23: "Set Config B5 to TESTING, then PAUSED. In both modes the Points Export’s Leaderboard_Public tab should show headers but no member names.",
+  V23: {
+    production: "Set Config B5 to TESTING, then PAUSED. In both modes the Points Export’s Leaderboard_Public tab should show headers but no member names.",
+    rehearsal: "Use your Practice copies after entering the sample check-ins. Open Leaderboard_Public in the Points Export and choose Allow access if Google asks. With Config B5 in the Points Master set to TESTING, confirm the export shows headers and no member rows. Repeat in PAUSED, then restore TESTING."
+  },
   V05: "With Points not yet LIVE, the Points Export should show no member rows. Which columns are public is a separate decision for the President.",
   V11: "Confirm which Points Export columns are allowed to be public, and write down who approved them.",
-  V24: "Enter the three sample transactions. The Budget Tracker should show 80 approved, 70 projected and 10 pending.",
+  V24: {
+    production: "Enter the three sample transactions. The Budget Tracker should show 80 approved, 70 projected and 10 pending.",
+    rehearsal: "The automatic check answers this for the Tracker. To check by hand, follow Practice budget check in the walkthrough. The Tracker should show $80 approved cash, $70 projected and $10 pending. Separately, in your own Practice Budget Export, choose Allow access if prompted and confirm Budget_Public shows the approved totals."
+  },
   V06: "Compare the Budget Tracker totals with the Treasurer’s figures for this year’s approved budget.",
   V12: "Ask the Treasurer for this year’s approved funding and note who approved it and when.",
   V13: "Compare the Budget Tracker’s balance with the latest bank statement. Note any difference.",

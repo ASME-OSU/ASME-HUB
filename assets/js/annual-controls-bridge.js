@@ -74,15 +74,18 @@ const plainObject = value => !!value && typeof value === 'object' && !Array.isAr
 const boundedText = (value, max) => typeof value === 'string' && value.length <= max;
 const count = (value, max) => Number.isInteger(value) && value >= 0 && value <= max;
 function validChecks(list, max) {
-  return Array.isArray(list) && list.length <= max && list.every(check => plainObject(check) && boundedText(check.label, 200) && typeof check.pass === 'boolean' && boundedText(check.detail, 600));
+  return Array.isArray(list) && list.length <= max && list.every(check => plainObject(check) && (check.id === undefined || (boundedText(check.id, 40) && /^[A-Za-z]+$/.test(check.id))) && boundedText(check.label, 200) && typeof check.pass === 'boolean' && boundedText(check.detail, 600));
 }
 export function validatePracticeSelfTestStatus(value) {
   const invalid = () => Error('Google returned an unexpected self-test status. Try again in a minute.');
   if (!plainObject(value) || typeof value.running !== 'boolean' || typeof value.cleanupPending !== 'boolean' || (value.finishing !== undefined && typeof value.finishing !== 'boolean')) throw invalid();
   const last = value.last;
-  if (last !== null && last !== undefined && (!plainObject(last) || !boundedText(last.at, 40) || Number.isNaN(Date.parse(last.at)) || !count(last.elapsedSeconds, 86400) || typeof last.pass !== 'boolean' || !validChecks(last.checks, 20) || (last.exportImports !== undefined && !boundedText(last.exportImports, 300)))) throw invalid();
+  const runId = value => value === undefined || value === '' || (typeof value === 'string' && /^[a-f0-9-]{36}$/i.test(value));
+  if (last !== null && last !== undefined && (!plainObject(last) || !boundedText(last.at, 40) || Number.isNaN(Date.parse(last.at)) || !count(last.elapsedSeconds, 86400) || typeof last.pass !== 'boolean' || !validChecks(last.checks, 20) || (last.exportImports !== undefined && !boundedText(last.exportImports, 300)) || !runId(last.runId) || (last.testVersion !== undefined && !count(last.testVersion, 1000)))) throw invalid();
+  // A result may only claim a pass when every listed check passed.
+  if (last && last.pass && !last.checks.every(check => check.pass)) throw invalid();
   const progress = value.progress;
-  if (progress !== undefined && (!plainObject(progress) || !boundedText(progress.step, 120) || !count(progress.stepNumber, 20) || !count(progress.stepCount, 20) || !count(progress.elapsedSeconds, 86400) || !count(progress.checkCount, 20) || !validChecks(progress.done, 20) || (progress.retry !== undefined && !boundedText(progress.retry, 300)))) throw invalid();
+  if (progress !== undefined && (!plainObject(progress) || !runId(progress.runId) || !boundedText(progress.step, 120) || !count(progress.stepNumber, 20) || !count(progress.stepCount, 20) || !count(progress.elapsedSeconds, 86400) || !count(progress.checkCount, 20) || !validChecks(progress.done, 20) || (progress.retry !== undefined && !boundedText(progress.retry, 300)))) throw invalid();
   return JSON.parse(JSON.stringify({running: value.running, finishing: value.finishing === true, cleanupPending: value.cleanupPending, last: last || null, ...(progress ? {progress} : {})}));
 }
 export function practiceSelfTestUrl(base, nonce) {
