@@ -106,7 +106,21 @@ for (const { name, theme, width, height } of [
     await expect(panel.getByRole("button", { name: "Record these results in the checklist" })).toHaveCount(0);
     const final = await new AxeBuilder({ page }).include('[data-work-group="self-test"]').analyze();
     expect(final.violations.filter(({ impact }) => ["serious", "critical"].includes(impact)).map(({ id }) => id)).toEqual([]);
+    const attendance = page.locator('[data-work-group="attendance"]');
+    const hand = attendance.locator("details.transition-hand-check");
+    await expect(hand.locator("summary")).toHaveText("Check by hand instead");
+    await expect(attendance.getByText("Start on the Points Master’s README tab", { exact: false })).toBeHidden();
     if (process.env.ASME_SELF_TEST_SCREENSHOTS) {
+      await attendance.scrollIntoViewIfNeeded();
+      await page.screenshot({ path: `${process.env.ASME_SELF_TEST_SCREENSHOTS}/attendance-closed-${name}.png`, animations: "disabled" });
+    }
+    await hand.locator("summary").click();
+    await expect(attendance.getByText("Start on the Points Master’s README tab", { exact: false })).toBeVisible();
+    await expect(attendance.getByRole("button", { name: "Go to Step 2: file setup" })).toBeVisible();
+    const opened = await new AxeBuilder({ page }).include('[data-work-group="attendance"]').analyze();
+    expect(opened.violations.filter(({ impact }) => ["serious", "critical"].includes(impact)).map(({ id }) => id)).toEqual([]);
+    if (process.env.ASME_SELF_TEST_SCREENSHOTS) {
+      await page.screenshot({ path: `${process.env.ASME_SELF_TEST_SCREENSHOTS}/attendance-open-${name}.png`, animations: "disabled" });
       await panel.scrollIntoViewIfNeeded();
       await page.screenshot({ path: `${process.env.ASME_SELF_TEST_SCREENSHOTS}/step3-${name}.png`, animations: "disabled" });
     }
