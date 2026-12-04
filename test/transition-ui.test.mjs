@@ -1889,11 +1889,14 @@ test("Practice Step 3 runs the automatic check in the Hub, shows progress and ev
  assert.deepEqual(panel().querySelector("ul").children.map(item=>item.dataset.result),["passed","passed","passed"]);
  assert.match(panel().querySelector("ul").children[1].textContent,/✓ Passed: Member A has 13 points\.\s+The annual total was 13\./);
  assert.match(run().textContent,/again/);assert.equal(run().disabled,false);
- const record=panel().find(n=>n.tagName==="button"&&n.textContent==="Record these results in the checklist");assert.ok(record);
- await record.click();
+ // A run watched to the end that passed records its two answers without a click.
  assert.equal(ui.saved().checks.V26,"passed");assert.equal(ui.saved().checks.V04,"passed");assert.match(ui.saved().notes.V04,/^Automatic Practice check passed 3 of 3 on /);
  assert.equal(ui.saved().checks.V03,undefined,"checks the test does not cover stay unanswered");
  await tick();assert.equal(panel().find(n=>n.tagName==="button"&&n.textContent==="Record these results in the checklist"),null);
+ const next=panel().querySelector(".transition-self-test-next");assert.match(next.find(n=>n.tagName==="p").textContent,/^Recorded in the checklist\. \d+ more Step 3 questions to answer\.$/);
+ const go=next.find(n=>n.tagName==="button");assert.equal(go.textContent,"Go to the next question");
+ let focused=null;const first=ui.$("transition-steps").find(n=>n.dataset?.answerFor&&!["V26","V04"].includes(n.dataset.answerFor));first.focus=()=>{focused=first.dataset.answerFor;};
+ await go.click();assert.equal(focused,first.dataset.answerFor,"jumps to the first unanswered question on screen");
  ui.$("transition-dialog").emit?.("close");
 });
 
@@ -1907,4 +1910,27 @@ test("a failed automatic check lists the failure and does not offer to record an
  assert.match(panel.querySelector(".transition-self-test-summary").textContent,/^Last automatic check: failed, 1 of 2 checks passed/);
  assert.match(panel.querySelector("ul").children[0].textContent,/✗ Failed: Annual connections are ready\./);
  assert.equal(panel.find(n=>n.tagName==="button"&&/Record these results/.test(n.textContent)),null);
+});
+
+test("an earlier passing result never changes answers by itself; the button records it, and automatic recording keeps your own answers",async()=>{
+ const tick=()=>new Promise(resolve=>setImmediate(resolve));
+ const last={at:"2026-12-04T00:40:29.764Z",elapsedSeconds:835,pass:true,checks:[{label:"Member A has 13 points",pass:true,detail:"13."}]};
+ let readyResolve;const replies=[],timers=[];
+ const faults={setTimeout:(fn,delay)=>{timers.push({fn,delay});return timers.length;},clearTimeout:()=>{},openPracticeSelfTest:()=>({ready:new Promise(resolve=>{readyResolve=resolve;}),request:()=>new Promise(resolve=>replies.push(resolve)),close(){}})};
+ const ui=browser(new Map(),[],false,null,faults);ui.window.ASME_HUB_CONFIG.annualProvisioner={url:"https://script.google.com/macros/s/chapter_setup/exec"};
+ ui.$("transition-run-mode").value="rehearsal";await startRun(ui);await ui.go("T03");await tick();
+ readyResolve({workspaceSaved:true,status:{running:false,finishing:false,cleanupPending:false,last}});await tick();
+ const panel=()=>ui.$("transition-steps").find(n=>n.dataset.workGroup==="self-test");
+ assert.equal(ui.saved().checks.V26,undefined,"an old result does not answer anything on load");
+ assert.equal(panel().querySelector(".transition-self-test-next"),null);
+ await ui.choose("V04","unable");await tick();
+ // A new watched run that passes fills only the unanswered question.
+ await panel().find(n=>n.tagName==="button"&&/Run the automatic check/.test(n.textContent)).click();
+ replies.shift()({running:true,finishing:false,cleanupPending:false,last,progress:{step:"Testing auto-close",stepNumber:5,stepCount:6,elapsedSeconds:600,checkCount:13,done:[]}});await tick();
+ timers.filter(timer=>timer.delay===5000).at(-1).fn();
+ replies.shift()({running:false,finishing:false,cleanupPending:false,last:{...last,at:"2026-12-04T02:00:00.000Z"}});await tick();
+ assert.equal(ui.saved().checks.V26,"passed");assert.equal(ui.saved().checks.V04,"unable","your own answer is kept");
+ const record=panel().find(n=>n.tagName==="button"&&n.textContent==="Record these results in the checklist");assert.ok(record,"the button stays for questions you answered differently");
+ await record.click();assert.equal(ui.saved().checks.V04,"passed");
+ await tick();assert.match(panel().querySelector(".transition-self-test-next").textContent,/Recorded in the checklist/);
 });

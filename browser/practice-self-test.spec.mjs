@@ -102,8 +102,15 @@ for (const { name, theme, width, height } of [
     expect(context.pages().length).toBe(pagesBefore);
     expect(mock.calls.filter(call => call.action === "runPracticeSelfTest")).toEqual([{ action: "runPracticeSelfTest", args: ["rehearsal", "practice-revision"] }]);
 
-    await panel.getByRole("button", { name: "Record these results in the checklist" }).click();
+    // Watched to the end and passed: the two covered answers are recorded without a click.
     await expect(panel.getByRole("button", { name: "Record these results in the checklist" })).toHaveCount(0);
+    await expect(panel.locator(".transition-self-test-next")).toContainText(/Recorded in the checklist\. \d+ more Step 3 questions to answer\./);
+    await expect(page.locator('[data-answer="passed"][data-answer-for="V26"]')).toHaveAttribute("aria-pressed", "true");
+    await panel.getByRole("button", { name: "Go to the next question" }).click();
+    const focusedFor = await page.evaluate(() => document.activeElement?.dataset?.answerFor);
+    expect(focusedFor).toBeTruthy();
+    expect(["V26", "V04"]).not.toContain(focusedFor);
+    await expect(page.locator(`[data-answer-for="${focusedFor}"]`).first()).toBeInViewport();
     const final = await new AxeBuilder({ page }).include('[data-work-group="self-test"]').analyze();
     expect(final.violations.filter(({ impact }) => ["serious", "critical"].includes(impact)).map(({ id }) => id)).toEqual([]);
     const attendance = page.locator('[data-work-group="attendance"]');

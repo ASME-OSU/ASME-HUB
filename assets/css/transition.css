@@ -423,3 +423,5 @@ body[data-theme="dark"] .transition-dialog {
 .transition-self-test-checks li[data-result="failed"] strong { color: var(--flow-warning-fg); }
 .transition-self-test-record { margin-top: 14px; display: grid; gap: 6px; justify-items: start; }
 .transition-self-test-record small { color: var(--flow-secondary); }
+.transition-self-test-next { margin-top: 14px; padding: 12px 14px; border-radius: 10px; background: var(--flow-info-bg); display: grid; gap: 10px; justify-items: start; }
+.transition-self-test-next p { margin: 0; color: var(--flow-info-fg); font-weight: 600; }
