@@ -407,3 +407,19 @@ body[data-theme="dark"] .transition-dialog {
   .transition-progress-head { margin-top: 8px; }
   .transition-stepper { margin-top: 6px; }
 }
+
+/* Practice Step 3: automatic self-test panel. */
+.transition-self-test { border-color: var(--flow-accent); }
+.transition-self-test-status { margin: 12px 0 0; font-weight: 600; color: var(--flow-text); }
+.transition-self-test-status[data-error="true"] { color: var(--flow-warning-fg); }
+.transition-self-test-clock { margin: 8px 0 0; color: var(--flow-secondary); }
+.transition-self-test-summary { margin: 14px 0 6px; font-weight: 600; color: var(--flow-text); }
+.transition-self-test-summary[data-result="passed"] { color: var(--flow-success-fg); }
+.transition-self-test-summary[data-result="failed"] { color: var(--flow-warning-fg); }
+.transition-self-test-checks { margin: 0; padding: 0; list-style: none; display: grid; gap: 6px; }
+.transition-self-test-checks li { padding: 8px 10px; border-radius: 8px; line-height: 1.45; color: var(--flow-text); background: var(--flow-success-bg); }
+.transition-self-test-checks li[data-result="failed"] { background: var(--flow-warning-bg); }
+.transition-self-test-checks li strong { color: var(--flow-success-fg); }
+.transition-self-test-checks li[data-result="failed"] strong { color: var(--flow-warning-fg); }
+.transition-self-test-record { margin-top: 14px; display: grid; gap: 6px; justify-items: start; }
+.transition-self-test-record small { color: var(--flow-secondary); }

@@ -6,7 +6,7 @@ Use the Hub to get next year’s files ready and hand them to new officers. It w
 
 Use a laptop. Ask the outgoing President for the Hub password and handoff folder. Use Chrome’s **ASME** profile. Sign in only as [asmeohiostate@gmail.com](mailto:asmeohiostate@gmail.com). Try **Practice** first. [Open the Officer Hub](https://asme-osu.github.io/ASME-HUB/)
 
-Short on time? On the Annual Setup page, choose **Run practice self-test** for an automatic check.
+In Step 3, choose **Run the automatic check**. It tests check-ins, points, connections and auto-close in about 10 minutes, then shows every result in the Hub. Use Chrome’s ASME profile.
 
 ## 1. Choose your year
 

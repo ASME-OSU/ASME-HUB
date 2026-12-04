@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<head><meta name="viewport" content="width=device-width, initial-scale=1"><style>body{margin:0;font:14px system-ui,sans-serif;color:#17202a;background:#f5f6f8}p{padding:12px;margin:0}</style></head>
+<body>
+  <input id="mode" type="hidden" value="__MODE__">
+  <input id="nonce" type="hidden" value="__NONCE__">
+  <p id="status" role="status" aria-live="polite">Connecting the Practice self-test…</p>
+  <script>
+    (() => {
+      // Message-gated: a URL load only reads. Starting a run needs a trusted
+      // command from the top-level Officer Hub window with this page's nonce.
+      const origin = 'https://asme-osu.github.io', channel = 'asme-practice-self-test-v1';
+      const mode = document.getElementById('mode').value, nonce = document.getElementById('nonce').value;
+      const status = document.getElementById('status');
+      let revision = '', ready = false, started = false;
+      const send = (type, payload = {}) => window.top.postMessage({channel, nonce, mode, type, ...payload}, origin);
+      const message = error => error && typeof error.message === 'string' ? error.message.replace(/^Error: /, '').slice(0, 500) : 'Google could not reach the Practice self-test. Try again in a minute.';
+      function reply(requestId) {
+        return {
+          ok: result => { status.textContent = 'Practice self-test status sent to the Hub.'; send('status', {requestId, status: result}); },
+          fail: error => { status.textContent = message(error); send('error', {requestId, message: message(error)}); }
+        };
+      }
+      window.addEventListener('message', event => {
+        const data = event.data;
+        if (event.source !== window.top || event.origin !== origin || !data || typeof data !== 'object' || data.channel !== channel || data.nonce !== nonce || data.mode !== mode || !ready) return;
+        if (typeof data.requestId !== 'string' || !/^[a-f0-9]{16}$/.test(data.requestId)) return;
+        const done = reply(data.requestId);
+        if (data.type === 'status') {
+          google.script.run.withSuccessHandler(done.ok).withFailureHandler(done.fail).getPracticeSelfTestStatus(mode);
+        } else if (data.type === 'run' && !started) {
+          started = true;
+          status.textContent = 'Starting the Practice self-test…';
+          google.script.run.withSuccessHandler(done.ok).withFailureHandler(error => { started = false; done.fail(error); }).runPracticeSelfTest(mode, revision);
+        }
+      });
+      if (mode !== 'rehearsal' || !/^[a-f0-9]{64}$/.test(nonce)) { status.textContent = 'Open the Practice self-test from the Hub.'; return; }
+      google.script.run.withSuccessHandler(config => {
+        const saved = !!config && config.workspaceMode === 'rehearsal' && !!config.rootFolderId && !!config.controlCenterId && typeof config.configRevision === 'string' && !!config.configRevision;
+        revision = saved ? config.configRevision : '';
+        google.script.run.withSuccessHandler(result => {
+          ready = true; status.textContent = 'Practice self-test ready.';
+          send('ready', {workspaceSaved: saved, status: result});
+        }).withFailureHandler(error => { status.textContent = message(error); send('error', {message: message(error)}); }).getPracticeSelfTestStatus(mode);
+      }).withFailureHandler(error => { status.textContent = message(error); send('error', {message: message(error)}); }).getAnnualSetupConfig('', mode);
+    })();
+  </script>
+</body></html>
