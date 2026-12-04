@@ -1661,7 +1661,7 @@ if (section) {
       card.append(selfTestPanel());
     }
     const groups = step.id === "T03" ? [
-      { key: "attendance", title: "Attendance", text: practice ? "The automatic check above covers the five sample check-ins and their points. To check by hand instead, start on the Points Master’s README tab, try five sample check-ins in these private copies, then compare the Points Export. Use the form editor to check events and close intake." : "Start on the Points Master’s README tab. Add this year’s events, check the form editor’s event list, and compare the Points Export.", links: [["Open Points Master", savedAnnualLinks.pointsMaster], ["Open attendance form editor", savedAnnualLinks.attendanceFormEditor], ...(practice ? [["Open check-in form", savedAnnualLinks.attendanceFormRespondent]] : []), ["Open Points Export", savedAnnualLinks.pointsExport]], checks: ["V03", "V04", "V05", "V19", "V23", "V26"] },
+      { key: "attendance", title: "Attendance", ...(practice ? { lead: "The automatic check above answers the two sample check-in questions. Answer the rest below. To look at this checklist’s own Practice copies, open Check by hand instead.", handCheck: true } : {}), text: practice ? "Start on the Points Master’s README tab. Try five sample check-ins in these private copies, then compare the Points Export. Use the form editor to check events and close intake." : "Start on the Points Master’s README tab. Add this year’s events, check the form editor’s event list, and compare the Points Export.", links: [["Open Points Master", savedAnnualLinks.pointsMaster], ["Open attendance form editor", savedAnnualLinks.attendanceFormEditor], ...(practice ? [["Open check-in form", savedAnnualLinks.attendanceFormRespondent]] : []), ["Open Points Export", savedAnnualLinks.pointsExport]], checks: ["V03", "V04", "V05", "V19", "V23", "V26"] },
       { key: "budget", title: "Budget", text: practice ? "Begin on the Budget Tracker’s Start Here tab. Try the sample entries in the Practice instructions, then compare the Budget Export." : "Begin on the Budget Tracker’s Start Here tab. Confirm balances and the spending plan with the Treasurer, then compare the Budget Export.", links: [["Open Budget Tracker", savedAnnualLinks.budgetTracker], ["Open Budget Export", savedAnnualLinks.budgetExport]], checks: ["V06", "V12", "V13", "V24"] }
     ] : step.id === "T04" ? [
       { key: "events", title: "Check events", text: practice ? "Try the fictional preview, then return to Upcoming. Compare live event titles and descriptions with the public calendar before importing." : "Compare event titles, dates, times and locations across the Hub, website and newsletter. Check descriptions before importing.", links: [["Open calendar", () => urlFor("events-calendar") || "https://org.osu.edu/asme/calendar/"], ["Open Newsletter Builder", () => urlFor("newsletter-builder")]], hub: true, checks: ["V08", "V14", "V25"] },
@@ -1671,7 +1671,12 @@ if (section) {
     const targets = new Map();
     for (const group of groups) {
       const section = node("section", "transition-work-group"); section.dataset.workGroup = group.key;
-      section.append(node("h4", "", group.title), node("p", "", group.text));
+      // Practice attendance: the automatic check is the default, so the manual
+      // steps and file links sit in a remembered, closed-by-default drop-down.
+      const hand = group.handCheck ? disclosure("Check by hand instead", "transition-tools transition-hand-check", `hand-${group.key}`) : null;
+      if (hand) { section.append(node("h4", "", group.title), node("p", "", group.lead)); hand.append(node("p", "", group.text)); }
+      else section.append(node("h4", "", group.title), node("p", "", group.text));
+      const holder = hand || section;
       const actions = node("div", "transition-work-actions");
       const updates = [];
       for (const [label, source] of group.links) {
@@ -1696,15 +1701,16 @@ if (section) {
           $("transition-saved-tools").scrollIntoView?.({ behavior: "smooth", block: "start" }); $("transition-export").focus();
         }); actions.append(tools);
       }
-      section.append(actions);
+      holder.append(actions);
       const missing = node("p", "transition-control-help", step.id === "T03" ? "Your links are missing or incomplete. Finish setup in Step 2 or ask the President for help." : "Ask the President for the chapter’s links.");
-      section.append(missing);
+      holder.append(missing);
       const returnToSetup = step.id === "T03" ? node("button", "secondary-button", "Go to Step 2: file setup") : null;
       if (returnToSetup) {
         returnToSetup.type = "button";
         returnToSetup.addEventListener("click", () => go(TRANSITION_STEPS.findIndex(entry => entry.id === "T02")));
-        section.append(returnToSetup);
+        holder.append(returnToSetup);
       }
+      if (hand) section.append(hand);
       const refresh = () => {
         updates.forEach(update => update());
         missing.hidden = Boolean(group.backup) || (step.id === "T03" ? [...actions.children].every(link => !link.hidden) : [...actions.children].some(link => !link.hidden));

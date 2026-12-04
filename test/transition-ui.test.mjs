@@ -1852,8 +1852,14 @@ test("Practice Step 3 leads with the automatic check; a local preview explains i
  const status=panel.querySelector(".transition-self-test-status");assert.match(status.textContent,/live Officer Hub/);
  assert.ok(panel.find(n=>n.tagName==="button"&&n.textContent==="Try again"));
  const fallback=panel.find(n=>n.tagName==="a");const url=new URL(fallback.href);assert.equal(url.searchParams.get("mode"),"rehearsal");assert.equal(fallback.textContent,"Open Annual Setup instead ↗");
- const attendance=steps.find(n=>n.dataset.workGroup==="attendance");assert.match(attendance.find(n=>n.tagName==="p").textContent,/^The automatic check above covers/);
+ const attendance=steps.find(n=>n.dataset.workGroup==="attendance");assert.match(attendance.find(n=>n.tagName==="p").textContent,/^The automatic check above answers the two sample check-in questions/);
+ const hand=attendance.find(n=>n.tagName==="details"&&n.className.includes("transition-hand-check"));assert.ok(hand,"hand-check steps sit in a drop-down");assert.equal(hand.open,false);
+ assert.equal(hand.find(n=>n.tagName==="summary").textContent,"Check by hand instead");
+ assert.match(hand.find(n=>n.tagName==="p").textContent,/^Start on the Points Master’s README tab/);
+ for(const label of ["Open Points Master","Open check-in form","Open Points Export"])assert.ok(hand.find(n=>n.tagName==="a"&&n.textContent===label),label+" is inside the drop-down");
+ assert.ok(hand.find(n=>n.tagName==="button"&&n.textContent==="Go to Step 2: file setup"),"setup help moves with the links");
  const real=browser();await startRun(real);await real.go("T03");assert.equal(real.$("transition-steps").find(n=>n.dataset.workGroup==="self-test"),null);
+ const realAttendance=real.$("transition-steps").find(n=>n.dataset.workGroup==="attendance");assert.equal(realAttendance.find(n=>n.tagName==="details"&&n.className.includes("transition-hand-check")),null);assert.match(realAttendance.find(n=>n.tagName==="p").textContent,/^Start on the Points Master’s README tab/);
 });
 
 test("Practice Step 3 runs the automatic check in the Hub, shows progress and every result, and can record the covered answers",async()=>{
