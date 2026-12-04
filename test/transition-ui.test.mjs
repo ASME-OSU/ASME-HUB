@@ -54,7 +54,7 @@ function browser(existing = new Map(), resourceSnapshot = [], failSelection = fa
   const document = { getElementById: $, createElement: tag => new Element(tag), createElementNS: (_ns, tag) => new Element(tag), activeElement: null, body: new Element(), addEventListener(name, callback) { documentListeners.set(name, callback); }, dispatchEvent(event) { dispatched.push(event); documentListeners.get(event.type)?.(event); } };
   const window = { ASME_SHARED_RESOURCES: globalThis.ASME_SHARED_RESOURCES, ASME_TRANSITION_RESOURCE_SNAPSHOT: !Array.isArray(resourceSnapshot) ? resourceSnapshot : null, location: {hash:""}, ASME_TRANSITION_RESOURCES: Array.isArray(resourceSnapshot) ? resourceSnapshot : resourceSnapshot.resources, ASME_HUB_CONFIG: { currentAcademicYear: "2026-2027" }, addEventListener(name, callback) { windowListeners.set(name, callback); }, print() {} };
   if (setupClient) window.ASME_HUB_CONFIG.annualProvisioner = { api: { clientId: "fixture", deploymentId: "fixture", scopes: [] } };
-  const context = { ...state, ...definitions, ...links, ...backups, TextEncoder, validateAnnualReadiness, validAnnualRunKey, annualEventControlsUrl, runEmbeddedAnnualAction: options => faults.runEmbeddedAnnualAction ? faults.runEmbeddedAnnualAction(options) : Promise.reject(Error("Embedded bridge was not stubbed")), createAnnualSetupClient: () => setupClient, document, window, localStorage, Option: function(text, value) { const node = new Element("option"); node.textContent = text; node.value = value; return node; }, Date, URL, Blob, setTimeout: faults.setTimeout || (() => {}), clearTimeout: faults.clearTimeout || (() => {}), CustomEvent: function(type, options) { this.type=type; this.detail=options?.detail; } };
+  const context = { ...state, ...definitions, ...links, ...backups, TextEncoder, validateAnnualReadiness, validAnnualRunKey, annualEventControlsUrl, runEmbeddedAnnualAction: options => faults.runEmbeddedAnnualAction ? faults.runEmbeddedAnnualAction(options) : Promise.reject(Error("Embedded bridge was not stubbed")), openPracticeSelfTest: options => faults.openPracticeSelfTest ? faults.openPracticeSelfTest(options) : (() => { throw Error("The automatic check runs on the live Officer Hub."); })(), createAnnualSetupClient: () => setupClient, document, window, localStorage, Option: function(text, value) { const node = new Element("option"); node.textContent = text; node.value = value; return node; }, Date, URL, Blob, setTimeout: faults.setTimeout || (() => {}), clearTimeout: faults.clearTimeout || (() => {}), setInterval: faults.setInterval || (() => 0), clearInterval: faults.clearInterval || (() => {}), CustomEvent: function(type, options) { this.type=type; this.detail=options?.detail; } };
   vm.runInNewContext(source, context, { filename: "transition.js" });
   const control = id => $("transition-steps").querySelector(`[data-transition-control="${id}"]`);
   const go = async id => { $("transition-step-picker").value = id; await $("transition-step-picker").emit("change"); };
@@ -1840,17 +1840,65 @@ test("connection report shows delivery time in plain words, not raw ISO", async 
   assert.doesNotMatch(text, /\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d/);
 });
 
-test("Practice Step 3 points to the one-click self-test on Annual Setup; Real handoff does not",async()=>{
+test("Practice Step 3 leads with the automatic check; a local preview explains it needs the live Hub; Real handoff has none",async()=>{
  const practice=browser();practice.window.ASME_HUB_CONFIG.annualProvisioner={url:"https://script.google.com/macros/s/chapter_setup/exec"};practice.$("transition-run-mode").value="rehearsal";await startRun(practice);await practice.go("T03");
- const steps=practice.$("transition-steps");const group=steps.find(n=>n.dataset.workGroup==="self-test");
- assert.ok(group,"self-test box is shown in Practice");
- assert.match(group.find(n=>n.tagName==="h4").textContent,/automatic self-test/);
- assert.match(group.find(n=>n.tagName==="p").textContent,/Run practice self-test.*about 10 minutes.*never choose Create or reopen/);
- const link=group.find(n=>n.tagName==="a");assert.equal(link.textContent,"Open Annual Setup to run the self-test ↗");
- const url=new URL(link.href);assert.equal(url.origin+url.pathname,"https://script.google.com/macros/s/chapter_setup/exec");assert.equal(url.searchParams.get("mode"),"rehearsal");
- assert.equal(link.target,"_blank");assert.equal(link.rel,"noopener noreferrer");
- const attendance=steps.find(n=>n.dataset.workGroup==="attendance");assert.ok(attendance,"attendance checks still follow");
- practice.window.ASME_HUB_CONFIG.annualProvisioner.url="https://evil.example/macros/s/chapter_setup/exec";await practice.go("T02");await practice.go("T03");
- const unsafe=practice.$("transition-steps").find(n=>n.dataset.workGroup==="self-test");assert.equal(unsafe.find(n=>n.tagName==="a"),null);assert.match(unsafe.textContent,/Ask the President/);
+ await new Promise(resolve=>setImmediate(resolve));
+ const steps=practice.$("transition-steps");const panel=steps.find(n=>n.dataset.workGroup==="self-test");
+ assert.ok(panel,"automatic check panel is shown in Practice");
+ assert.equal(panel.find(n=>n.tagName==="h4").textContent,"Automatic Practice check");
+ assert.match(panel.find(n=>n.tagName==="p").textContent,/five fictional check-ins.*about 10 minutes.*keeps going if you close the Hub/);
+ const groups=steps.filter?steps.filter(n=>n.dataset.workGroup):null;
+ const run=panel.find(n=>n.tagName==="button"&&/Run the automatic check/.test(n.textContent));assert.ok(run);assert.equal(run.disabled,true);
+ const status=panel.querySelector(".transition-self-test-status");assert.match(status.textContent,/live Officer Hub/);
+ assert.ok(panel.find(n=>n.tagName==="button"&&n.textContent==="Try again"));
+ const fallback=panel.find(n=>n.tagName==="a");const url=new URL(fallback.href);assert.equal(url.searchParams.get("mode"),"rehearsal");assert.equal(fallback.textContent,"Open Annual Setup instead ↗");
+ const attendance=steps.find(n=>n.dataset.workGroup==="attendance");assert.match(attendance.find(n=>n.tagName==="p").textContent,/^The automatic check above covers/);
  const real=browser();await startRun(real);await real.go("T03");assert.equal(real.$("transition-steps").find(n=>n.dataset.workGroup==="self-test"),null);
+});
+
+test("Practice Step 3 runs the automatic check in the Hub, shows progress and every result, and can record the covered answers",async()=>{
+ const tick=()=>new Promise(resolve=>setImmediate(resolve));
+ const checks=[["Five fictional check-ins submitted","Submitted five."],["Member A has 13 points","The annual total was 13."],["Annual connections are ready","Passed."]].map(([label,detail])=>({label,pass:true,detail}));
+ const last={at:"2026-12-04T00:40:29.764Z",elapsedSeconds:835,pass:true,checks,exportImports:"Export imports: not checked"};
+ const requests=[],opened=[],timers=[];let readyResolve,closed=0;const replies=[];
+ const faults={setTimeout:(fn,delay)=>{timers.push({fn,delay});return timers.length;},clearTimeout:()=>{},openPracticeSelfTest:options=>{opened.push(options);return {ready:new Promise(resolve=>{readyResolve=resolve;}),request:type=>{requests.push(type);return new Promise((resolve,reject)=>replies.push({resolve,reject}));},close:()=>{closed++;}};}};
+ const ui=browser(new Map(),[],false,null,faults);ui.window.ASME_HUB_CONFIG.annualProvisioner={url:"https://script.google.com/macros/s/chapter_setup/exec"};
+ ui.$("transition-run-mode").value="rehearsal";await startRun(ui);await ui.go("T03");await tick();
+ assert.equal(opened.length,1);assert.equal(opened[0].url,"https://script.google.com/macros/s/chapter_setup/exec");
+ const panel=()=>ui.$("transition-steps").find(n=>n.dataset.workGroup==="self-test");
+ const run=()=>panel().find(n=>n.tagName==="button"&&/Run the automatic check/.test(n.textContent));
+ const status=()=>panel().querySelector(".transition-self-test-status").textContent;
+ assert.match(status(),/Connecting/);assert.equal(run().disabled,true);
+ readyResolve({workspaceSaved:true,status:{running:false,finishing:false,cleanupPending:false,last:null}});await tick();
+ assert.match(status(),/No automatic check has run yet/);assert.equal(run().disabled,false);
+ await run().click();assert.deepEqual(requests,["run"]);assert.match(status(),/Starting/);assert.equal(run().disabled,true);
+ replies.shift().resolve({running:true,finishing:false,cleanupPending:false,last:null,progress:{step:"Checking annual connections",stepNumber:4,stepCount:6,elapsedSeconds:252,checkCount:13,done:checks.slice(0,2)}});await tick();
+ assert.equal(status(),"Step 4 of 6: Checking annual connections…");
+ assert.match(panel().querySelector(".transition-self-test-clock").textContent,/^Running for 4 min 1\d s\. It usually takes about 10 minutes\.$/);
+ assert.equal(panel().querySelector(".transition-self-test-summary").textContent,"Checks finished so far: 2 of 13");
+ assert.equal(panel().querySelector("ul").children.length,2);
+ const poll=timers.filter(timer=>timer.delay===5000).at(-1);assert.ok(poll,"polls while running");poll.fn();assert.deepEqual(requests,["run","status"]);
+ replies.shift().resolve({running:false,finishing:false,cleanupPending:false,last});await tick();
+ const summary=panel().querySelector(".transition-self-test-summary");assert.match(summary.textContent,/^Last automatic check: passed, 3 of 3 checks passed · .* · took 13 min 55 s$/);assert.equal(summary.dataset.result,"passed");
+ assert.deepEqual(panel().querySelector("ul").children.map(item=>item.dataset.result),["passed","passed","passed"]);
+ assert.match(panel().querySelector("ul").children[1].textContent,/✓ Passed: Member A has 13 points\.\s+The annual total was 13\./);
+ assert.match(run().textContent,/again/);assert.equal(run().disabled,false);
+ const record=panel().find(n=>n.tagName==="button"&&n.textContent==="Record these results in the checklist");assert.ok(record);
+ await record.click();
+ assert.equal(ui.saved().checks.V26,"passed");assert.equal(ui.saved().checks.V04,"passed");assert.match(ui.saved().notes.V04,/^Automatic Practice check passed 3 of 3 on /);
+ assert.equal(ui.saved().checks.V03,undefined,"checks the test does not cover stay unanswered");
+ await tick();assert.equal(panel().find(n=>n.tagName==="button"&&n.textContent==="Record these results in the checklist"),null);
+ ui.$("transition-dialog").emit?.("close");
+});
+
+test("a failed automatic check lists the failure and does not offer to record answers",async()=>{
+ const tick=()=>new Promise(resolve=>setImmediate(resolve));let readyResolve;
+ const faults={openPracticeSelfTest:()=>({ready:new Promise(resolve=>{readyResolve=resolve;}),request:()=>new Promise(()=>{}),close(){}})};
+ const ui=browser(new Map(),[],false,null,faults);ui.window.ASME_HUB_CONFIG.annualProvisioner={url:"https://script.google.com/macros/s/chapter_setup/exec"};
+ ui.$("transition-run-mode").value="rehearsal";await startRun(ui);await ui.go("T03");await tick();
+ readyResolve({workspaceSaved:true,status:{running:false,finishing:false,cleanupPending:false,last:{at:"2026-12-04T00:08:27.968Z",elapsedSeconds:770,pass:false,checks:[{label:"Annual connections are ready",pass:false,detail:"Google could not finish this step."},{label:"Member B has 8 points",pass:true,detail:"The annual total was 8."}]}}});await tick();
+ const panel=ui.$("transition-steps").find(n=>n.dataset.workGroup==="self-test");
+ assert.match(panel.querySelector(".transition-self-test-summary").textContent,/^Last automatic check: failed, 1 of 2 checks passed/);
+ assert.match(panel.querySelector("ul").children[0].textContent,/✗ Failed: Annual connections are ready\./);
+ assert.equal(panel.find(n=>n.tagName==="button"&&/Record these results/.test(n.textContent)),null);
 });

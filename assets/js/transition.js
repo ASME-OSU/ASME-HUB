@@ -4,7 +4,7 @@ import { ANNUAL_HANDOFF_TYPE, PRIVATE_RECORD_FIELDS, ANNUAL_LINK_FIELDS, MOCK_AN
 
 import { validateAnnualReadiness, validAnnualRunKey, annualEventControlsUrl } from "./annual-readiness.js?v=20261202a1";
 
-import { runEmbeddedAnnualAction } from "./annual-controls-bridge.js?v=20261202a1";
+import { runEmbeddedAnnualAction, openPracticeSelfTest } from "./annual-controls-bridge.js?v=20261204a";
 
 import { createAnnualSetupClient } from "./annual-setup-api.js?v=20261201p2a";
 
@@ -1499,6 +1499,155 @@ if (section) {
       card.append(connections);
     }
   }
+  // Practice Step 3: run the one-click self-test inside the Hub through a
+  // hidden, message-gated Google frame. Polling updates only this panel, so
+  // answer cards and note drafts elsewhere in the step are never rebuilt.
+  const SELF_TEST_MINUTES = 10;
+  const SELF_TEST_COVERS = ["V26", "V04"];
+  const selfTest = { channel: null, opening: false, ready: false, workspaceSaved: false, status: null, error: "", starting: false, pollTimer: null, clockTimer: null, seconds: 0, secondsAt: 0, panel: null };
+  function selfTestTime(seconds) {
+    const minutes = Math.floor(seconds / 60), rest = seconds % 60;
+    return minutes ? `${minutes} min ${String(rest).padStart(2, "0")} s` : `${rest} s`;
+  }
+  function closeSelfTest() {
+    clearTimeout(selfTest.pollTimer); clearInterval(selfTest.clockTimer);
+    selfTest.pollTimer = selfTest.clockTimer = null;
+    selfTest.channel?.close();
+    Object.assign(selfTest, { channel: null, opening: false, ready: false, starting: false });
+  }
+  function selfTestActive() { return Boolean(selfTest.status?.running || selfTest.status?.finishing); }
+  function setSelfTestStatus(status) {
+    selfTest.status = status; selfTest.error = "";
+    clearTimeout(selfTest.pollTimer); selfTest.pollTimer = null;
+    if (selfTestActive()) {
+      selfTest.seconds = status.progress?.elapsedSeconds || 0; selfTest.secondsAt = Date.now();
+      selfTest.pollTimer = setTimeout(pollSelfTest, 5000);
+    }
+    renderSelfTest();
+  }
+  function pollSelfTest() {
+    const channel = selfTest.channel;
+    if (!channel) return;
+    channel.request("status").then(status => { if (selfTest.channel === channel) setSelfTestStatus(status); }).catch(error => {
+      if (selfTest.channel !== channel) return;
+      selfTest.error = error.message; renderSelfTest();
+      selfTest.pollTimer = setTimeout(pollSelfTest, 10000);
+    });
+  }
+  function openSelfTest() {
+    if (selfTest.channel || selfTest.opening) return;
+    selfTest.opening = true; selfTest.error = "";
+    let channel;
+    try { channel = openPracticeSelfTest({ url: window.ASME_HUB_CONFIG?.annualProvisioner?.url }); }
+    catch (error) { selfTest.opening = false; selfTest.error = error.message; return; }
+    selfTest.channel = channel;
+    channel.ready.then(({ workspaceSaved, status }) => {
+      if (selfTest.channel !== channel) return;
+      Object.assign(selfTest, { opening: false, ready: true, workspaceSaved });
+      setSelfTestStatus(status);
+    }).catch(error => {
+      if (selfTest.channel !== channel) return;
+      closeSelfTest(); selfTest.error = error.message; renderSelfTest();
+    });
+  }
+  function startSelfTest() {
+    const channel = selfTest.channel;
+    if (!channel || !selfTest.ready || selfTest.starting || selfTestActive()) return;
+    selfTest.starting = true; selfTest.error = ""; renderSelfTest();
+    channel.request("run").then(status => { if (selfTest.channel === channel) { selfTest.starting = false; setSelfTestStatus(status); } }).catch(error => {
+      if (selfTest.channel !== channel) return;
+      selfTest.starting = false; selfTest.error = error.message; renderSelfTest();
+    });
+  }
+  function recordSelfTestAnswers(last) {
+    const when = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }).format(new Date(last.at));
+    const passed = last.checks.filter(check => check.pass).length;
+    const checks = { ...progress.checks }, notes = { ...progress.notes };
+    for (const id of SELF_TEST_COVERS) {
+      checks[id] = "passed";
+      if (!notes[id]) notes[id] = `Automatic Practice check passed ${passed} of ${last.checks.length} on ${when}.`;
+    }
+    if (save(reconcileProgress({ ...progress, checks, notes }, TRANSITION_STEPS, TRANSITION_CHECKS, progress), SELF_TEST_COVERS[0])) say("Recorded the automatic check in this checklist.");
+  }
+  function renderSelfTest() {
+    const panel = selfTest.panel;
+    if (!panel?.isConnected) { clearInterval(selfTest.clockTimer); selfTest.clockTimer = null; return; }
+    const body = panel.querySelector(".transition-self-test-body");
+    body.replaceChildren();
+    const status = node("p", "transition-self-test-status"); status.setAttribute("role", "status");
+    const actions = node("div", "transition-work-actions");
+    const run = node("button", "primary-button", selfTest.status?.last ? "Run the automatic check again" : "Run the automatic check"); run.type = "button";
+    run.addEventListener("click", startSelfTest);
+    const active = selfTestActive(), progressInfo = active ? selfTest.status.progress : null;
+    run.disabled = !selfTest.ready || !selfTest.workspaceSaved || selfTest.starting || active;
+    actions.append(run);
+    body.append(status);
+    clearInterval(selfTest.clockTimer); selfTest.clockTimer = null;
+    if (selfTest.error) {
+      status.textContent = selfTest.error; status.dataset.error = "true";
+      if (!selfTest.channel) {
+        const retry = node("button", "secondary-button", "Try again"); retry.type = "button";
+        retry.addEventListener("click", () => { selfTest.error = ""; openSelfTest(); renderSelfTest(); });
+        actions.append(retry);
+        const fallback = annualSetupPageUrl(selectedYear, "rehearsal");
+        if (fallback) { const link = node("a", "text-button", "Open Annual Setup instead ↗"); link.href = fallback; link.target = "_blank"; link.rel = "noopener noreferrer"; actions.append(link); }
+      }
+    } else if (selfTest.opening) status.textContent = "Connecting to the chapter’s Google account…";
+    else if (selfTest.starting) status.textContent = "Starting the automatic check…";
+    else if (progressInfo) status.textContent = `Step ${progressInfo.stepNumber} of ${progressInfo.stepCount}: ${progressInfo.step}…${progressInfo.retry ? ` ${progressInfo.retry}` : ""}`;
+    else if (active) status.textContent = "The automatic check is running.";
+    else if (selfTest.ready && !selfTest.workspaceSaved) status.textContent = "Save the Practice workspace in Annual Setup first. Step 2 shows how.";
+    else if (selfTest.status?.cleanupPending) status.textContent = "An earlier check needs cleanup. Run it again to retry the cleanup.";
+    else if (selfTest.ready && !selfTest.status?.last) status.textContent = "No automatic check has run yet.";
+    body.append(actions);
+    if (progressInfo) {
+      const clock = node("p", "transition-self-test-clock");
+      const tick = () => {
+        const seconds = selfTest.seconds + Math.max(0, Math.floor((Date.now() - selfTest.secondsAt) / 1000));
+        clock.textContent = `Running for ${selfTestTime(seconds)}. ${seconds < SELF_TEST_MINUTES * 60 ? `It usually takes about ${SELF_TEST_MINUTES} minutes.` : "This is taking longer than usual. It will still finish and clean up."}`;
+      };
+      tick(); selfTest.clockTimer = setInterval(tick, 1000);
+      body.append(clock, node("p", "transition-self-test-summary", `Checks finished so far: ${progressInfo.done.length} of ${progressInfo.checkCount}`), selfTestList(progressInfo.done));
+      return;
+    }
+    const last = active ? null : selfTest.status?.last;
+    if (!last) return;
+    const passed = last.checks.filter(check => check.pass).length;
+    const when = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }).format(new Date(last.at));
+    const summary = node("p", "transition-self-test-summary", `Last automatic check: ${last.pass ? "passed" : "failed"}, ${passed} of ${last.checks.length} checks passed · ${when} · took ${selfTestTime(last.elapsedSeconds)}`);
+    summary.dataset.result = last.pass ? "passed" : "failed";
+    body.append(summary, selfTestList(last.checks));
+    if (last.exportImports) body.append(node("p", "transition-control-help", last.exportImports));
+    if (last.pass && SELF_TEST_COVERS.some(id => checkOf(id) !== "passed")) {
+      const record = node("div", "transition-self-test-record");
+      const use = node("button", "secondary-button", "Record these results in the checklist"); use.type = "button";
+      use.addEventListener("click", () => recordSelfTestAnswers(last));
+      record.append(use, node("small", "", `Marks “${SELF_TEST_COVERS.map(id => questionFor(TRANSITION_CHECKS.find(check => check.id === id))).join("” and “")}” as done, with a short note.`));
+      body.append(record);
+    }
+  }
+  function selfTestList(checks) {
+    const list = node("ul", "transition-self-test-checks");
+    for (const check of checks) {
+      const item = node("li", "");
+      item.dataset.result = check.pass ? "passed" : "failed";
+      item.append(node("strong", "", `${check.pass ? "✓ Passed" : "✗ Failed"}: ${check.label}.`), node("span", "", ` ${check.detail}`));
+      list.append(item);
+    }
+    return list;
+  }
+  function selfTestPanel() {
+    const panel = node("section", "transition-work-group transition-self-test"); panel.dataset.workGroup = "self-test";
+    panel.append(
+      node("h4", "", "Automatic Practice check"),
+      node("p", "", `Google makes temporary Practice files, tries five fictional check-ins, checks points, connections and auto-close, then cleans everything up. It takes about ${SELF_TEST_MINUTES} minutes and keeps going if you close the Hub.`),
+      node("div", "transition-self-test-body")
+    );
+    selfTest.panel = panel;
+    if (!selfTest.channel && !selfTest.opening && !selfTest.error) openSelfTest();
+    Promise.resolve().then(renderSelfTest);
+    return panel;
+  }
   function resolvedGuideResources() {
     return guideResourceSnapshot && window.ASME_SHARED_RESOURCES?.resolve
       ? window.ASME_SHARED_RESOURCES.resolve(guideResourceSnapshot.defaults, guideResourceSnapshot.records, selectedYear, window.ASME_HUB_CONFIG?.dataSources?.[selectedYear] || {})
@@ -1509,23 +1658,10 @@ if (section) {
     const urlFor = id => resolvedGuideResources().find(item => item.id === id)?.url;
     if (step.id === "T03") card.append(node("p", "transition-control-help", `${practice ? "Practice copies" : "Annual files"} · ${selectedYear.replace("-", "–")}. These buttons open this checklist’s files. Exports supply dashboard totals. ${practice ? "Practice does not change the active dashboard." : "The dashboard changes only after the real handoff is approved."}`));
     if (step.id === "T03" && practice) {
-      // The one-click self-test lives on Annual Setup; point Practice users to it.
-      const selfTest = node("section", "transition-work-group transition-self-test"); selfTest.dataset.workGroup = "self-test";
-      selfTest.append(
-        node("h4", "", "Short on time? Run the automatic self-test"),
-        node("p", "", "On Annual Setup, choose Practice and wait for Run practice self-test to turn on, then choose it. Google makes temporary files, tries five fictional check-ins, checks points, connections and auto-close, and cleans up. It takes about 10 minutes and keeps going if you close the page. Use Chrome’s ASME profile, and never choose Create or reopen there for this. Record what it reports in your answers below.")
-      );
-      const setupUrl = annualSetupPageUrl(selectedYear, "rehearsal");
-      if (setupUrl) {
-        const actions = node("div", "transition-work-actions");
-        const link = node("a", "secondary-button", "Open Annual Setup to run the self-test ↗");
-        link.href = setupUrl; link.target = "_blank"; link.rel = "noopener noreferrer";
-        actions.append(link); selfTest.append(actions);
-      } else selfTest.append(node("p", "transition-control-help", "Ask the President for the Annual Setup link."));
-      card.append(selfTest);
+      card.append(selfTestPanel());
     }
     const groups = step.id === "T03" ? [
-      { key: "attendance", title: "Attendance", text: practice ? "Start on the Points Master’s README tab. Try five sample check-ins in these private copies, then compare the Points Export. Use the form editor to check events and close intake." : "Start on the Points Master’s README tab. Add this year’s events, check the form editor’s event list, and compare the Points Export.", links: [["Open Points Master", savedAnnualLinks.pointsMaster], ["Open attendance form editor", savedAnnualLinks.attendanceFormEditor], ...(practice ? [["Open check-in form", savedAnnualLinks.attendanceFormRespondent]] : []), ["Open Points Export", savedAnnualLinks.pointsExport]], checks: ["V03", "V04", "V05", "V19", "V23", "V26"] },
+      { key: "attendance", title: "Attendance", text: practice ? "The automatic check above covers the five sample check-ins and their points. To check by hand instead, start on the Points Master’s README tab, try five sample check-ins in these private copies, then compare the Points Export. Use the form editor to check events and close intake." : "Start on the Points Master’s README tab. Add this year’s events, check the form editor’s event list, and compare the Points Export.", links: [["Open Points Master", savedAnnualLinks.pointsMaster], ["Open attendance form editor", savedAnnualLinks.attendanceFormEditor], ...(practice ? [["Open check-in form", savedAnnualLinks.attendanceFormRespondent]] : []), ["Open Points Export", savedAnnualLinks.pointsExport]], checks: ["V03", "V04", "V05", "V19", "V23", "V26"] },
       { key: "budget", title: "Budget", text: practice ? "Begin on the Budget Tracker’s Start Here tab. Try the sample entries in the Practice instructions, then compare the Budget Export." : "Begin on the Budget Tracker’s Start Here tab. Confirm balances and the spending plan with the Treasurer, then compare the Budget Export.", links: [["Open Budget Tracker", savedAnnualLinks.budgetTracker], ["Open Budget Export", savedAnnualLinks.budgetExport]], checks: ["V06", "V12", "V13", "V24"] }
     ] : step.id === "T04" ? [
       { key: "events", title: "Check events", text: practice ? "Try the fictional preview, then return to Upcoming. Compare live event titles and descriptions with the public calendar before importing." : "Compare event titles, dates, times and locations across the Hub, website and newsletter. Check descriptions before importing.", links: [["Open calendar", () => urlFor("events-calendar") || "https://org.osu.edu/asme/calendar/"], ["Open Newsletter Builder", () => urlFor("newsletter-builder")]], hub: true, checks: ["V08", "V14", "V25"] },
@@ -2128,7 +2264,7 @@ if (section) {
   });
   $("transition-open").addEventListener("click", open);
   $("transition-close").addEventListener("click", () => dialog.close());
-  dialog.addEventListener("close", () => { if (opener?.isConnected) opener.focus(); });
+  dialog.addEventListener("close", () => { closeSelfTest(); selfTest.error = ""; if (opener?.isConnected) opener.focus(); });
   dialog.addEventListener("click", (event) => { if (event.target === dialog) dialog.close(); });
   $("transition-back").addEventListener("click", () => { if (currentIndex > 0) go(currentIndex - 1); });
   function editSetup() { activeSetupRunId = ""; go(0); yearInput.focus(); }

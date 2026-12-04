@@ -11,6 +11,14 @@ function doGet(e) {
   var expectedRunKey=String(input.expectedRunKey||''),expectedConfigRevision=String(input.expectedConfigRevision||'');
   if(!!expectedRunKey!==!!expectedConfigRevision||expectedRunKey.length>700||expectedConfigRevision.length>2000)throw new Error('This connection link is incomplete or too long. Return to the Hub and check the selected year again.');
   function attribute(value){return value.replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;').replace(/>/g,'&gt;');}
+  if(input.embed==='selftest'){
+    // Practice-only, message-gated self-test page for the Hub's Step 3. It
+    // reads status on load; starting a run needs the Hub's nonce-bound command.
+    if(input.mode!=='rehearsal'||year||expectedRunKey||!/^[a-f0-9]{64}$/.test(String(input.nonce||'')))throw new Error('Open the Practice self-test from the Hub.');
+    var selfTest=HtmlService.createHtmlOutputFromFile('EmbeddedSelfTest').getContent();
+    selfTest=selfTest.replace('value="__MODE__"','value="rehearsal"').replace('value="__NONCE__"',function(){return 'value="'+attribute(String(input.nonce))+'"';});
+    return HtmlService.createHtmlOutput(selfTest).setTitle('ASME Practice self-test').setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL);
+  }
   if(input.embed){
     if(input.embed!=='hub'||!year||['production','rehearsal'].indexOf(input.mode)<0||!expectedRunKey||!expectedConfigRevision||!/^[a-f0-9]{64}$/.test(String(input.nonce||'')))throw new Error('Open these controls from the Hub for the selected year.');
     // Only this minimal message-gated page may be embedded. The full setup page

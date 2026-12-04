@@ -65,3 +65,91 @@ export function runEmbeddedAnnualAction(options, environment = {}) {
     } catch (error) { finish(error); }
   });
 }
+
+// Practice self-test: a hidden, message-gated Google frame that reads status
+// and, only on an explicit Hub request, starts one run. It never receives a
+// token and only answers the live Hub window that created it.
+const SELF_TEST_CHANNEL = 'asme-practice-self-test-v1';
+const plainObject = value => !!value && typeof value === 'object' && !Array.isArray(value);
+const boundedText = (value, max) => typeof value === 'string' && value.length <= max;
+const count = (value, max) => Number.isInteger(value) && value >= 0 && value <= max;
+function validChecks(list, max) {
+  return Array.isArray(list) && list.length <= max && list.every(check => plainObject(check) && boundedText(check.label, 200) && typeof check.pass === 'boolean' && boundedText(check.detail, 600));
+}
+export function validatePracticeSelfTestStatus(value) {
+  const invalid = () => Error('Google returned an unexpected self-test status. Try again in a minute.');
+  if (!plainObject(value) || typeof value.running !== 'boolean' || typeof value.cleanupPending !== 'boolean' || (value.finishing !== undefined && typeof value.finishing !== 'boolean')) throw invalid();
+  const last = value.last;
+  if (last !== null && last !== undefined && (!plainObject(last) || !boundedText(last.at, 40) || Number.isNaN(Date.parse(last.at)) || !count(last.elapsedSeconds, 86400) || typeof last.pass !== 'boolean' || !validChecks(last.checks, 20) || (last.exportImports !== undefined && !boundedText(last.exportImports, 300)))) throw invalid();
+  const progress = value.progress;
+  if (progress !== undefined && (!plainObject(progress) || !boundedText(progress.step, 120) || !count(progress.stepNumber, 20) || !count(progress.stepCount, 20) || !count(progress.elapsedSeconds, 86400) || !count(progress.checkCount, 20) || !validChecks(progress.done, 20) || (progress.retry !== undefined && !boundedText(progress.retry, 300)))) throw invalid();
+  return JSON.parse(JSON.stringify({running: value.running, finishing: value.finishing === true, cleanupPending: value.cleanupPending, last: last || null, ...(progress ? {progress} : {})}));
+}
+export function practiceSelfTestUrl(base, nonce) {
+  let url; try { url = new URL(base); } catch { throw Error('The chapter’s Annual Setup link is not configured.'); }
+  if (url.protocol !== 'https:' || url.hostname !== 'script.google.com' || url.username || url.password || url.port || !/^\/macros\/s\/[A-Za-z0-9_-]{20,200}\/exec$/.test(url.pathname) || !/^[a-f0-9]{64}$/.test(nonce)) throw Error('The chapter’s Annual Setup link is not configured.');
+  url.search = ''; url.hash = '';
+  url.searchParams.set('embed', 'selftest'); url.searchParams.set('mode', 'rehearsal'); url.searchParams.set('nonce', nonce);
+  return url.href;
+}
+export function openPracticeSelfTest(options, environment = {}) {
+  const win = environment.window || window, doc = environment.document || document;
+  const random = environment.crypto || globalThis.crypto;
+  const schedule = environment.setTimeout || setTimeout, cancel = environment.clearTimeout || clearTimeout;
+  const hex = bytes => Array.from(random.getRandomValues(new Uint8Array(bytes)), byte => byte.toString(16).padStart(2, '0')).join('');
+  const pending = new Map();
+  let frame, target, targetOrigin, closed = false, readyTimer, resolveReady, rejectReady;
+  const ready = new Promise((resolve, reject) => { resolveReady = resolve; rejectReady = reject; });
+  ready.catch(() => {});
+  const nonce = hex(32);
+  function close(error = Error('The automatic check was closed.')) {
+    if (closed) return;
+    closed = true; cancel(readyTimer); win.removeEventListener('message', receive); frame?.remove();
+    rejectReady(error);
+    for (const {reject, timer} of pending.values()) { cancel(timer); reject(error); }
+    pending.clear();
+  }
+  function receive(event) {
+    const data = event.data;
+    if (closed || !googleOrigin(event.origin) || !annualControlsSourceMatches(event.source, frame?.contentWindow) || !plainObject(data) || data.channel !== SELF_TEST_CHANNEL || data.nonce !== nonce || data.mode !== 'rehearsal') return;
+    if (target && target !== event.source) return;
+    const message = typeof data.message === 'string' ? data.message.slice(0, 500) : 'Google could not complete the automatic check. Try again in a minute.';
+    if (data.type === 'ready' && !target) {
+      try {
+        const status = validatePracticeSelfTestStatus(data.status);
+        target = event.source; targetOrigin = event.origin; cancel(readyTimer);
+        resolveReady({workspaceSaved: data.workspaceSaved === true, status});
+      } catch (error) { close(error); }
+      return;
+    }
+    if (data.type === 'error' && !data.requestId && !target) { close(Error(message)); return; }
+    const request = pending.get(data.requestId);
+    if (!request) return;
+    pending.delete(data.requestId); cancel(request.timer);
+    if (data.type === 'status') {
+      try { request.resolve(validatePracticeSelfTestStatus(data.status)); } catch (error) { request.reject(error); }
+    } else request.reject(Error(message));
+  }
+  function request(type) {
+    if (closed) return Promise.reject(Error('The automatic check was closed.'));
+    if (!target) return Promise.reject(Error('Google is still connecting. Try again in a moment.'));
+    if (!['status', 'run'].includes(type)) return Promise.reject(Error('Unsupported self-test request.'));
+    return new Promise((resolve, reject) => {
+      const requestId = hex(8);
+      const timer = schedule(() => { pending.delete(requestId); reject(Error(type === 'run' ? 'Google has not confirmed the start. Wait a minute, then check the status before trying again.' : 'Google did not answer. Checking again shortly.')); }, type === 'run' ? 90000 : 60000);
+      pending.set(requestId, {resolve, reject, timer});
+      target.postMessage({channel: SELF_TEST_CHANNEL, nonce, mode: 'rehearsal', type, requestId}, targetOrigin);
+    });
+  }
+  try {
+    if (win.location.origin !== HUB_ORIGIN) throw Error('The automatic check runs on the live Officer Hub.');
+    const url = practiceSelfTestUrl(options.url, nonce);
+    frame = doc.createElement('iframe'); frame.hidden = true; frame.title = 'Google Practice self-test'; frame.referrerPolicy = 'no-referrer';
+    frame.setAttribute('sandbox', 'allow-scripts allow-same-origin allow-forms');
+    frame.src = url;
+    win.addEventListener('message', receive);
+    readyTimer = schedule(() => close(Error('Google could not open the automatic check here. Use Chrome’s ASME profile with only the chapter account signed in, then try again.')), 30000);
+    doc.body.append(frame);
+  } catch (error) { close(error); }
+  return {ready, request, close: () => close()};
+}
