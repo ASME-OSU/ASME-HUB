@@ -1946,7 +1946,7 @@ test("Practice Step 3 records only its watched run, shows all checks and starts 
  assert.equal(ui.run().disabled, false);
  await ui.start();
  assert.deepEqual(ui.requests, ["run"]);
- assert.deepEqual(ui.receipt(), {runId: SELF_TEST_RUN, recorded: false});
+ assert.deepEqual(ui.receipt(), {runId: SELF_TEST_RUN, recorded: false, recheck: []});
  assert.equal(ui.status(), "Step 4 of 7: Checking annual connections…");
  assert.match(ui.panel().querySelector(".transition-self-test-clock").textContent, /^Running for 4 min 1\d s\. It usually takes about 20 minutes\.$/);
  assert.equal(ui.panel().querySelector(".transition-self-test-summary").textContent, "Checks finished so far: 2 of 15");
@@ -1963,7 +1963,7 @@ test("Practice Step 3 records only its watched run, shows all checks and starts 
    assert.match(ui.saved().notes[id], /^Automatic Practice check passed 15 of 15 on /);
  }
  assert.equal(ui.saved().checks.V19, undefined);
- assert.deepEqual(ui.receipt(), {runId: SELF_TEST_RUN, recorded: true});
+ assert.deepEqual(ui.receipt(), {runId: SELF_TEST_RUN, recorded: true, recheck: []});
  const next = ui.panel().querySelector(".transition-self-test-next");
  assert.match(next.textContent, /Recorded in the checklist\. \d+ more Step 3 questions to answer\./);
  assert.equal(ui.panel().find(node => node.tagName === "button" && /Record these results/.test(node.textContent)), null);
@@ -1981,7 +1981,7 @@ test("Practice Step 3 records only its watched run, shows all checks and starts 
  assert.equal(ui.run().disabled, false);
  await ui.start(OTHER_SELF_TEST_RUN);
  assert.deepEqual(ui.requests, ["run", "status", "run"]);
- assert.deepEqual(ui.receipt(), {runId: OTHER_SELF_TEST_RUN, recorded: false});
+ assert.deepEqual(ui.receipt(), {runId: OTHER_SELF_TEST_RUN, recorded: false, recheck: []});
  await ui.finish(finishedSelfTest(OTHER_SELF_TEST_RUN));
  assert.equal(ui.receipt().recorded, true);
 });
@@ -2003,7 +2003,7 @@ test("a passing result without a matching run and attempt is shown without recor
  }
 });
 
-test("reopening mid-run records once and preserves needs-recheck, unable and skipped answers", async () => {
+test("reopening mid-run records once, re-answers Check again set before the run, and preserves unable and skipped answers", async () => {
  const ui = selfTestUI();
  await ui.open();
  await ui.ready();
@@ -2018,7 +2018,7 @@ test("reopening mid-run records once and preserves needs-recheck, unable and ski
  await reopened.open();
  await reopened.ready(finishedSelfTest(SELF_TEST_RUN));
  assert.equal(reopened.saved().checks.V26, "passed");
- assert.equal(reopened.saved().checks.V04, "needs_recheck");
+ assert.equal(reopened.saved().checks.V04, "passed", "Check again set before the run is what the run re-checks");
  assert.equal(reopened.saved().checks.V03, "unable");
  assert.equal(reopened.saved().checks.V24, "skipped");
  assert.equal(reopened.receipt().recorded, true);
@@ -2042,4 +2042,22 @@ test("a failed check or failed cleanup records nothing even for the matching att
    assert.equal(ui.panel().querySelector(".transition-self-test-next"), null);
    for (const id of AUTO_ANSWERS) assert.equal(ui.saved().checks[id], undefined, id);
  }
+});
+
+test("Check again is explained in the panel, and only questions marked before the run are re-answered", async () => {
+ const ui = selfTestUI();
+ await ui.open();
+ await ui.ready();
+ await ui.choose("V26", "needs_recheck");
+ assert.match(ui.panel().querySelector(".transition-self-test-recheck").textContent, /^One answer this check covers says Check again, usually because this checklist’s file links changed\. Run the automatic check again to record it\.$/);
+ await ui.start();
+ assert.equal(ui.panel().querySelector(".transition-self-test-recheck"), null, "hidden while the run is going");
+ await ui.choose("V04", "needs_recheck");
+ await ui.$("transition-dialog").emit("close");
+ const reopened = selfTestUI(ui.existing);
+ await reopened.open();
+ await reopened.ready(finishedSelfTest(SELF_TEST_RUN));
+ assert.equal(reopened.saved().checks.V26, "passed");
+ assert.equal(reopened.saved().checks.V04, "needs_recheck", "marked after the run started, so it stays");
+ assert.equal(reopened.saved().checks.V03, "passed");
 });
