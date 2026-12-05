@@ -66,7 +66,7 @@
         else if (!record.immediate && !validDate(record.dueAt)) feedback.push(`${prefix} schedule is invalid`);
         else if (channel === "groupme" && record.schedule?.announce && !record.botSentAt) feedback.push(`${prefix} announcement has no send acknowledgement`);
         else if (record.immediate) feedback.push(`${prefix} needs native event creation or an update receipt`);
-        else if (now >= Date.parse(record.dueAt) + 2 * hour) failures.push(`${prefix} is overdue without a publication receipt${record.status === "skipped" ? " (publishing window skipped)" : ""}`);
+        else if (now >= Math.max(Date.parse(record.dueAt) + 2 * hour, validDate(record.windowEndsAt) ? Date.parse(record.windowEndsAt) : 0)) failures.push(`${prefix} is overdue without a publication receipt${record.status === "skipped" ? " (publishing window skipped)" : ""}`);
       }
     }
     // Timed chapter events only. All-day academic notices do not require campaigns.
