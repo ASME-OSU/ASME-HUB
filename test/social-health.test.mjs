@@ -26,3 +26,5 @@ test('posting failures and follow-up diagnostics share one officer priority', ()
   assert.match(result.operations[0].technicalDetail, /latest completed Action/);
   assert.match(result.operations[0].technicalDetail, /token expiry/);
 });
+test('a run that failed only at the GitHub Pages deploy is not reported as posts not going out',()=>{const f=fixture();Object.assign(f.automation.workflows[0].completed,{conclusion:'failure',failedSteps:['Run actions/deploy-pages@v4']});const r=evaluate(f,options);assert.equal(r.health.status,'LIVE');assert.equal(r.operations.length,0);assert.match(feedback(r),/posting ran, but the Social Hub site update failed/);});
+test('a failed posting step, or failed steps that are unknown, still reports ACTION',()=>{for(const failedSteps of [['Dispatch'],['Run actions/deploy-pages@v4','Dispatch'],undefined,[]]){const f=fixture();Object.assign(f.automation.workflows[0].completed,{conclusion:'failure',failedSteps});const r=evaluate(f,options);assert.equal(r.health.status,'ACTION',JSON.stringify(failedSteps));assert.match(r.operations[0].detail,/Scheduled social posts aren’t going out/);}});

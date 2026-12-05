@@ -94,7 +94,12 @@
       const last = workflow.latest, completed = workflow.completed;
       if (!workflow.available || !last || !completed || !validDate(last.startedAt)) { failures.push(`${workflow.label}: workflow activity cannot be verified`); continue; }
       if (workflow.maxAgeHours && !fresh(last.startedAt, workflow.maxAgeHours * hour)) failures.push(`${workflow.label}: scheduled Actions are not running`);
-      if (completed.conclusion !== "success") failures.push(`${workflow.label}: latest completed Action ${completed.conclusion || "failed"}`);
+      // Social Hub commits receipts before its GitHub Pages deploy, so a run that
+      // failed only while deploying the dashboard still posted. Don't call that an outage.
+      const deployOnly = Array.isArray(completed.failedSteps) && completed.failedSteps.length > 0
+        && completed.failedSteps.every(step => /\b(?:deploy-pages|upload-pages-artifact|configure-pages)\b/.test(step));
+      if (completed.conclusion !== "success" && deployOnly) feedback.push(`${workflow.label}: posting ran, but the Social Hub site update failed; the next run retries it`);
+      else if (completed.conclusion !== "success") failures.push(`${workflow.label}: latest completed Action ${completed.conclusion || "failed"}`);
       if (last.status !== "completed" && now - Date.parse(last.startedAt) > 2 * hour) failures.push(`${workflow.label}: Action is stalled`);
     }
     return result([...new Set(failures)], [...new Set(feedback)]);
