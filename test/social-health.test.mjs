@@ -29,3 +29,13 @@ test('posting failures and follow-up diagnostics share one officer priority', ()
 test('a run that failed only at the GitHub Pages deploy is not reported as posts not going out',()=>{const f=fixture();Object.assign(f.automation.workflows[0].completed,{conclusion:'failure',failedSteps:['Run actions/deploy-pages@v4']});const r=evaluate(f,options);assert.equal(r.health.status,'LIVE');assert.equal(r.operations.length,0);assert.match(feedback(r),/posting ran, but the Social Hub site update failed/);});
 test('a failed posting step, or failed steps that are unknown, still reports ACTION',()=>{for(const failedSteps of [['Dispatch'],['Run actions/deploy-pages@v4','Dispatch'],undefined,[]]){const f=fixture();Object.assign(f.automation.workflows[0].completed,{conclusion:'failure',failedSteps});const r=evaluate(f,options);assert.equal(r.health.status,'ACTION',JSON.stringify(failedSteps));assert.match(r.operations[0].detail,/Scheduled social posts aren’t going out/);}});
 test('a recent live dispatcher pass from the watchdog or insights counts even when the cron run is old',()=>{const old=new Date(now-9*3600000).toISOString();const f=fixture();Object.assign(f.automation.workflows[0],{id:'dispatch.yml',latest:{startedAt:old,status:'completed'}});assert.equal(evaluate(f,options).health.status,'ACTION');f.dispatcher={lastSuccessfulLiveRunAt:new Date(now-2*3600000).toISOString()};assert.equal(evaluate(f,options).health.status,'LIVE');f.dispatcher.lastSuccessfulLiveRunAt=new Date(now-7*3600000).toISOString();assert.equal(evaluate(f,options).health.status,'ACTION');const other=fixture();Object.assign(other.automation.workflows[1],{id:'calendar.yml',latest:{startedAt:old,status:'completed'}});other.dispatcher={lastSuccessfulLiveRunAt:stamp};assert.equal(evaluate(other,options).health.status,'ACTION','the heartbeat only covers the dispatcher');});
+
+test('a posting window stays on time until the window ends, then is overdue', () => {
+  const run = (dueAt, windowEndsAt) => { const f = fixture(), c = campaign(); Object.assign(c.channels.feed, {status:'pending', mediaId:null, postedAt:null, dueAt, windowEndsAt}); f.campaigns = [c]; return evaluate(f, options).health.status; };
+  // Due 15:00 (an Afternoon window ending 18:00 UTC); now is 18:00: on time until the window ends.
+  assert.equal(run('2026-10-19T15:00:00Z', '2026-10-19T18:00:01Z'), 'LIVE');
+  assert.equal(run('2026-10-19T15:00:00Z', '2026-10-19T17:59:00Z'), 'ACTION');
+  // Exact times keep the two-hour allowance; a short window never shortens it.
+  assert.equal(run('2026-10-19T15:00:00Z', null), 'ACTION');
+  assert.equal(run('2026-10-19T16:30:00Z', '2026-10-19T17:00:00Z'), 'LIVE');
+});
