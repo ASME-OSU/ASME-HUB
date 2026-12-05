@@ -93,7 +93,11 @@
     else for (const workflow of automation.workflows) {
       const last = workflow.latest, completed = workflow.completed;
       if (!workflow.available || !last || !completed || !validDate(last.startedAt)) { failures.push(`${workflow.label}: workflow activity cannot be verified`); continue; }
-      if (workflow.maxAgeHours && !fresh(last.startedAt, workflow.maxAgeHours * hour)) failures.push(`${workflow.label}: scheduled Actions are not running`);
+      // GitHub often skips the dispatcher's 30-minute cron; the watchdog and the
+      // hourly insights catch-up then run it instead. Count any successful live pass.
+      const heartbeat = workflow.id === "dispatch.yml" && validDate(feed.dispatcher?.lastSuccessfulLiveRunAt) ? feed.dispatcher.lastSuccessfulLiveRunAt : null;
+      const ran = stamp => workflow.maxAgeHours && fresh(stamp, workflow.maxAgeHours * hour);
+      if (workflow.maxAgeHours && !ran(last.startedAt) && !ran(heartbeat)) failures.push(`${workflow.label}: scheduled Actions are not running`);
       // Social Hub commits receipts before its GitHub Pages deploy, so a run that
       // failed only while deploying the dashboard still posted. Don't call that an outage.
       const deployOnly = Array.isArray(completed.failedSteps) && completed.failedSteps.length > 0
