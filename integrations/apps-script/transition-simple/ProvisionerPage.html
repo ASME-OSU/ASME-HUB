@@ -24,7 +24,7 @@
   </details>
   <section id="practice-self-test" hidden>
     <h2>Practice self-test</h2>
-    <p>Google makes temporary Practice files, tries five fictional check-ins, and cleans up. It usually takes about 15 minutes and keeps running if you close this page.</p>
+    <p>Google makes temporary Practice files, tries five fictional check-ins, and cleans up. It usually takes about 20 minutes and keeps running if you close this page.</p>
     <button id="run-practice-self-test" type="button" disabled>Run practice self-test</button>
     <p id="practice-self-test-status" role="status"></p>
     <p id="practice-self-test-elapsed" hidden></p>
@@ -58,7 +58,7 @@
     const selfTestStatus = document.getElementById('practice-self-test-status');
     const selfTestElapsed = document.getElementById('practice-self-test-elapsed');
     let selfTestRunning = false, selfTestLoading = false, selfTestTimer, selfTestClock, selfTestSeconds = 0, selfTestSecondsAt = 0;
-    const SELF_TEST_MINUTES = 15;
+    const SELF_TEST_MINUTES = 20;
     function formatSelfTestTime(seconds) {
       const minutes = Math.floor(seconds / 60), rest = seconds % 60;
       return minutes ? minutes + ' min ' + String(rest).padStart(2, '0') + ' s' : rest + ' s';
