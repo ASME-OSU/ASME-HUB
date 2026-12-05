@@ -162,7 +162,7 @@ test('A running Practice self-test shows its step, time so far and finished chec
       {label:'Five fictional check-ins submitted', pass:true, detail:'Sent five.'}])});
   assert.equal(p.get('practice-self-test-status').textContent, 'Step 3 of 6: Waiting for the check-ins and checking points…');
   assert.equal(p.get('practice-self-test-elapsed').hidden, false);
-  assert.match(p.get('practice-self-test-elapsed').textContent, /^Running for 4 min 1[2-3] s\. A full test usually takes about 15 minutes\.$/);
+  assert.match(p.get('practice-self-test-elapsed').textContent, /^Running for 4 min 1[2-3] s\. A full test usually takes about 20 minutes\.$/);
   assert.equal(p.get('practice-self-test-summary').textContent, 'Checks finished so far: 2 of 13');
   assert.deepEqual(p.get('practice-self-test-checks').children.map(item => item.textContent),
     ['Passed: Private test year created. Made the files.', 'Passed: Five fictional check-ins submitted. Sent five.']);
@@ -172,9 +172,9 @@ test('A running Practice self-test shows its step, time so far and finished chec
   // Cleanup in progress is not "stuck": keep polling and keep the clock.
   [...p.timers.values()][0]();
   p.selfTestCalls[1].success({running:false, finishing:true, cleanupPending:false, last:null,
-    progress: progress('Cleaning up the test files', 6, 1000, [])});
+    progress: progress('Cleaning up the test files', 6, 1300, [])});
   assert.match(p.get('practice-self-test-status').textContent, /^Step 6 of 6: Cleaning up/);
-  assert.match(p.get('practice-self-test-elapsed').textContent, /16 min 40 s\. This is taking longer than usual/);
+  assert.match(p.get('practice-self-test-elapsed').textContent, /21 min 40 s\. This is taking longer than usual/);
   assert.equal(p.intervals.size, 1);
   assert.equal(p.timers.size, 1);
 
