@@ -425,3 +425,19 @@ body[data-theme="dark"] .transition-dialog {
 .transition-self-test-record small { color: var(--flow-secondary); }
 .transition-self-test-next { margin-top: 14px; padding: 12px 14px; border-radius: 10px; background: var(--flow-info-bg); display: grid; gap: 10px; justify-items: start; }
 .transition-self-test-next p { margin: 0; color: var(--flow-info-fg); font-weight: 600; }
+.transition-self-test-recheck { margin: 12px 0 0; padding: 10px 12px; border-radius: 10px; background: var(--flow-warning-bg); color: var(--flow-warning-fg); line-height: 1.5; }
+
+/* Spacing polish (Dec 2026). Dropdowns draw their own arrow with room on the
+   right instead of the browser arrow that sat against the border. The arrow is
+   two CSS gradients (the page's security policy blocks inline images), and it
+   follows the text colour in light and dark. */
+.transition-dialog select { -webkit-appearance: none; appearance: none; padding-right: 46px; background-image: linear-gradient(45deg, transparent 50%, currentColor 50%), linear-gradient(135deg, currentColor 50%, transparent 50%); background-repeat: no-repeat; background-position: calc(100% - 24px) 50%, calc(100% - 18px) 50%; background-size: 6px 6px, 6px 6px; }
+/* A label's own text never touches the box it labels. */
+.transition-dialog label > :is(input:not([type="checkbox"]):not([type="radio"]), select, textarea) { margin-top: 8px; }
+/* Help or status text that follows buttons (often appearing after loading) gets room. */
+.transition-dialog :is(button, .transition-work-actions, .transition-answer-buttons) + :is(p, small, .transition-control-help) { margin-top: 12px; }
+/* "Details or add a note" sits clear of the answer card above it. */
+.transition-dialog .transition-answer-card + .transition-evidence-details { margin-top: 12px; }
+.transition-dialog .transition-evidence-details { margin-bottom: 4px; }
+/* A button right after help text (e.g. "Go to Step 2: file setup") gets room too. */
+.transition-dialog :is(p, .transition-control-help) + :is(button, .secondary-button) { margin-top: 10px; }

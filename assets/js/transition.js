@@ -1532,7 +1532,7 @@ if (section) {
     // passed and cleaned up. A run started elsewhere is shown but not recorded.
     const last = status.last, mine = selfTestRunFor();
     if (last?.runId && last.runId === mine?.runId && !mine.recorded && !selfTestActive() && !status.cleanupPending &&
-        selfTestRecordable(last) && recordSelfTestAnswers(last)) {
+        selfTestRecordable(last) && recordSelfTestAnswers(last, mine.recheck)) {
       saveSelfTestRunFor({ ...mine, recorded: true });
     }
     clearTimeout(selfTest.pollTimer); selfTest.pollTimer = null;
@@ -1572,8 +1572,11 @@ if (section) {
     if (!channel || !selfTest.ready || selfTest.starting || selfTestActive()) return;
     selfTest.starting = true; selfTest.error = ""; renderSelfTest();
     const attempt = selfTestRunKey();
+    // Questions that already say "Check again" when the run starts are what
+    // this run re-checks, so it may answer them. Later changes stay as they are.
+    const recheck = Object.keys(SELF_TEST_COVERS).filter(id => checkOf(id) === "needs_recheck");
     channel.request("run").then(status => {
-      if (status.progress?.runId) saveSelfTestRunFor({ runId: status.progress.runId, recorded: false }, attempt);
+      if (status.progress?.runId) saveSelfTestRunFor({ runId: status.progress.runId, recorded: false, recheck }, attempt);
       if (selfTest.channel === channel) { selfTest.starting = false; setSelfTestStatus(status); }
     }).catch(error => {
       if (selfTest.channel !== channel) return;
@@ -1585,18 +1588,19 @@ if (section) {
     try { const saved = JSON.parse(localStorage.getItem(key) || "null"); return saved && typeof saved.runId === "string" ? saved : null; } catch { return null; }
   }
   function saveSelfTestRunFor(value, key = selfTestRunKey()) {
-    try { localStorage.setItem(key, JSON.stringify({ runId: value.runId, recorded: value.recorded === true })); } catch { /* Recording then needs a fresh run. */ }
+    const recheck = Array.isArray(value.recheck) ? value.recheck.filter(id => Object.hasOwn(SELF_TEST_COVERS, id)) : [];
+    try { localStorage.setItem(key, JSON.stringify({ runId: value.runId, recorded: value.recorded === true, recheck })); } catch { /* Recording then needs a fresh run. */ }
   }
   function selfTestRecordable(last) {
     return last.pass && last.checks.length > 0 && last.checks.every(check => check.pass) && last.checks.some(check => (check.id || "") === "cleanup" && check.pass);
   }
-  function recordSelfTestAnswers(last) {
+  function recordSelfTestAnswers(last, recheck = []) {
     const when = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }).format(new Date(last.at));
     const passed = last.checks.filter(check => check.pass).length;
     const checks = { ...progress.checks }, notes = { ...progress.notes };
-    // Fill only unanswered questions. A person's answer, or one marked to
-    // check again, is never replaced by an automatic result.
-    const ids = selfTestAnswers(last).filter(id => checkOf(id) === "not_checked");
+    // Fill unanswered questions, and ones that said "Check again" when this
+    // run started. A person's own answer is never replaced.
+    const ids = selfTestAnswers(last).filter(id => checkOf(id) === "not_checked" || (checkOf(id) === "needs_recheck" && recheck.includes(id)));
     if (!ids.length) return true;
     for (const id of ids) {
       checks[id] = "passed";
@@ -1643,6 +1647,10 @@ if (section) {
     else if (selfTest.ready && !selfTest.workspaceSaved) status.textContent = "Save the Practice workspace in Annual Setup first. Step 2 shows how.";
     else if (selfTest.status?.cleanupPending) status.textContent = "An earlier check needs cleanup. Run it again to retry the cleanup.";
     else if (selfTest.ready && !selfTest.status?.last) status.textContent = "No automatic check has run yet.";
+    const recheck = Object.keys(SELF_TEST_COVERS).filter(id => checkOf(id) === "needs_recheck");
+    if (recheck.length && !active && !selfTest.starting) {
+      body.append(node("p", "transition-self-test-recheck", `${recheck.length === 1 ? "One answer this check covers says" : `${recheck.length} answers this check covers say`} Check again, usually because this checklist’s file links changed. Run the automatic check again to record ${recheck.length === 1 ? "it" : "them"}.`));
+    }
     body.append(actions);
     if (progressInfo) {
       const clock = node("p", "transition-self-test-clock");
