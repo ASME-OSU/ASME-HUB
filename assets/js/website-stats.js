@@ -180,21 +180,31 @@
     return node;
   }
 
-  function renderTile(doc, tile, small = false) {
-    const node = element(doc, "div", `website-stats-tile${small ? " is-small" : ""}`);
+  function renderDelta(doc, change) {
+    const delta = element(doc, "span", `website-stats-delta is-${change.direction}`);
+    const arrow = { up: "▲", down: "▼" }[change.direction];
+    if (arrow) delta.append(element(doc, "span", "website-stats-delta-arrow", arrow));
+    delta.append(doc.createTextNode(change.short));
+    delta.setAttribute("aria-label", change.text);
+    return delta;
+  }
+
+  function renderTile(doc, tile) {
+    const node = element(doc, "div", "website-stats-tile");
     node.append(element(doc, "span", "website-stats-tile-label", tile.label), element(doc, "strong", "website-stats-tile-value", tile.value));
-    if (tile.change.short) {
-      const delta = element(doc, "span", `website-stats-delta is-${tile.change.direction}`);
-      const arrow = { up: "▲", down: "▼" }[tile.change.direction];
-      if (arrow) delta.append(element(doc, "span", "website-stats-delta-arrow", arrow));
-      delta.append(doc.createTextNode(tile.change.short));
-      delta.setAttribute("aria-label", tile.change.text);
-      const context = element(doc, "span", "website-stats-delta-context", `vs ${tile.previous}`);
-      context.setAttribute("aria-hidden", "true");
-      node.append(element(doc, "span", "website-stats-tile-change"));
-      node.lastChild.append(delta, context);
-    }
+    if (tile.change.short) node.append(renderDelta(doc, tile.change));
     return node;
+  }
+
+  function renderActions(doc, actions) {
+    const list = element(doc, "ul", "website-stats-actions");
+    for (const action of actions) {
+      const item = element(doc, "li");
+      item.append(element(doc, "strong", "", action.value), doc.createTextNode(` ${/^[A-Z][a-z]/.test(action.label) && !/^GroupMe/.test(action.label) ? action.label[0].toLowerCase() + action.label.slice(1) : action.label}`));
+      if (action.change.short) item.append(doc.createTextNode(" "), renderDelta(doc, action.change));
+      list.append(item);
+    }
+    return list;
   }
 
   function niceMax(value) {
@@ -205,7 +215,7 @@
   }
 
   function renderDaily(doc, chart, id) {
-    const height = 168, left = 30, right = 10, top = 22, bottom = 22;
+    const height = 128, left = 26, right = 8, top = 20, bottom = 20;
     const plotH = height - top - bottom;
     const max = niceMax(chart.max);
     const last = chart.points.length - 1;
@@ -385,23 +395,24 @@
         const heading = element(doc, "h3", "", site.label);
         heading.id = headingId;
         card.append(heading, element(doc, "p", "website-stats-headline", site.headline));
-        const layout = element(doc, "div", "website-stats-site-layout");
-        const main = element(doc, "div", "website-stats-site-main");
-        const side = element(doc, "div", "website-stats-site-side");
         if (site.tiles.length) {
           const tiles = element(doc, "div", "website-stats-tiles");
           tiles.append(...site.tiles.map(tile => renderTile(doc, tile)));
-          main.append(tiles);
+          card.append(tiles);
         }
-        if (site.daily) main.append(renderDaily(doc, site.daily, `website-stats-${site.id || "site"}`));
-        if (site.actions.length) {
-          const actions = element(doc, "div", "website-stats-tiles is-actions");
-          actions.append(...site.actions.map(tile => renderTile(doc, tile, true)));
-          main.append(actions);
+        if (site.actions.length) card.append(renderActions(doc, site.actions));
+        if (site.daily) card.append(renderDaily(doc, site.daily, `website-stats-${site.id || "site"}`));
+        // The Career Packet's chapter chart is tall, so it shows one chart up front and the
+        // website shows two; the rest wait behind "More details" and the cards stay level.
+        const shown = site.charts.some(chart => chart.legend) ? 1 : 2;
+        const more = site.charts.slice(shown);
+        for (const chart of site.charts.slice(0, shown)) card.append(renderBars(doc, chart));
+        if (more.length) {
+          const details = element(doc, "details", "website-stats-more");
+          details.append(element(doc, "summary", "", `More details (${more.length} more ${more.length === 1 ? "chart" : "charts"})`));
+          for (const chart of more) details.append(renderBars(doc, chart));
+          card.append(details);
         }
-        for (const chart of site.charts) side.append(renderBars(doc, chart));
-        layout.append(main, side);
-        card.append(layout);
         if (site.note) card.append(element(doc, "p", "website-stats-note", site.note));
         grid.append(card);
       }
