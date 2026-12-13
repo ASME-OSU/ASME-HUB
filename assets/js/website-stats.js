@@ -16,12 +16,49 @@
     download_resource: "Files downloaded",
   };
   const siteNames = { website: "the chapter website", careerPacket: "the Career Packet" };
+  // Plain names for what GA reports as paths, "source / medium" pairs and file names.
+  const siteRoots = /^\/(?:asme|ASME-Career-Packet)(?=\/|$)/;
+  const pageNames = { "member-points-page": "Points page" };
   const sourceNames = {
-    "(direct) / (none)": "Direct (typed in or bookmarked)",
-    "google / organic": "Google search",
-    "bing / organic": "Bing search",
-    "duckduckgo / organic": "DuckDuckGo search",
+    "(direct)": "Typed in or bookmarked",
+    "org.osu.edu": "Chapter website",
+    "asme-osu.github.io": "Career Packet",
+    "groupme": "GroupMe",
+    "linkedin.com": "LinkedIn",
+    "lnkd.in": "LinkedIn",
+    "chatgpt.com": "ChatGPT",
+    "duckduckgo": "DuckDuckGo",
   };
+  const fileTypes = { pdf: "PDF", docx: "Word", doc: "Word", xlsx: "Excel", pptx: "PowerPoint" };
+  const sentence = text => (text ? text[0].toUpperCase() + text.slice(1) : text);
+  const words = text => text.replace(/[-_]+/g, " ").replace(/\s+/g, " ").trim().toLowerCase();
+
+  function pageName(path) {
+    const value = String(path || "").split(/[?#]/)[0];
+    if (!value.startsWith("/")) return value || "(not set)";
+    const segments = value.replace(siteRoots, "").split("/").filter(Boolean);
+    if (!segments.length) return "Home page";
+    const last = segments[segments.length - 1];
+    if (pageNames[last]) return pageNames[last];
+    return `${sentence(words(last).replace(/ page$/, ""))} page`;
+  }
+
+  function sourceName(sourceMedium) {
+    const [source = "", medium = ""] = String(sourceMedium || "").split(" / ").map(part => part.trim());
+    if (!source || source === "(not set)") return "Unknown";
+    if (sourceNames[source]) return sourceNames[source];
+    const name = source.replace(/^(?:www|m|l|lm)\./, "").replace(/\.(?:com|org|net|edu|io|gov|co)$/, "");
+    const label = name.includes(".") ? name : sentence(name);
+    return medium === "organic" ? `${label} search` : label;
+  }
+
+  function fileName(file) {
+    const value = String(file || "").split("/").pop();
+    const match = value.match(/^(.*)\.([A-Za-z0-9]{2,5})$/);
+    if (!match) return value || "(not set)";
+    const type = fileTypes[match[2].toLowerCase()] || match[2].toUpperCase();
+    return `${sentence(words(match[1]))} (${type})`;
+  }
 
   const count = value => (Number.isFinite(value) && value >= 0 ? Math.round(value) : null);
   const formatCount = value => (count(value) === null ? "—" : numberFormat.format(count(value)));
@@ -104,24 +141,28 @@
           value: opened,
           display: formatCount(opened),
           inner: opened ? Math.min(1, read / opened) : 0,
-          note: `${formatCount(read)} read to the end${opened ? ` (${Math.round(Math.min(1, read / opened) * 100)}%)` : ""}`,
+          note: opened ? `${Math.round(Math.min(1, read / opened) * 100)}% read to the end` : "",
         };
       }), "No chapter activity recorded yet.", { legend: ["Opened", "Read to the end"] }));
     }
     if (Array.isArray(site.downloads)) {
       charts.push(bars("Most-downloaded files", site.downloads.map(item => ({
-        label: String(item.file || "(not set)"), value: count(item.count) || 0, display: formatCount(item.count),
+        label: fileName(item.file), value: count(item.count) || 0, display: formatCount(item.count),
       })), "No downloads recorded yet."));
     }
     if (Array.isArray(site.topSources)) {
-      charts.push(bars("Where visits came from", site.topSources.map(item => ({
-        label: sourceNames[item.sourceMedium] || String(item.sourceMedium || "(not set)"),
-        value: count(item.sessions) || 0, display: formatCount(item.sessions),
+      const merged = new Map();
+      for (const item of site.topSources) {
+        const label = sourceName(item.sourceMedium);
+        merged.set(label, (merged.get(label) || 0) + (count(item.sessions) || 0));
+      }
+      charts.push(bars("Where visits came from", [...merged].sort((a, b) => b[1] - a[1]).map(([label, value]) => ({
+        label, value, display: formatCount(value),
       })), "No visits recorded.", { unit: "visits" }));
     }
     if (Array.isArray(site.topPages)) {
       charts.push(bars("Most-viewed pages", site.topPages.map(item => ({
-        label: String(item.path || "(not set)"), value: count(item.views) || 0, display: formatCount(item.views),
+        label: pageName(item.path), value: count(item.views) || 0, display: formatCount(item.views),
       })), "No page views recorded.", { unit: "views" }));
     }
     const missingNames = { totals: "visitor totals", events: "button clicks", dailyVisitors: "daily visitors", topPages: "top pages", topSources: "visit sources", chapters: "chapters", downloads: "downloads" };
@@ -401,18 +442,26 @@
           card.append(tiles);
         }
         if (site.actions.length) card.append(renderActions(doc, site.actions));
-        if (site.daily) card.append(renderDaily(doc, site.daily, `website-stats-${site.id || "site"}`));
+        // Phones show the highlights only; the charts open with one tap.
+        const expand = element(doc, "details", "website-stats-expand");
+        expand.append(element(doc, "summary", "", "Show charts"));
+        const phone = typeof root.matchMedia === "function" ? root.matchMedia("(max-width: 720px)") : null;
+        expand.open = !phone?.matches;
+        phone?.addEventListener?.("change", event => { expand.open = !event.matches; });
+        expand.addEventListener("toggle", () => { expand.firstChild.textContent = expand.open ? "Hide charts" : "Show charts"; });
+        if (site.daily) expand.append(renderDaily(doc, site.daily, `website-stats-${site.id || "site"}`));
         // The Career Packet's chapter chart is tall, so it shows one chart up front and the
         // website shows two; the rest wait behind "More details" and the cards stay level.
         const shown = site.charts.some(chart => chart.legend) ? 1 : 2;
         const more = site.charts.slice(shown);
-        for (const chart of site.charts.slice(0, shown)) card.append(renderBars(doc, chart));
+        for (const chart of site.charts.slice(0, shown)) expand.append(renderBars(doc, chart));
         if (more.length) {
           const details = element(doc, "details", "website-stats-more");
           details.append(element(doc, "summary", "", `More details (${more.length} more ${more.length === 1 ? "chart" : "charts"})`));
           for (const chart of more) details.append(renderBars(doc, chart));
-          card.append(details);
+          expand.append(details);
         }
+        card.append(expand);
         if (site.note) card.append(element(doc, "p", "website-stats-note", site.note));
         grid.append(card);
       }

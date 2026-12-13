@@ -3220,6 +3220,37 @@ body[data-theme="dark"] .website-stats-bar-value {
   font: 1rem/1 var(--serif);
 }
 
+.website-stats-expand {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+}
+
+.website-stats-expand > summary {
+  display: inline-flex;
+  width: fit-content;
+  min-height: 40px;
+  padding: 0 14px;
+  align-items: center;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+  color: var(--ink);
+  background: var(--surface);
+  cursor: pointer;
+  font-size: var(--text-sm);
+  font-weight: 800;
+}
+
+.website-stats-expand[open] > summary {
+  margin-bottom: 14px;
+}
+
+@media (min-width: 721px) {
+  .website-stats-expand > summary {
+    display: none;
+  }
+}
+
 .website-stats-more {
   margin-top: auto;
   font-size: var(--text-sm);

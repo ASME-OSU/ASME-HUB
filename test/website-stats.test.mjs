@@ -166,14 +166,33 @@ test("the Hub describes the numbers in plain words", () => {
   assert.deepEqual([website.daily.points[0].date, website.daily.points[0].current, website.daily.points[28].date, website.daily.points[28].current], ["2026-10-12", false, "2026-11-09", true]);
   assert.match(website.daily.summary, /^Daily visitors over the last 56 days\. In the last 28 days the busiest day was \w{3}, \w{3} \d+ with \d+ visitors\.$/);
   const sources = website.charts.find(chart => chart.title === "Where visits came from");
-  assert.deepEqual(sources.items.slice(0, 2).map(i => [i.label, i.display, Number(i.share.toFixed(2))]), [["Google search", "196", 1], ["Direct (typed in or bookmarked)", "141", 0.72]]);
+  assert.deepEqual(sources.items.slice(0, 2).map(i => [i.label, i.display, Number(i.share.toFixed(2))]), [["Google search", "196", 1], ["Typed in or bookmarked", "141", 0.72]]);
   assert.match(packet.headline, /^96 people visited the Career Packet .* down 8%/);
   assert.equal(packet.tiles[0].change.direction, "down");
   assert.equal(packet.actions.find(t => t.label === "Chapters opened").change.short, "New");
   const chapters = packet.charts[0];
   assert.deepEqual(chapters.legend, ["Opened", "Read to the end"]);
-  assert.deepEqual([chapters.items[0].label, chapters.items[0].display, chapters.items[0].note, Number(chapters.items[0].inner.toFixed(2))], ["Resume", "92", "38 read to the end (41%)", 0.41]);
+  assert.deepEqual([chapters.items[0].label, chapters.items[0].display, chapters.items[0].note, Number(chapters.items[0].inner.toFixed(2))], ["Resume", "92", "41% read to the end", 0.41]);
   assert.equal(website.note, "");
+});
+
+test("pages, sources and files get plain names", () => {
+  const view = plain(describe(sample));
+  const chart = (site, title) => view.sites[site].charts.find(c => c.title === title).items.map(i => i.label);
+  assert.deepEqual(chart(0, "Most-viewed pages"), ["Home page", "Calendar page", "Membership page", "Points page", "Sponsors page"]);
+  assert.deepEqual(chart(0, "Where visits came from"), ["Google search", "Typed in or bookmarked", "Instagram", "GroupMe", "Bing search"]);
+  assert.deepEqual(chart(1, "Most-viewed pages"), ["Home page", "Resume page", "Career fair page", "Interviews page", "Internships page"]);
+  assert.deepEqual(chart(1, "Where visits came from"), ["Typed in or bookmarked", "Chapter website", "Google search"]);
+  assert.deepEqual(chart(1, "Most-downloaded files"), ["Resume template (Word)", "Cover letter template (Word)", "Career fair checklist (PDF)"]);
+  const copy = structuredClone(sample);
+  copy.sites[0].topSources = [
+    { sourceMedium: "linkedin.com / referral", sessions: 4 }, { sourceMedium: "lnkd.in / referral", sessions: 3 },
+    { sourceMedium: "l.facebook.com / referral", sessions: 2 }, { sourceMedium: "(not set) / (not set)", sessions: 1 },
+  ];
+  copy.sites[0].topPages = [{ path: "/asme/about-us/?ref=x", views: 1 }, { path: "/other/", views: 1 }, { path: "", views: 1 }];
+  const site = plain(describe(copy)).sites[0];
+  assert.deepEqual(site.charts.find(c => c.title === "Where visits came from").items.map(i => [i.label, i.value]), [["LinkedIn", 7], ["Facebook", 2], ["Unknown", 1]]);
+  assert.deepEqual(site.charts.find(c => c.title === "Most-viewed pages").items.map(i => i.label), ["About us page", "Other page", "(not set)"]);
 });
 
 test("a missing or wrong-length daily series simply leaves the chart out", () => {

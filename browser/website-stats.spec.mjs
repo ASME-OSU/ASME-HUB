@@ -31,9 +31,9 @@ test("without a web app address the panel says so and can preview the sample", a
   await expect(panel).toContainText("412 people visited the chapter website in the last 28 days — up 12% from the 28 days before.");
   await expect(panel.getByRole("region", { name: "Career Packet" })).toContainText("284 chapters opened");
   const packet = panel.getByRole("region", { name: "Career Packet" });
-  await expect(packet.getByText("resume-template.docx")).toBeHidden();
+  await expect(packet.getByText("Resume template (Word)")).toBeHidden();
   await packet.getByText("More details (3 more charts)").click();
-  await expect(packet.getByText("resume-template.docx")).toBeVisible();
+  await expect(packet.getByText("Resume template (Word)")).toBeVisible();
   await expect(panel.getByRole("region", { name: "Chapter website" }).locator(".website-stats-actions")).toHaveText("19 sign-up clicks ▲36%11 GroupMe join clicks No change");
   await expect(panel.getByRole("region", { name: "Chapter website" }).locator(".website-stats-tile").first()).toHaveText("People who visited412▲12%");
 
@@ -49,6 +49,22 @@ test("without a web app address the panel says so and can preview the sample", a
   await expect(chart.locator(".website-stats-tooltip")).toBeVisible();
   await panel.getByRole("region", { name: "Chapter website" }).getByText("Show daily numbers").click();
   await expect(panel.getByRole("region", { name: "Chapter website" }).locator("table tbody tr")).toHaveCount(56);
+  await expectAccessible(page);
+});
+
+test("on a phone each card shows the highlights and opens its charts with one tap", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/#operations");
+  const panel = page.locator("#website-stats");
+  await panel.getByRole("button", { name: "Preview with sample numbers" }).click();
+  const website = panel.getByRole("region", { name: "Chapter website" });
+  await expect(website.locator(".website-stats-tile")).toHaveCount(3);
+  await expect(website.getByText("Daily visitors")).toBeHidden();
+  await expect(website.getByText("Calendar page")).toBeHidden();
+  await website.getByText("Show charts").click();
+  await expect(website.getByText("Daily visitors")).toBeVisible();
+  await expect(website.getByText("Calendar page")).toBeVisible();
+  await expect(website.getByText("Hide charts")).toBeVisible();
   await expectAccessible(page);
 });
 
