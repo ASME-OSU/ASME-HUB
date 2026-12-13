@@ -28,6 +28,7 @@ for (const path of [
   "assets/js/config.js",
   "assets/js/app.js",
   "assets/js/social-health.js",
+  "assets/js/website-stats.js",
   "assets/js/settings-readback.js",
   "assets/js/pwa.js",
   "assets/js/transition.js",
@@ -61,6 +62,7 @@ for (const path of [
   "integrations/apps-script/transition-simple/ProvisionerWeb.gs",
   "integrations/apps-script/transition-simple/PracticeSelfTest.gs",
   "integrations/apps-script/Code.gs.example",
+  "integrations/apps-script/AnalyticsSummary.gs.example",
   "integrations/apps-script/SettingsWriter.gs.example",
   "integrations/apps-script/FormDestinationValidator.gs.example",
   "integrations/apps-script/AnnualSetupEngine.gs.example",
@@ -101,6 +103,18 @@ else {
 const annualWebManifest = JSON.parse(read("integrations/apps-script/AnnualSettingsWebApp.appsscript.json.example"));
 if (annualWebManifest.webapp?.executeAs !== "USER_ACCESSING" || annualWebManifest.webapp?.access !== "MYSELF") {
   errors.push("Annual save example must require chapter-self access and the accessing user's authority.");
+}
+
+const statsManifest = JSON.parse(read("integrations/apps-script/AnalyticsSummary.appsscript.json.example"));
+if (statsManifest.webapp?.executeAs !== "USER_DEPLOYING" || statsManifest.webapp?.access !== "ANYONE_ANONYMOUS" ||
+    JSON.stringify(statsManifest.oauthScopes) !== JSON.stringify(["https://www.googleapis.com/auth/analytics.readonly", "https://www.googleapis.com/auth/script.scriptapp"])) {
+  errors.push("The website stats script must stay read-only and serve only its saved summary.");
+}
+try {
+  const sample = JSON.parse(read("data/website-stats-sample.json"));
+  if (sample.schemaVersion !== 1 || sample.sample !== true || !Array.isArray(sample.sites)) errors.push("The website stats sample is invalid.");
+} catch {
+  errors.push("The website stats sample is not valid JSON.");
 }
 
 const html = read("index.html");

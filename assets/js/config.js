@@ -42,6 +42,13 @@ window.ASME_HUB_CONFIG = {
       "d65fec5d48028b790a9bb8b1210179cba85fc1416076f9a11cb816cca6da0a20",
     sessionHours: 12,
   },
+  // Weekly GA4 summary from the chapter account's Apps Script web app.
+  // Paste its /exec address into url (see integrations/apps-script/ANALYTICS_SUMMARY.md).
+  websiteStats: {
+    url: "",
+    reportUrl: "https://datastudio.google.com/u/1/reporting/96276687-ee30-4774-aeba-727ecb845597",
+    sampleUrl: "data/website-stats-sample.json",
+  },
   socialPosting: { feedUrl: "https://asme-osu.github.io/ASME-Social-Hub/data/posting-health.json" },
   sharedSettings: {
     spreadsheetUrl:

@@ -1,0 +1,354 @@
+/**
+ * ASME Website stats: a weekly Google Analytics summary for the Officer Hub.
+ *
+ * Runs as the chapter Google account that owns both GA4 properties. A weekly
+ * time trigger calls refreshWebsiteStats(), which asks the GA4 Data API for the
+ * last 28 days and the 28 days before, and saves one small JSON summary in this
+ * project's Script Properties. The web app's doGet() only returns that saved
+ * summary: a visitor never causes an Analytics request, and no visitor-level
+ * data (IP, user ID, city, device ID) is ever requested.
+ *
+ * Setup: see ANALYTICS_SUMMARY.md next to this file.
+ */
+
+var WEBSITE_STATS = {
+  schemaVersion: 1,
+  windowDays: 28,
+  timeZone: 'America/New_York',
+  storageKey: 'WEBSITE_STATS_SUMMARY',
+  // About 60% of raw users came from these countries and behaved like bots.
+  excludedCountries: ['China', 'Singapore'],
+  reportUrl: 'https://datastudio.google.com/u/1/reporting/96276687-ee30-4774-aeba-727ecb845597',
+  sites: [
+    {
+      id: 'website',
+      label: 'Chapter website',
+      propertyId: '555461601',
+      events: ['sign_up', 'join_groupme']
+    },
+    {
+      id: 'careerPacket',
+      label: 'Career Packet',
+      propertyId: '555245811',
+      events: ['view_chapter', 'chapter_read', 'download_resource'],
+      chapters: true,
+      downloads: true
+    }
+  ],
+  // Script Properties hold at most 9 KB per value.
+  maxStoredLength: 8500
+};
+
+/** Weekly trigger entry point. Also safe to run by hand from the editor. */
+function refreshWebsiteStats() {
+  var store = PropertiesService.getScriptProperties();
+  var summary = buildWebsiteStats_(analyticsRunReport_, {
+    today: Utilities.formatDate(new Date(), WEBSITE_STATS.timeZone, 'yyyy-MM-dd'),
+    generatedAt: new Date().toISOString(),
+    log: function (message) { console.warn(message); }
+  });
+  var saved = saveWebsiteStats_(summary, store.getProperty(WEBSITE_STATS.storageKey));
+  if (saved.store) store.setProperty(WEBSITE_STATS.storageKey, saved.text);
+  console.info(JSON.stringify({ status: saved.status, generatedAt: summary.generatedAt }));
+  return saved.status;
+}
+
+/** Web app: returns the last saved summary (or a "not ready" marker) as JSON. */
+function doGet() {
+  var stored = PropertiesService.getScriptProperties().getProperty(WEBSITE_STATS.storageKey);
+  return ContentService.createTextOutput(websiteStatsResponse_(stored))
+    .setMimeType(ContentService.MimeType.JSON);
+}
+
+/** Run once by hand: replaces any old weekly trigger, then builds the first summary. */
+function installWeeklyTrigger() {
+  ScriptApp.getProjectTriggers().forEach(function (trigger) {
+    if (trigger.getHandlerFunction() === 'refreshWebsiteStats') ScriptApp.deleteTrigger(trigger);
+  });
+  ScriptApp.newTrigger('refreshWebsiteStats')
+    .timeBased()
+    .everyWeeks(1)
+    .onWeekDay(ScriptApp.WeekDay.MONDAY)
+    .atHour(6)
+    .create();
+  return refreshWebsiteStats();
+}
+
+function analyticsRunReport_(propertyId, request) {
+  return AnalyticsData.Properties.runReport(request, 'properties/' + propertyId);
+}
+
+// ---------------------------------------------------------------------------
+// Everything below is plain JavaScript with the GA request injected, so the
+// Hub repository can test it without Google.
+
+/** Builds the whole summary. One failing section never hides the others. */
+function buildWebsiteStats_(runReport, options) {
+  var range = websiteStatsWindow_(options.today, WEBSITE_STATS.windowDays);
+  var log = options.log || function () {};
+  return {
+    schemaVersion: WEBSITE_STATS.schemaVersion,
+    status: 'ok',
+    generatedAt: options.generatedAt,
+    window: { days: WEBSITE_STATS.windowDays, current: range.current, previous: range.previous },
+    excludedCountries: WEBSITE_STATS.excludedCountries.slice(),
+    reportUrl: WEBSITE_STATS.reportUrl,
+    sites: WEBSITE_STATS.sites.map(function (site) {
+      return siteSummary_(site, range, runReport, log);
+    })
+  };
+}
+
+function siteSummary_(site, range, runReport, log) {
+  var unavailable = [];
+  function section(name, read, fallback) {
+    try {
+      return read();
+    } catch (error) {
+      unavailable.push(name);
+      // Shown only in this project's Executions log, never in the summary.
+      log(site.label + ' / ' + name + ': ' + (error && error.message ? error.message : error));
+      return fallback;
+    }
+  }
+  function report(request) {
+    return runReport(site.propertyId, request) || {};
+  }
+  var summary = {
+    id: site.id,
+    label: site.label,
+    propertyId: site.propertyId,
+    totals: section('totals', function () {
+      return {
+        current: readTotals_(report(totalsRequest_(range.current))),
+        previous: readTotals_(report(totalsRequest_(range.previous)))
+      };
+    }, null),
+    events: section('events', function () {
+      return {
+        current: readEventCounts_(report(eventsRequest_(range.current, site.events)), site.events),
+        previous: readEventCounts_(report(eventsRequest_(range.previous, site.events)), site.events)
+      };
+    }, null),
+    dailyVisitors: section('dailyVisitors', function () {
+      return readDaily_(report(dailyRequest_(range)), range.previous.startDate, 2 * WEBSITE_STATS.windowDays);
+    }, null),
+    topPages: section('topPages', function () {
+      return readTop_(report(topRequest_(range.current, 'pagePath', 'screenPageViews')), 'path', 'views');
+    }, null),
+    topSources: section('topSources', function () {
+      return readTop_(report(topRequest_(range.current, 'sessionSourceMedium', 'sessions')), 'sourceMedium', 'sessions');
+    }, null)
+  };
+  if (site.chapters) {
+    summary.chapters = section('chapters', function () {
+      return readChapters_(report(chaptersRequest_(range.current)));
+    }, null);
+  }
+  if (site.downloads) {
+    summary.downloads = section('downloads', function () {
+      return readTop_(report(downloadsRequest_(range.current)), 'file', 'count');
+    }, null);
+  }
+  summary.unavailable = unavailable;
+  return summary;
+}
+
+/** Current = the 28 full days ending yesterday; previous = the 28 days before. */
+function websiteStatsWindow_(today, days) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(String(today))) throw new Error('today must be YYYY-MM-DD');
+  var base = Date.parse(today + 'T00:00:00Z');
+  var dayMs = 86400000;
+  function iso(offset) { return new Date(base - offset * dayMs).toISOString().slice(0, 10); }
+  return {
+    current: { startDate: iso(days), endDate: iso(1) },
+    previous: { startDate: iso(2 * days), endDate: iso(days + 1) }
+  };
+}
+
+function countryExclusion_() {
+  return {
+    notExpression: {
+      filter: { fieldName: 'country', inListFilter: { values: WEBSITE_STATS.excludedCountries.slice() } }
+    }
+  };
+}
+
+function withCountryExclusion_(expression) {
+  if (!expression) return countryExclusion_();
+  return { andGroup: { expressions: [countryExclusion_(), expression] } };
+}
+
+function eventFilter_(names) {
+  return { filter: { fieldName: 'eventName', inListFilter: { values: names.slice() } } };
+}
+
+function totalsRequest_(range) {
+  return {
+    dateRanges: [range],
+    metrics: [{ name: 'activeUsers' }, { name: 'engagedSessions' }, { name: 'screenPageViews' }],
+    dimensionFilter: countryExclusion_()
+  };
+}
+
+function eventsRequest_(range, names) {
+  return {
+    dateRanges: [range],
+    dimensions: [{ name: 'eventName' }],
+    metrics: [{ name: 'eventCount' }],
+    dimensionFilter: withCountryExclusion_(eventFilter_(names))
+  };
+}
+
+/** One request for all 56 days, so the Hub can draw daily visitors for both periods. */
+function dailyRequest_(range) {
+  return {
+    dateRanges: [{ startDate: range.previous.startDate, endDate: range.current.endDate }],
+    dimensions: [{ name: 'date' }],
+    metrics: [{ name: 'activeUsers' }],
+    dimensionFilter: countryExclusion_(),
+    orderBys: [{ dimension: { dimensionName: 'date' } }],
+    limit: 100
+  };
+}
+
+function topRequest_(range, dimension, metric) {
+  return {
+    dateRanges: [range],
+    dimensions: [{ name: dimension }],
+    metrics: [{ name: metric }],
+    dimensionFilter: countryExclusion_(),
+    orderBys: [{ metric: { metricName: metric }, desc: true }],
+    limit: 5
+  };
+}
+
+function chaptersRequest_(range) {
+  return {
+    dateRanges: [range],
+    dimensions: [{ name: 'customEvent:chapter_name' }, { name: 'eventName' }],
+    metrics: [{ name: 'eventCount' }],
+    dimensionFilter: withCountryExclusion_(eventFilter_(['view_chapter', 'chapter_read'])),
+    orderBys: [{ metric: { metricName: 'eventCount' }, desc: true }],
+    limit: 50
+  };
+}
+
+function downloadsRequest_(range) {
+  return {
+    dateRanges: [range],
+    dimensions: [{ name: 'customEvent:file_name' }],
+    metrics: [{ name: 'eventCount' }],
+    dimensionFilter: withCountryExclusion_(eventFilter_(['download_resource'])),
+    orderBys: [{ metric: { metricName: 'eventCount' }, desc: true }],
+    limit: 5
+  };
+}
+
+function metricNumber_(value) {
+  var number = Number(value && typeof value === 'object' ? value.value : value);
+  return isFinite(number) && number >= 0 ? Math.round(number) : 0;
+}
+
+function dimensionText_(value) {
+  var text = String(value && typeof value === 'object' ? value.value : value || '').trim();
+  return text.length > 120 ? text.slice(0, 117) + '...' : text;
+}
+
+function rows_(response) {
+  return response && Array.isArray(response.rows) ? response.rows : [];
+}
+
+function readTotals_(response) {
+  var row = rows_(response)[0];
+  var values = row && Array.isArray(row.metricValues) ? row.metricValues : [];
+  return {
+    activeUsers: metricNumber_(values[0]),
+    engagedSessions: metricNumber_(values[1]),
+    views: metricNumber_(values[2])
+  };
+}
+
+function readEventCounts_(response, names) {
+  var counts = {};
+  names.forEach(function (name) { counts[name] = 0; });
+  rows_(response).forEach(function (row) {
+    var name = dimensionText_((row.dimensionValues || [])[0]);
+    if (Object.prototype.hasOwnProperty.call(counts, name)) counts[name] += metricNumber_((row.metricValues || [])[0]);
+  });
+  return counts;
+}
+
+function readTop_(response, labelKey, valueKey) {
+  return rows_(response).slice(0, 5).map(function (row) {
+    var item = {};
+    item[labelKey] = dimensionText_((row.dimensionValues || [])[0]) || '(not set)';
+    item[valueKey] = metricNumber_((row.metricValues || [])[0]);
+    return item;
+  });
+}
+
+/** Daily active users as a plain list starting at startDate; days with no visits are 0. */
+function readDaily_(response, startDate, length) {
+  var values = [];
+  var base = Date.parse(startDate + 'T00:00:00Z');
+  for (var i = 0; i < length; i++) values.push(0);
+  rows_(response).forEach(function (row) {
+    var day = dimensionText_((row.dimensionValues || [])[0]);
+    var match = day.match(/^(\d{4})(\d{2})(\d{2})$/);
+    if (!match) return;
+    var index = Math.round((Date.parse(match[1] + '-' + match[2] + '-' + match[3] + 'T00:00:00Z') - base) / 86400000);
+    if (index >= 0 && index < length) values[index] = metricNumber_((row.metricValues || [])[0]);
+  });
+  return values;
+}
+
+function readChapters_(response) {
+  var byName = {};
+  rows_(response).forEach(function (row) {
+    var dims = row.dimensionValues || [];
+    var name = dimensionText_(dims[0]) || '(not set)';
+    var event = dimensionText_(dims[1]);
+    var count = metricNumber_((row.metricValues || [])[0]);
+    if (!byName[name]) byName[name] = { name: name, views: 0, reads: 0 };
+    if (event === 'view_chapter') byName[name].views += count;
+    if (event === 'chapter_read') byName[name].reads += count;
+  });
+  return Object.keys(byName).map(function (name) { return byName[name]; })
+    .sort(function (a, b) { return b.views - a.views || b.reads - a.reads || (a.name < b.name ? -1 : 1); })
+    .slice(0, 10);
+}
+
+/**
+ * Decides what to store. A run where every section failed (for example lost
+ * Analytics access) keeps the last good summary instead of saving zeros.
+ */
+function saveWebsiteStats_(summary, previousText) {
+  var anyData = summary.sites.some(function (site) {
+    return site.unavailable.length < Object.keys(site).filter(function (key) {
+      return ['totals', 'events', 'dailyVisitors', 'topPages', 'topSources', 'chapters', 'downloads'].indexOf(key) !== -1;
+    }).length;
+  });
+  if (!anyData) return { status: previousText ? 'kept-previous' : 'failed', store: false };
+  var text = JSON.stringify(summary);
+  if (text.length > WEBSITE_STATS.maxStoredLength) {
+    summary.sites.forEach(function (site) {
+      if (site.chapters) site.chapters = site.chapters.slice(0, 5);
+    });
+    text = JSON.stringify(summary);
+  }
+  if (text.length > WEBSITE_STATS.maxStoredLength) return { status: 'too-large', store: false };
+  return { status: 'saved', store: true, text: text };
+}
+
+function websiteStatsResponse_(stored) {
+  if (stored) {
+    try {
+      var parsed = JSON.parse(stored);
+      if (parsed && parsed.schemaVersion === WEBSITE_STATS.schemaVersion) return stored;
+    } catch (_) {
+      // Fall through to the "not ready" marker.
+    }
+  }
+  return JSON.stringify({ schemaVersion: WEBSITE_STATS.schemaVersion, status: 'not-ready' });
+}

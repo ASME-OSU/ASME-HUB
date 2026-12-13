@@ -133,6 +133,8 @@ For source behavior, dated verification and deployment limits, see [current impl
 | `data/demo-dashboard.json` | Safe sample aggregate dataset |
 | `integrations/apps-script/Code.gs.example` | Optional Google Sheets aggregate-feed starter |
 | `integrations/apps-script/SettingsWriter.gs.example` | Disabled legacy writer; see protected-write contract |
+| `assets/js/website-stats.js` | Website stats panel: reads the weekly Google Analytics summary |
+| `integrations/apps-script/AnalyticsSummary.gs.example` | Weekly GA4 summary for the Website stats panel; see [setup](integrations/apps-script/ANALYTICS_SUMMARY.md) |
 
 ## Current tool connections
 
@@ -610,6 +612,10 @@ After the dashboard branch is reviewed and merged:
 See [shared resource contract and migration map](integrations/apps-script/SHARED_RESOURCES_CONTRACT.md) for all 17 stable IDs, exact reviewed A:H schema, public/private review gates, connection and recovery steps. Six annual actions keep their URL authority in Year Settings. Disable shared entries with explicit FALSE tombstones; deleting rows restores defaults. Failed reads show stale successful data or unconfirmed bundled defaults. A refresh checks the public response only; direct officer edit access and clean-browser live propagation require separate rehearsal. Roles influence presentation and never grant access.
 
 The October 12 student walkthrough resolves setup ownership, Google profile selection, receipt format, Form publishing, five-case scoring and cleanup boundaries: see [student walkthrough](docs/officer-transition/student-walkthrough.md).
+
+### Website stats
+
+The Operations section's Website stats panel shows the chapter website and Career Packet Google Analytics numbers in plain words (last 28 days compared with the 28 days before, with China and Singapore bot traffic left out) and links to the full Looker Studio report. A weekly Apps Script owned by the chapter Google account builds the summary; the Hub only reads it. Until `websiteStats.url` is set in `assets/js/config.js`, the panel says it isn't connected and can preview `data/website-stats-sample.json`. See [Website stats setup](integrations/apps-script/ANALYTICS_SUMMARY.md).
 
 ### Social posting health
 
