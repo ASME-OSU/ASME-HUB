@@ -7,6 +7,7 @@ The numbers come from a small Apps Script project owned by the **chapter Google 
 - A **weekly trigger** (Mondays around 6 a.m. Eastern) runs `refreshWebsiteStats`, which asks the GA4 Data API for properties `555461601` (WordPress website) and `555245811` (Career Packet) and saves one small JSON summary in the project's Script Properties.
 - The project is deployed as a **web app**. Its `doGet` only returns that saved summary. Opening the Hub never triggers an Analytics request.
 - Visits from **China and Singapore** are left out of every number. About 60% of raw users came from there and behaved like bots.
+- Only the **live sites** count: `org.osu.edu` for the website and `asme-osu.github.io` for the Career Packet. Copies running on someone's own computer (`localhost`, `127.0.0.1`), such as automated test runs, are left out. In December 2026 those test runs were about 99% of the Career Packet's raw traffic.
 
 Until the web app address is pasted into `assets/js/config.js`, the panel says it isn't connected and offers **Preview with sample numbers**, which shows [data/website-stats-sample.json](../../data/website-stats-sample.json).
 
@@ -55,7 +56,7 @@ If every section fails in a run (for example the chapter account lost access to 
 
 `refreshWebsiteStats` saves one JSON object (schema version 1). [data/website-stats-sample.json](../../data/website-stats-sample.json) shows its exact shape:
 
-- `generatedAt`, `window.current` / `window.previous` (dates), `excludedCountries`, `reportUrl`
+- `generatedAt`, `window.current` / `window.previous` (dates), `excludedCountries`, `hostNames` (the live sites counted), `reportUrl`
 - For each site: `totals` (`activeUsers`, `engagedSessions`, `views`) and `events` counts for both periods; `dailyVisitors` (56 daily active-user counts, oldest first, starting at `window.previous.startDate`); `topPages` (by views) and `topSources` (session source / medium) for the current period
 - Career Packet only: `chapters` (`view_chapter` opens and `chapter_read` reads by `chapter_name`, top 10) and `downloads` (`download_resource` by `file_name`, top 5)
 - `unavailable`: names of sections that failed in that run

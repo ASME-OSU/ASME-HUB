@@ -41,6 +41,7 @@ const calendar = JSON.parse(readFileSync(new URL("./fixtures/calendar.json", imp
 const calendarTitle = calendar.calendars[calendar.currentAcademicYear].occurrences.find((event) => !event.allDay).title;
 const calendarFeedUrl = calendar.calendars[calendar.currentAcademicYear].feedUrl;
 const fixtureTime = new Date("2026-10-22T14:00:00Z");
+const websiteStats = JSON.parse(readFileSync(new URL("../data/website-stats-sample.json", import.meta.url), "utf8"));
 
 const test = baseTest.extend({
   cspViolations: [async ({ page }, use) => {
@@ -135,6 +136,9 @@ async function stubFeeds(context, baseURL) {
           body: `globalThis[${JSON.stringify(callback)}](${JSON.stringify({ status: "ok", table })});`,
         });
       }
+    }
+    if (url.origin === "https://script.google.com" && /^\/macros\/s\/[A-Za-z0-9_-]+\/exec$/.test(url.pathname)) {
+      return route.fulfill({ headers: { "access-control-allow-origin": "*" }, json: { ...websiteStats, sample: false, generatedAt: calendar.generatedAt } });
     }
     if (url.origin === "https://asme-osu.github.io" && url.pathname === "/ASME-Social-Hub/data/posting-health.json") {
       return route.fulfill({
