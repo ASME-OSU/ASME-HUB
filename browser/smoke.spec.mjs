@@ -502,3 +502,38 @@ test("the rail has distinct icons, keyboard tooltips, and a direct priorities ba
   await expect(page.locator("#topbar-section-title")).toHaveText("Finances");
   await expect(finances).toHaveAttribute("aria-current", "location");
 });
+
+test("every drop-down shares one arrow, and meeting view fills the goal card and shows website stats", async ({ page }) => {
+  await unlockTab(page);
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await page.goto("/");
+  await expect(page.locator("#goal-percent")).not.toHaveText("—");
+  const arrows = await page.evaluate(() => [...document.querySelectorAll("select")].map((select) => {
+    const style = getComputedStyle(select);
+    return { id: select.id, appearance: style.appearance, padding: style.paddingRight, position: style.backgroundPositionX, image: /select-chevron(-light)?\.svg/.test(style.backgroundImage) };
+  }));
+  expect(arrows.length).toBeGreaterThan(10);
+  for (const arrow of arrows) {
+    expect(arrow, arrow.id).toMatchObject({ appearance: "none", padding: "38px", position: "calc(100% - 14px)", image: true });
+  }
+
+  await page.locator("#meeting-mode-button").click();
+  const goal = await page.evaluate(() => {
+    const panel = document.querySelector(".goal-panel").getBoundingClientRect();
+    const ring = document.querySelector("#goal-ring").getBoundingClientRect();
+    return { panel: panel.height, ring: ring.width };
+  });
+  expect(goal.ring).toBeGreaterThanOrEqual(170);
+  expect(goal.ring / goal.panel).toBeGreaterThan(0.4);
+
+  const stats = page.locator("#website-stats");
+  await expect(stats).toBeVisible();
+  await expect(page.getByRole("navigation", { name: "Meeting dashboard sections" }).getByRole("link", { name: "Website" })).toHaveAttribute("href", "#website-stats-title");
+  await expect(stats.locator(".website-stats-tile").first()).toBeVisible();
+  await expect(stats.locator(".website-stats-daily").first()).toBeVisible();
+  await expect(stats.locator(".website-stats-bars").first()).toBeHidden();
+  const order = await page.evaluate(() => ["performance-panel", "website-stats-panel", "budget-panel"]
+    .map((name) => document.querySelector(`.${name}`).getBoundingClientRect().top));
+  expect(order[0]).toBeLessThan(order[1]);
+  expect(order[1]).toBeLessThan(order[2]);
+});

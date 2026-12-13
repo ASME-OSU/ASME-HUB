@@ -92,7 +92,27 @@
   body.meeting-mode .attendance-event-detail { padding: 8px 12px; }
   body.meeting-mode .attendance-event-detail .eyebrow { display: none; }
   body.meeting-mode .attendance-event-detail h3 { margin: 0 0 3px; }
-  body.meeting-mode .goal-panel { min-height: 0; }
+  /* The goal ring grows to fill the card beside the turnout chart: ring on top, count below. */
+  body.meeting-mode .goal-panel { display: flex; min-height: 0; flex-direction: column; }
+  body.meeting-mode .goal-display {
+    flex: 1;
+    margin-top: 4px;
+    grid-template-columns: minmax(0, 1fr);
+    justify-items: center;
+    align-content: center;
+    gap: 14px;
+    text-align: center;
+  }
+  body.meeting-mode .goal-ring {
+    --goal-track-width: 18px;
+    --goal-overflow-width: 9px;
+    width: clamp(170px, 15vw, 250px);
+  }
+  body.meeting-mode .goal-ring strong { font-size: clamp(2.2rem, 3vw, 3.2rem); }
+  body.meeting-mode .goal-ring span { font-size: var(--text-sm); }
+  body.meeting-mode .goal-copy strong { font-size: 1.35rem; }
+  body.meeting-mode .goal-copy span { font-size: 1rem; }
+  body.meeting-mode .goal-panel .goal-note { margin-top: 6px; font-size: var(--text-sm); text-align: center; }
   /* Same as the main page: a large donut filling the card, legend below.
      One legend column, because meeting view's card is narrower than the main page's. */
   body.meeting-mode .event-type-layout { margin-top: 4px; gap: 18px; }
@@ -122,6 +142,11 @@
     text-decoration: none;
   }
   .meeting-jump-links a:hover { border-color: var(--scarlet); color: var(--scarlet); }
+  /* Website stats: the headline numbers and daily visitors only; the detail charts stay on the main page. */
+  body.meeting-mode .website-stats-panel { grid-column: 1 / -1; order: 2; }
+  body.meeting-mode .website-stats-panel :is(.website-stats-bars, .website-stats-more, .website-stats-report-link) { display: none !important; }
+  body.meeting-mode .website-stats-tile-value { font-size: clamp(1.6rem, 2.2vw, 2.4rem); }
+  body.meeting-mode .website-stats-headline { font-size: var(--text-base); }
   body.meeting-mode .budget-panel {
     grid-column: 1 / -1;
     order: 3;
