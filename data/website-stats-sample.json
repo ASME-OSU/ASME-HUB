@@ -1,0 +1,81 @@
+{
+  "schemaVersion": 1,
+  "status": "ok",
+  "sample": true,
+  "generatedAt": "2026-12-07T11:04:12.000Z",
+  "window": {
+    "days": 28,
+    "current": { "startDate": "2026-11-09", "endDate": "2026-12-06" },
+    "previous": { "startDate": "2026-10-12", "endDate": "2026-11-08" }
+  },
+  "excludedCountries": ["China", "Singapore"],
+  "reportUrl": "https://datastudio.google.com/u/1/reporting/96276687-ee30-4774-aeba-727ecb845597",
+  "sites": [
+    {
+      "id": "website",
+      "label": "Chapter website",
+      "propertyId": "555461601",
+      "totals": {
+        "current": { "activeUsers": 412, "engagedSessions": 268, "views": 1385 },
+        "previous": { "activeUsers": 367, "engagedSessions": 241, "views": 1290 }
+      },
+      "events": {
+        "current": { "sign_up": 19, "join_groupme": 11 },
+        "previous": { "sign_up": 14, "join_groupme": 11 }
+      },
+      "topPages": [
+        { "path": "/asme/", "views": 402 },
+        { "path": "/asme/calendar/", "views": 233 },
+        { "path": "/asme/membership/", "views": 188 },
+        { "path": "/asme/member-points-page/", "views": 141 },
+        { "path": "/asme/sponsors/", "views": 77 }
+      ],
+      "topSources": [
+        { "sourceMedium": "google / organic", "sessions": 196 },
+        { "sourceMedium": "(direct) / (none)", "sessions": 141 },
+        { "sourceMedium": "instagram.com / referral", "sessions": 38 },
+        { "sourceMedium": "groupme / social", "sessions": 22 },
+        { "sourceMedium": "bing / organic", "sessions": 9 }
+      ],
+      "unavailable": []
+    },
+    {
+      "id": "careerPacket",
+      "label": "Career Packet",
+      "propertyId": "555245811",
+      "totals": {
+        "current": { "activeUsers": 96, "engagedSessions": 71, "views": 512 },
+        "previous": { "activeUsers": 104, "engagedSessions": 70, "views": 498 }
+      },
+      "events": {
+        "current": { "view_chapter": 284, "chapter_read": 97, "download_resource": 43 },
+        "previous": { "view_chapter": 0, "chapter_read": 0, "download_resource": 0 }
+      },
+      "topPages": [
+        { "path": "/ASME-Career-Packet/", "views": 151 },
+        { "path": "/ASME-Career-Packet/resume", "views": 118 },
+        { "path": "/ASME-Career-Packet/career-fair", "views": 84 },
+        { "path": "/ASME-Career-Packet/interviews", "views": 61 },
+        { "path": "/ASME-Career-Packet/internships", "views": 40 }
+      ],
+      "topSources": [
+        { "sourceMedium": "(direct) / (none)", "sessions": 63 },
+        { "sourceMedium": "org.osu.edu / referral", "sessions": 29 },
+        { "sourceMedium": "google / organic", "sessions": 12 }
+      ],
+      "chapters": [
+        { "name": "Resume", "views": 92, "reads": 38 },
+        { "name": "Career fair", "views": 71, "reads": 24 },
+        { "name": "Interviews", "views": 55, "reads": 19 },
+        { "name": "Internships", "views": 39, "reads": 11 },
+        { "name": "Networking", "views": 27, "reads": 5 }
+      ],
+      "downloads": [
+        { "file": "resume-template.docx", "count": 24 },
+        { "file": "cover-letter-template.docx", "count": 11 },
+        { "file": "career-fair-checklist.pdf", "count": 8 }
+      ],
+      "unavailable": []
+    }
+  ]
+}

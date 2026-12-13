@@ -1,0 +1,169 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import vm from "node:vm";
+
+const read = path => readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
+const plain = value => JSON.parse(JSON.stringify(value));
+const script = vm.createContext({});
+vm.runInContext(read("integrations/apps-script/AnalyticsSummary.gs.example"), script);
+const hub = { Intl, Date };
+vm.runInNewContext(read("assets/js/website-stats.js"), hub);
+const { describe } = hub.ASME_WEBSITE_STATS;
+const sample = JSON.parse(read("data/website-stats-sample.json"));
+
+const row = (dims, metrics) => ({ dimensionValues: dims.map(value => ({ value })), metricValues: metrics.map(value => ({ value: String(value) })) });
+
+function fakeAnalytics({ fail = () => false } = {}) {
+  const calls = [];
+  const runReport = (propertyId, request) => {
+    calls.push({ propertyId, request: plain(request) });
+    const dims = (request.dimensions || []).map(d => d.name).join(",");
+    const current = request.dateRanges[0].startDate === "2026-11-15";
+    if (fail(propertyId, dims)) throw new Error("Field customEvent:chapter_name is not a valid dimension.");
+    if (!dims) return { rows: [row([], current ? [412, 268, 1385] : [367, 241, 1290])] };
+    if (dims === "eventName") {
+      return { rows: current ? [row(["sign_up"], [19]), row(["join_groupme"], [11]), row(["page_view"], [999])] : [row(["sign_up"], [14])] };
+    }
+    if (dims === "pagePath") return { rows: [row(["/asme/"], [402]), row(["/asme/calendar/"], [233])] };
+    if (dims === "sessionSourceMedium") return { rows: [row(["google / organic"], [196])] };
+    if (dims === "customEvent:chapter_name,eventName") {
+      return { rows: [row(["Resume", "view_chapter"], [92]), row(["Resume", "chapter_read"], [38]), row(["Interviews", "view_chapter"], [120]), row(["", "chapter_read"], [2])] };
+    }
+    if (dims === "customEvent:file_name") return { rows: [row(["resume-template.docx"], [24])] };
+    return {};
+  };
+  return { calls, runReport };
+}
+
+const build = (analytics, log = () => {}) => plain(script.buildWebsiteStats_(analytics.runReport, { today: "2026-12-13", generatedAt: "2026-12-13T11:00:00.000Z", log }));
+
+test("the report window is the last 28 full days and the 28 days before", () => {
+  assert.deepEqual(plain(script.websiteStatsWindow_("2026-12-13", 28)), {
+    current: { startDate: "2026-11-15", endDate: "2026-12-12" },
+    previous: { startDate: "2026-10-18", endDate: "2026-11-14" },
+  });
+  assert.deepEqual(plain(script.websiteStatsWindow_("2027-03-01", 28)).current, { startDate: "2027-02-01", endDate: "2027-02-28" });
+  assert.throws(() => script.websiteStatsWindow_("12/13/2026", 28));
+});
+
+test("every GA request reads only the two chapter properties and leaves out China and Singapore", () => {
+  const analytics = fakeAnalytics();
+  build(analytics);
+  assert.deepEqual([...new Set(analytics.calls.map(call => call.propertyId))], ["555461601", "555245811"]);
+  const exclusion = { notExpression: { filter: { fieldName: "country", inListFilter: { values: ["China", "Singapore"] } } } };
+  for (const { request } of analytics.calls) {
+    const filter = request.dimensionFilter;
+    assert.ok(JSON.stringify(filter) === JSON.stringify(exclusion) || filter.andGroup.expressions.some(e => JSON.stringify(e) === JSON.stringify(exclusion)), JSON.stringify(filter));
+    for (const dimension of request.dimensions || []) {
+      assert.match(dimension.name, /^(?:eventName|pagePath|sessionSourceMedium|customEvent:chapter_name|customEvent:file_name)$/, "no visitor-level dimensions");
+    }
+  }
+});
+
+test("the summary has plain totals, event counts, top lists and Career Packet chapters", () => {
+  const summary = build(fakeAnalytics());
+  assert.equal(summary.schemaVersion, 1);
+  assert.deepEqual(summary.excludedCountries, ["China", "Singapore"]);
+  const [website, packet] = summary.sites;
+  assert.deepEqual(website.totals, { current: { activeUsers: 412, engagedSessions: 268, views: 1385 }, previous: { activeUsers: 367, engagedSessions: 241, views: 1290 } });
+  assert.deepEqual(website.events, { current: { sign_up: 19, join_groupme: 11 }, previous: { sign_up: 14, join_groupme: 0 } });
+  assert.deepEqual(website.topPages[0], { path: "/asme/", views: 402 });
+  assert.deepEqual(website.topSources, [{ sourceMedium: "google / organic", sessions: 196 }]);
+  assert.equal(website.chapters, undefined);
+  assert.deepEqual(packet.chapters, [
+    { name: "Interviews", views: 120, reads: 0 },
+    { name: "Resume", views: 92, reads: 38 },
+    { name: "(not set)", views: 0, reads: 2 },
+  ]);
+  assert.deepEqual(packet.downloads, [{ file: "resume-template.docx", count: 24 }]);
+  assert.deepEqual(packet.unavailable, []);
+});
+
+test("a failing section is listed as unavailable without hiding the rest or leaking the error", () => {
+  const logged = [];
+  const analytics = fakeAnalytics({ fail: (_, dims) => dims.startsWith("customEvent:") });
+  const summary = build(analytics, message => logged.push(message));
+  const packet = summary.sites[1];
+  assert.deepEqual(packet.unavailable, ["chapters", "downloads"]);
+  assert.equal(packet.chapters, null);
+  assert.equal(packet.totals.current.activeUsers, 412);
+  assert.equal(logged.length, 2);
+  assert.doesNotMatch(JSON.stringify(summary), /not a valid dimension/);
+  assert.equal(script.saveWebsiteStats_(summary, null).status, "saved");
+});
+
+test("a run where every section fails keeps the last good summary", () => {
+  const summary = build(fakeAnalytics({ fail: () => true }));
+  assert.deepEqual(plain(script.saveWebsiteStats_(summary, '{"schemaVersion":1}')), { status: "kept-previous", store: false });
+  assert.deepEqual(plain(script.saveWebsiteStats_(summary, null)), { status: "failed", store: false });
+  const saved = script.saveWebsiteStats_(build(fakeAnalytics()), null);
+  assert.ok(saved.store && saved.text.length < 8500);
+});
+
+test("the web app serves only a stored summary or a not-ready marker", () => {
+  const notReady = JSON.stringify({ schemaVersion: 1, status: "not-ready" });
+  assert.equal(script.websiteStatsResponse_(null), notReady);
+  assert.equal(script.websiteStatsResponse_("not json"), notReady);
+  assert.equal(script.websiteStatsResponse_('{"schemaVersion":2}'), notReady);
+  const stored = JSON.stringify(build(fakeAnalytics()));
+  assert.equal(script.websiteStatsResponse_(stored), stored);
+});
+
+test("the manifest uses the read-only Analytics Data service and a chapter-run web app", () => {
+  const manifest = JSON.parse(read("integrations/apps-script/AnalyticsSummary.appsscript.json.example"));
+  assert.deepEqual(manifest.dependencies.enabledAdvancedServices, [{ userSymbol: "AnalyticsData", serviceId: "analyticsdata", version: "v1beta" }]);
+  assert.deepEqual(manifest.oauthScopes, ["https://www.googleapis.com/auth/analytics.readonly", "https://www.googleapis.com/auth/script.scriptapp"]);
+  assert.deepEqual(manifest.webapp, { executeAs: "USER_DEPLOYING", access: "ANYONE_ANONYMOUS" });
+  const source = read("integrations/apps-script/AnalyticsSummary.gs.example");
+  assert.match(source, /function doGet\(\) \{\s*var stored = PropertiesService\.getScriptProperties\(\)\.getProperty\(WEBSITE_STATS\.storageKey\);/);
+  assert.doesNotMatch(source, /UrlFetchApp|getOAuthToken|setProperty\((?!WEBSITE_STATS\.storageKey)/);
+});
+
+test("the sample JSON matches what the script produces", () => {
+  const built = build(fakeAnalytics());
+  const shape = value => Array.isArray(value) ? [value.length ? shape(value[0]) : null] : value && typeof value === "object" ? Object.fromEntries(Object.keys(value).sort().map(key => [key, shape(value[key])])) : typeof value;
+  const { sample: flag, ...rest } = sample;
+  assert.equal(flag, true);
+  assert.deepEqual(shape(rest), shape(built));
+});
+
+test("the Hub describes the numbers in plain words", () => {
+  const view = plain(describe(sample, { now: Date.parse("2026-12-10T12:00:00Z") }));
+  assert.equal(view.state, "ready");
+  assert.equal(view.sample, true);
+  assert.equal(view.stale, false);
+  assert.equal(view.updated, "Updated Dec 7, 2026");
+  assert.equal(view.period, "Nov 9, 2026 – Dec 6, 2026, compared with Oct 12, 2026 – Nov 8, 2026");
+  assert.match(view.excluded, /China and Singapore are left out/);
+  const [website, packet] = view.sites;
+  assert.equal(website.headline, "412 people visited the chapter website in the last 28 days — up 12% from the 28 days before.");
+  assert.deepEqual(website.lines.map(line => [line.label, line.value, line.change.text]), [
+    ["People who visited", "412", "up 12% from the 28 days before"],
+    ["Visits where people engaged", "268", "up 11% from the 28 days before"],
+    ["Page views", "1,385", "up 7% from the 28 days before"],
+    ["Sign-up clicks", "19", "up 36% from the 28 days before"],
+    ["GroupMe join clicks", "11", "about the same as the 28 days before"],
+  ]);
+  assert.deepEqual(website.lists.find(list => list.title === "Where visits came from").items.slice(0, 2), [
+    { label: "Google search", value: "196 visits" },
+    { label: "Direct (typed in or bookmarked)", value: "141 visits" },
+  ]);
+  assert.match(packet.headline, /^96 people visited the Career Packet .* down 8%/);
+  assert.equal(packet.lines.find(line => line.label === "Chapters opened").change.text, "none in the 28 days before");
+  assert.deepEqual(packet.lists[0].items[0], { label: "Resume", value: "92 opens · 38 read" });
+  assert.equal(website.note, "");
+});
+
+test("the Hub flags old, partial, not-ready and malformed summaries", () => {
+  assert.equal(describe(sample, { now: Date.parse("2026-12-20T12:00:00Z") }).stale, true);
+  const partial = structuredClone(sample);
+  Object.assign(partial.sites[1], { chapters: null, downloads: null, totals: null, unavailable: ["totals", "chapters", "downloads"] });
+  const packet = describe(partial).sites[1];
+  assert.equal(packet.note, "Not available this week: visitor totals, chapters, downloads.");
+  assert.match(packet.headline, /could not be read/);
+  assert.equal(describe({ schemaVersion: 1, status: "not-ready" }).state, "empty");
+  for (const bad of [null, [], {}, { schemaVersion: 2 }, { schemaVersion: 1, status: "ok", sites: [] }]) {
+    assert.equal(describe(bad).state, "error");
+  }
+});

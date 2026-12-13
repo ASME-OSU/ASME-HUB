@@ -3060,6 +3060,152 @@ a.quick-action:hover {
   margin-bottom: 18px;
 }
 
+.website-stats-panel {
+  margin-top: 18px;
+}
+
+.website-stats-panel > .panel-heading {
+  margin-bottom: 14px;
+}
+
+.website-stats-message,
+.website-stats-meta,
+.website-stats-headline,
+.website-stats-note {
+  margin: 0 0 12px;
+  color: var(--muted);
+  font-size: var(--text-sm);
+  line-height: 1.5;
+}
+
+.website-stats-meta strong,
+.website-stats-headline {
+  color: var(--ink);
+}
+
+.website-stats-warning {
+  margin: 0 0 12px;
+  padding: 10px 12px;
+  border-radius: var(--radius-md);
+  color: var(--status-warn);
+  background: var(--status-warn-surface);
+  font-size: var(--text-sm);
+  font-weight: 700;
+}
+
+.website-stats-sites {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr));
+  gap: 16px;
+}
+
+.website-stats-site {
+  min-width: 0;
+  padding: 18px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface-soft);
+}
+
+.website-stats-site h3 {
+  margin: 0 0 6px;
+  color: var(--ink);
+  font-size: var(--text-md);
+}
+
+.website-stats-lines {
+  display: grid;
+  gap: 8px;
+  margin: 0 0 12px;
+}
+
+.website-stats-line {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 4px 12px;
+  align-items: baseline;
+  font-size: var(--text-sm);
+}
+
+.website-stats-line dt {
+  color: var(--muted);
+}
+
+.website-stats-line dd {
+  margin: 0;
+  text-align: right;
+}
+
+.website-stats-line dd strong {
+  color: var(--ink);
+}
+
+.website-stats-line dd span {
+  display: block;
+  color: var(--muted);
+  font-size: var(--text-xs);
+}
+
+.website-stats-line.is-up dd span {
+  color: var(--status-good);
+}
+
+.website-stats-line.is-down dd span {
+  color: var(--status-danger);
+}
+
+.website-stats-list {
+  margin-top: 8px;
+  font-size: var(--text-sm);
+}
+
+.website-stats-list summary {
+  cursor: pointer;
+  color: var(--ink);
+  font-weight: 700;
+}
+
+.website-stats-list ol {
+  margin: 8px 0 0;
+  padding-left: 20px;
+}
+
+.website-stats-list li {
+  display: flex;
+  gap: 12px;
+  justify-content: space-between;
+  padding: 3px 0;
+  color: var(--ink);
+}
+
+.website-stats-item-label {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.website-stats-item-value {
+  flex: none;
+  color: var(--muted);
+}
+
+.website-stats-list p {
+  margin: 8px 0 0;
+  color: var(--muted);
+}
+
+.website-stats-report-link {
+  display: inline-flex;
+  margin-top: 14px;
+}
+
+.website-stats-sample-button {
+  margin-bottom: 4px;
+}
+
+body.meeting-mode .website-stats-panel {
+  display: none;
+}
+
 .health-grid {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
