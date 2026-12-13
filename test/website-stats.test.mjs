@@ -57,14 +57,17 @@ test("daily visitors are asked for across both periods in date order", () => {
   assert.deepEqual(daily.orderBys, [{ dimension: { dimensionName: "date" } }]);
 });
 
-test("every GA request reads only the two chapter properties and leaves out China and Singapore", () => {
+test("every GA request reads only the live chapter sites and leaves out China and Singapore", () => {
   const analytics = fakeAnalytics();
   build(analytics);
   assert.deepEqual([...new Set(analytics.calls.map(call => call.propertyId))], ["555461601", "555245811"]);
   const exclusion = { notExpression: { filter: { fieldName: "country", inListFilter: { values: ["China", "Singapore"] } } } };
-  for (const { request } of analytics.calls) {
-    const filter = request.dimensionFilter;
-    assert.ok(JSON.stringify(filter) === JSON.stringify(exclusion) || filter.andGroup.expressions.some(e => JSON.stringify(e) === JSON.stringify(exclusion)), JSON.stringify(filter));
+  const hosts = { "555461601": "org.osu.edu", "555245811": "asme-osu.github.io" };
+  const flatten = expression => expression.andGroup ? expression.andGroup.expressions.flatMap(flatten) : [expression];
+  for (const { propertyId, request } of analytics.calls) {
+    const parts = flatten(request.dimensionFilter).map(part => JSON.stringify(part));
+    assert.ok(parts.includes(JSON.stringify(exclusion)), JSON.stringify(request.dimensionFilter));
+    assert.ok(parts.includes(JSON.stringify({ filter: { fieldName: "hostName", stringFilter: { matchType: "EXACT", value: hosts[propertyId] } } })), "only the live site's traffic counts");
     for (const dimension of request.dimensions || []) {
       assert.match(dimension.name, /^(?:eventName|date|pagePath|sessionSourceMedium|customEvent:chapter_name|customEvent:file_name)$/, "no visitor-level dimensions");
     }
@@ -75,6 +78,7 @@ test("the summary has plain totals, event counts, top lists and Career Packet ch
   const summary = build(fakeAnalytics());
   assert.equal(summary.schemaVersion, 1);
   assert.deepEqual(summary.excludedCountries, ["China", "Singapore"]);
+  assert.deepEqual(summary.hostNames, ["org.osu.edu", "asme-osu.github.io"]);
   const [website, packet] = summary.sites;
   assert.deepEqual(website.totals, { current: { activeUsers: 412, engagedSessions: 268, views: 1385 }, previous: { activeUsers: 367, engagedSessions: 241, views: 1290 } });
   assert.deepEqual(website.events, { current: { sign_up: 19, join_groupme: 11 }, previous: { sign_up: 14, join_groupme: 0 } });
@@ -150,6 +154,7 @@ test("the Hub describes the numbers in plain words", () => {
   assert.equal(view.updated, "Updated Dec 7, 2026");
   assert.equal(view.period, "Nov 9, 2026 – Dec 6, 2026, compared with Oct 12, 2026 – Nov 8, 2026");
   assert.match(view.excluded, /China and Singapore are left out/);
+  assert.match(view.excluded, /Test copies of the sites .* don’t count\.$/);
   const [website, packet] = view.sites;
   assert.equal(website.headline, "412 people visited the chapter website in the last 28 days — up 12% from the 28 days before.");
   assert.deepEqual(website.tiles.map(t => [t.label, t.value, t.change.short, t.change.direction, t.previous]), [

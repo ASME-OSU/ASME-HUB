@@ -43,9 +43,9 @@ window.ASME_HUB_CONFIG = {
     sessionHours: 12,
   },
   // Weekly GA4 summary from the chapter account's Apps Script web app.
-  // Paste its /exec address into url (see integrations/apps-script/ANALYTICS_SUMMARY.md).
+  // Deployed Dec 13, 2026 as "ASME Website Stats" (see integrations/apps-script/ANALYTICS_SUMMARY.md).
   websiteStats: {
-    url: "",
+    url: "https://script.google.com/macros/s/AKfycbz8L-5tsMvzALyfDgDSojELTkY3GOFGY5gHXTWhadG5GhfkaVUiBCXmgWJQ_qZfzX5R/exec",
     reportUrl: "https://datastudio.google.com/u/1/reporting/96276687-ee30-4774-aeba-727ecb845597",
     sampleUrl: "data/website-stats-sample.json",
   },

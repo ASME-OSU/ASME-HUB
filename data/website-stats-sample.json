@@ -18,6 +18,10 @@
     "China",
     "Singapore"
   ],
+  "hostNames": [
+    "org.osu.edu",
+    "asme-osu.github.io"
+  ],
   "reportUrl": "https://datastudio.google.com/u/1/reporting/96276687-ee30-4774-aeba-727ecb845597",
   "sites": [
     {

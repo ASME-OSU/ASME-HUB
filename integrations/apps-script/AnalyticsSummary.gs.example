@@ -24,12 +24,15 @@ var WEBSITE_STATS = {
       id: 'website',
       label: 'Chapter website',
       propertyId: '555461601',
+      // Only the live site counts; local test copies (localhost, 127.0.0.1) are left out.
+      hostName: 'org.osu.edu',
       events: ['sign_up', 'join_groupme']
     },
     {
       id: 'careerPacket',
       label: 'Career Packet',
       propertyId: '555245811',
+      hostName: 'asme-osu.github.io',
       events: ['view_chapter', 'chapter_read', 'download_resource'],
       chapters: true,
       downloads: true
@@ -92,6 +95,7 @@ function buildWebsiteStats_(runReport, options) {
     generatedAt: options.generatedAt,
     window: { days: WEBSITE_STATS.windowDays, current: range.current, previous: range.previous },
     excludedCountries: WEBSITE_STATS.excludedCountries.slice(),
+    hostNames: WEBSITE_STATS.sites.map(function (site) { return site.hostName; }).filter(Boolean),
     reportUrl: WEBSITE_STATS.reportUrl,
     sites: WEBSITE_STATS.sites.map(function (site) {
       return siteSummary_(site, range, runReport, log);
@@ -112,6 +116,7 @@ function siteSummary_(site, range, runReport, log) {
     }
   }
   function report(request) {
+    request.dimensionFilter = withHostName_(request.dimensionFilter, site.hostName);
     return runReport(site.propertyId, request) || {};
   }
   var summary = {
@@ -177,6 +182,13 @@ function countryExclusion_() {
 function withCountryExclusion_(expression) {
   if (!expression) return countryExclusion_();
   return { andGroup: { expressions: [countryExclusion_(), expression] } };
+}
+
+/** Adds "hostName is exactly the live site" to a request's filter. */
+function withHostName_(expression, hostName) {
+  if (!hostName) return expression;
+  var host = { filter: { fieldName: 'hostName', stringFilter: { matchType: 'EXACT', value: hostName } } };
+  return expression ? { andGroup: { expressions: [expression, host] } } : host;
 }
 
 function eventFilter_(names) {

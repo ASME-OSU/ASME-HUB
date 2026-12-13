@@ -7,6 +7,14 @@ const serviceUrl = "https://script.google.com/macros/s/AKfycbFictionalWebsiteSta
 
 test.use({ timezoneId: "America/New_York" });
 
+// Points config.js at another web app address ("" = not connected).
+async function useServiceUrl(context, url) {
+  await context.route("**/assets/js/config.js*", async route => {
+    const body = (await (await route.fetch()).text()).replace(/(websiteStats: \{\s*url: )"[^"]*"/, `$1${JSON.stringify(url)}`);
+    await route.fulfill({ contentType: "application/javascript", body });
+  });
+}
+
 test.beforeEach(async ({ page, context, baseURL }) => {
   await context.route("**/*", route => (new URL(route.request().url()).origin === baseURL ? route.continue() : route.abort()));
   await page.clock.setFixedTime(new Date("2026-12-10T15:00:00Z"));
@@ -21,7 +29,13 @@ async function expectAccessible(page) {
   }
 }
 
-test("without a web app address the panel says so and can preview the sample", async ({ page }) => {
+test("the Hub is connected to the chapter's deployed web app", async ({ page }) => {
+  const config = await (await page.request.get("/assets/js/config.js")).text();
+  expect(config).toMatch(/websiteStats: \{\s*url: "https:\/\/script\.google\.com\/macros\/s\/[A-Za-z0-9_-]+\/exec"/);
+});
+
+test("without a web app address the panel says so and can preview the sample", async ({ page, context }) => {
+  await useServiceUrl(context, "");
   await page.goto("/#operations");
   const panel = page.locator("#website-stats");
   await expect(panel).toContainText("Website stats aren’t connected yet");
@@ -52,7 +66,8 @@ test("without a web app address the panel says so and can preview the sample", a
   await expectAccessible(page);
 });
 
-test("on a phone each card shows the highlights and opens its charts with one tap", async ({ page }) => {
+test("on a phone each card shows the highlights and opens its charts with one tap", async ({ page, context }) => {
+  await useServiceUrl(context, "");
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/#operations");
   const panel = page.locator("#website-stats");
@@ -70,10 +85,7 @@ test("on a phone each card shows the highlights and opens its charts with one ta
 
 test("a connected web app summary renders, and an old one is flagged", async ({ page, context }) => {
   let summary = { ...sample, sample: false };
-  await context.route("**/assets/js/config.js*", async route => {
-    const body = (await (await route.fetch()).text()).replace('url: "",', `url: ${JSON.stringify(serviceUrl)},`);
-    await route.fulfill({ contentType: "application/javascript", body });
-  });
+  await useServiceUrl(context, serviceUrl);
   await context.route(serviceUrl, route => route.fulfill({ headers: { "access-control-allow-origin": "*" }, json: summary }));
   await page.goto("/#operations");
   const panel = page.locator("#website-stats");
@@ -88,10 +100,7 @@ test("a connected web app summary renders, and an old one is flagged", async ({ 
 });
 
 test("an unreachable web app shows a plain error and keeps the report link", async ({ page, context }) => {
-  await context.route("**/assets/js/config.js*", async route => {
-    const body = (await (await route.fetch()).text()).replace('url: "",', `url: ${JSON.stringify(serviceUrl)},`);
-    await route.fulfill({ contentType: "application/javascript", body });
-  });
+  await useServiceUrl(context, serviceUrl);
   await context.route(serviceUrl, route => route.fulfill({ status: 500, body: "" }));
   await page.goto("/#operations");
   const panel = page.locator("#website-stats");

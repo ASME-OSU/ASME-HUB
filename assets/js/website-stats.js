@@ -18,7 +18,7 @@
   const siteNames = { website: "the chapter website", careerPacket: "the Career Packet" };
   // Plain names for what GA reports as paths, "source / medium" pairs and file names.
   const siteRoots = /^\/(?:asme|ASME-Career-Packet)(?=\/|$)/;
-  const pageNames = { "member-points-page": "Points page" };
+  const pageNames = { "member-points-page": "Points page", aboutus: "About us page" };
   const sourceNames = {
     "(direct)": "Typed in or bookmarked",
     "org.osu.edu": "Chapter website",
@@ -201,7 +201,7 @@
       period: validDay(current?.startDate) && validDay(current?.endDate)
         ? `${formatDay(current.startDate)} – ${formatDay(current.endDate)}${validDay(previous?.startDate) && validDay(previous?.endDate) ? `, compared with ${formatDay(previous.startDate)} – ${formatDay(previous.endDate)}` : ""}`
         : "Last 28 days",
-      excluded: countries.length ? `Visits from ${countries.join(" and ")} are left out because they are almost all bots.` : "",
+      excluded: `${countries.length ? `Visits from ${countries.join(" and ")} are left out because they are almost all bots. ` : ""}${Array.isArray(summary.hostNames) && summary.hostNames.length ? "Test copies of the sites (on someone’s own computer) don’t count." : ""}`.trim(),
       sites: summary.sites.filter(site => site && typeof site === "object").map(site => describeSite(site, summary.window)),
     };
   }
