@@ -431,7 +431,7 @@ body[data-theme="dark"] .transition-dialog {
    right instead of the browser arrow that sat against the border. The arrow is
    two CSS gradients (the page's security policy blocks inline images), and it
    follows the text colour in light and dark. */
-.transition-dialog select { -webkit-appearance: none; appearance: none; padding-right: 46px; background-image: linear-gradient(45deg, transparent 50%, currentColor 50%), linear-gradient(135deg, currentColor 50%, transparent 50%); background-repeat: no-repeat; background-position: calc(100% - 24px) 50%, calc(100% - 18px) 50%; background-size: 6px 6px, 6px 6px; }
+/* The drop-down arrow comes from the shared select rule in styles.css. */
 /* A label's own text never touches the box it labels. */
 .transition-dialog label > :is(input:not([type="checkbox"]):not([type="radio"]), select, textarea) { margin-top: 8px; }
 /* Help or status text that follows buttons (often appearing after loading) gets room. */

@@ -132,6 +132,24 @@ select {
   font: inherit;
 }
 
+/* One drop-down arrow for every select: same shape, size and inset from the right edge.
+   (The page's CSP blocks data: images, so the arrow is a file.) Higher specificity than
+   each select's own rule, so their padding and background shorthands can't undo it. */
+:root select:not([multiple]):not([size]) {
+  --select-chevron: url("../icons/select-chevron.svg");
+  appearance: none;
+  padding-right: 38px;
+  background-image: var(--select-chevron);
+  background-repeat: no-repeat;
+  background-position: right 14px center;
+  background-size: 12px auto;
+}
+
+:root body[data-theme="dark"] select:not([multiple]):not([size]),
+:root :is(.sidebar, .resource-toolbar) select:not([multiple]):not([size]) {
+  --select-chevron: url("../icons/select-chevron-light.svg");
+}
+
 button,
 a {
   -webkit-tap-highlight-color: transparent;
@@ -954,21 +972,9 @@ body.sidebar-collapsed .sidebar-footer button {
   min-width: 0;
 }
 
-.year-select-chevron {
-  position: absolute;
-  top: 50%;
-  right: 12px;
-  width: 14px;
-  height: 14px;
-  color: var(--muted);
-  pointer-events: none;
-  transform: translateY(-50%);
-}
-
 .year-select {
-  appearance: none;
   height: 44px;
-  padding: 0 34px 0 12px;
+  padding: 0 12px;
   border: 1px solid var(--border);
   border-radius: 9px;
   color: var(--ink);
@@ -1403,7 +1409,7 @@ main {
 .period-select {
   min-width: 178px;
   height: 44px;
-  padding: 0 38px 0 13px;
+  padding: 0 13px;
   border: 1px solid var(--border);
   border-radius: 11px;
   color: var(--ink);
@@ -3521,10 +3527,6 @@ body[data-theme="dark"] .website-stats-bar-value {
   }
 }
 
-body.meeting-mode .website-stats-panel {
-  display: none;
-}
-
 .health-grid {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -3827,24 +3829,12 @@ body.meeting-mode .website-stats-panel {
   max-width: 100%;
 }
 
-.resource-select-chevron {
-  position: absolute;
-  top: 50%;
-  right: 16px;
-  width: 16px;
-  height: 16px;
-  color: white;
-  pointer-events: none;
-  transform: translateY(-50%);
-}
-
 .resource-toolbar select {
-  appearance: none;
   width: 100%;
   min-width: 0;
   max-width: 100%;
   min-height: 44px;
-  padding: 0 48px 0 12px;
+  padding: 0 12px;
   border: 1px solid rgba(255, 255, 255, 0.15);
   border-radius: 9px;
   color: white;
@@ -5420,11 +5410,7 @@ body[data-theme="dark"] .hub-search-result-copy strong {
   }
 
   .year-select {
-    padding: 0 28px 0 8px;
-  }
-
-  .year-select-chevron {
-    right: 8px;
+    padding-left: 8px;
   }
 
   .year-select,
