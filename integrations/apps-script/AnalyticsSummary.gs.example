@@ -130,6 +130,9 @@ function siteSummary_(site, range, runReport, log) {
         previous: readEventCounts_(report(eventsRequest_(range.previous, site.events)), site.events)
       };
     }, null),
+    dailyVisitors: section('dailyVisitors', function () {
+      return readDaily_(report(dailyRequest_(range)), range.previous.startDate, 2 * WEBSITE_STATS.windowDays);
+    }, null),
     topPages: section('topPages', function () {
       return readTop_(report(topRequest_(range.current, 'pagePath', 'screenPageViews')), 'path', 'views');
     }, null),
@@ -194,6 +197,18 @@ function eventsRequest_(range, names) {
     dimensions: [{ name: 'eventName' }],
     metrics: [{ name: 'eventCount' }],
     dimensionFilter: withCountryExclusion_(eventFilter_(names))
+  };
+}
+
+/** One request for all 56 days, so the Hub can draw daily visitors for both periods. */
+function dailyRequest_(range) {
+  return {
+    dateRanges: [{ startDate: range.previous.startDate, endDate: range.current.endDate }],
+    dimensions: [{ name: 'date' }],
+    metrics: [{ name: 'activeUsers' }],
+    dimensionFilter: countryExclusion_(),
+    orderBys: [{ dimension: { dimensionName: 'date' } }],
+    limit: 100
   };
 }
 
@@ -273,6 +288,21 @@ function readTop_(response, labelKey, valueKey) {
   });
 }
 
+/** Daily active users as a plain list starting at startDate; days with no visits are 0. */
+function readDaily_(response, startDate, length) {
+  var values = [];
+  var base = Date.parse(startDate + 'T00:00:00Z');
+  for (var i = 0; i < length; i++) values.push(0);
+  rows_(response).forEach(function (row) {
+    var day = dimensionText_((row.dimensionValues || [])[0]);
+    var match = day.match(/^(\d{4})(\d{2})(\d{2})$/);
+    if (!match) return;
+    var index = Math.round((Date.parse(match[1] + '-' + match[2] + '-' + match[3] + 'T00:00:00Z') - base) / 86400000);
+    if (index >= 0 && index < length) values[index] = metricNumber_((row.metricValues || [])[0]);
+  });
+  return values;
+}
+
 function readChapters_(response) {
   var byName = {};
   rows_(response).forEach(function (row) {
@@ -296,7 +326,7 @@ function readChapters_(response) {
 function saveWebsiteStats_(summary, previousText) {
   var anyData = summary.sites.some(function (site) {
     return site.unavailable.length < Object.keys(site).filter(function (key) {
-      return ['totals', 'events', 'topPages', 'topSources', 'chapters', 'downloads'].indexOf(key) !== -1;
+      return ['totals', 'events', 'dailyVisitors', 'topPages', 'topSources', 'chapters', 'downloads'].indexOf(key) !== -1;
     }).length;
   });
   if (!anyData) return { status: previousText ? 'kept-previous' : 'failed', store: false };

@@ -25,6 +25,7 @@ function fakeAnalytics({ fail = () => false } = {}) {
     if (dims === "eventName") {
       return { rows: current ? [row(["sign_up"], [19]), row(["join_groupme"], [11]), row(["page_view"], [999])] : [row(["sign_up"], [14])] };
     }
+    if (dims === "date") return { rows: [row(["20261018"], [5]), row(["20261212"], [9]), row(["20261213"], [99]), row(["bad"], [1])] };
     if (dims === "pagePath") return { rows: [row(["/asme/"], [402]), row(["/asme/calendar/"], [233])] };
     if (dims === "sessionSourceMedium") return { rows: [row(["google / organic"], [196])] };
     if (dims === "customEvent:chapter_name,eventName") {
@@ -47,6 +48,15 @@ test("the report window is the last 28 full days and the 28 days before", () => 
   assert.throws(() => script.websiteStatsWindow_("12/13/2026", 28));
 });
 
+test("daily visitors are asked for across both periods in date order", () => {
+  const analytics = fakeAnalytics();
+  build(analytics);
+  const daily = analytics.calls.find(call => call.request.dimensions?.[0]?.name === "date").request;
+  assert.deepEqual(daily.dateRanges, [{ startDate: "2026-10-18", endDate: "2026-12-12" }]);
+  assert.deepEqual(daily.metrics, [{ name: "activeUsers" }]);
+  assert.deepEqual(daily.orderBys, [{ dimension: { dimensionName: "date" } }]);
+});
+
 test("every GA request reads only the two chapter properties and leaves out China and Singapore", () => {
   const analytics = fakeAnalytics();
   build(analytics);
@@ -56,7 +66,7 @@ test("every GA request reads only the two chapter properties and leaves out Chin
     const filter = request.dimensionFilter;
     assert.ok(JSON.stringify(filter) === JSON.stringify(exclusion) || filter.andGroup.expressions.some(e => JSON.stringify(e) === JSON.stringify(exclusion)), JSON.stringify(filter));
     for (const dimension of request.dimensions || []) {
-      assert.match(dimension.name, /^(?:eventName|pagePath|sessionSourceMedium|customEvent:chapter_name|customEvent:file_name)$/, "no visitor-level dimensions");
+      assert.match(dimension.name, /^(?:eventName|date|pagePath|sessionSourceMedium|customEvent:chapter_name|customEvent:file_name)$/, "no visitor-level dimensions");
     }
   }
 });
@@ -69,6 +79,10 @@ test("the summary has plain totals, event counts, top lists and Career Packet ch
   assert.deepEqual(website.totals, { current: { activeUsers: 412, engagedSessions: 268, views: 1385 }, previous: { activeUsers: 367, engagedSessions: 241, views: 1290 } });
   assert.deepEqual(website.events, { current: { sign_up: 19, join_groupme: 11 }, previous: { sign_up: 14, join_groupme: 0 } });
   assert.deepEqual(website.topPages[0], { path: "/asme/", views: 402 });
+  assert.equal(website.dailyVisitors.length, 56);
+  assert.equal(website.dailyVisitors[0], 5, "day 1 is the first day of the earlier period");
+  assert.equal(website.dailyVisitors[55], 9, "the last day is yesterday; today is ignored");
+  assert.equal(website.dailyVisitors.reduce((a, b) => a + b, 0), 14);
   assert.deepEqual(website.topSources, [{ sourceMedium: "google / organic", sessions: 196 }]);
   assert.equal(website.chapters, undefined);
   assert.deepEqual(packet.chapters, [
@@ -138,29 +152,44 @@ test("the Hub describes the numbers in plain words", () => {
   assert.match(view.excluded, /China and Singapore are left out/);
   const [website, packet] = view.sites;
   assert.equal(website.headline, "412 people visited the chapter website in the last 28 days — up 12% from the 28 days before.");
-  assert.deepEqual(website.lines.map(line => [line.label, line.value, line.change.text]), [
-    ["People who visited", "412", "up 12% from the 28 days before"],
-    ["Visits where people engaged", "268", "up 11% from the 28 days before"],
-    ["Page views", "1,385", "up 7% from the 28 days before"],
+  assert.deepEqual(website.tiles.map(t => [t.label, t.value, t.change.short, t.change.direction, t.previous]), [
+    ["People who visited", "412", "12%", "up", "367"],
+    ["Engaged visits", "268", "11%", "up", "241"],
+    ["Page views", "1,385", "7%", "up", "1,290"],
+  ]);
+  assert.deepEqual(website.actions.map(t => [t.label, t.value, t.change.text]), [
     ["Sign-up clicks", "19", "up 36% from the 28 days before"],
     ["GroupMe join clicks", "11", "about the same as the 28 days before"],
   ]);
-  assert.deepEqual(website.lists.find(list => list.title === "Where visits came from").items.slice(0, 2), [
-    { label: "Google search", value: "196 visits" },
-    { label: "Direct (typed in or bookmarked)", value: "141 visits" },
-  ]);
+  assert.equal(website.daily.points.length, 56);
+  assert.equal(website.daily.split, 28);
+  assert.deepEqual([website.daily.points[0].date, website.daily.points[0].current, website.daily.points[28].date, website.daily.points[28].current], ["2026-10-12", false, "2026-11-09", true]);
+  assert.match(website.daily.summary, /^Daily visitors over the last 56 days\. In the last 28 days the busiest day was \w{3}, \w{3} \d+ with \d+ visitors\.$/);
+  const sources = website.charts.find(chart => chart.title === "Where visits came from");
+  assert.deepEqual(sources.items.slice(0, 2).map(i => [i.label, i.display, Number(i.share.toFixed(2))]), [["Google search", "196", 1], ["Direct (typed in or bookmarked)", "141", 0.72]]);
   assert.match(packet.headline, /^96 people visited the Career Packet .* down 8%/);
-  assert.equal(packet.lines.find(line => line.label === "Chapters opened").change.text, "none in the 28 days before");
-  assert.deepEqual(packet.lists[0].items[0], { label: "Resume", value: "92 opens · 38 read" });
+  assert.equal(packet.tiles[0].change.direction, "down");
+  assert.equal(packet.actions.find(t => t.label === "Chapters opened").change.short, "New");
+  const chapters = packet.charts[0];
+  assert.deepEqual(chapters.legend, ["Opened", "Read to the end"]);
+  assert.deepEqual([chapters.items[0].label, chapters.items[0].display, chapters.items[0].note, Number(chapters.items[0].inner.toFixed(2))], ["Resume", "92", "38 read to the end (41%)", 0.41]);
   assert.equal(website.note, "");
+});
+
+test("a missing or wrong-length daily series simply leaves the chart out", () => {
+  for (const dailyVisitors of [undefined, [1, 2, 3], "x"]) {
+    const copy = structuredClone(sample);
+    copy.sites[0].dailyVisitors = dailyVisitors;
+    assert.equal(describe(copy).sites[0].daily, null);
+  }
 });
 
 test("the Hub flags old, partial, not-ready and malformed summaries", () => {
   assert.equal(describe(sample, { now: Date.parse("2026-12-20T12:00:00Z") }).stale, true);
   const partial = structuredClone(sample);
-  Object.assign(partial.sites[1], { chapters: null, downloads: null, totals: null, unavailable: ["totals", "chapters", "downloads"] });
+  Object.assign(partial.sites[1], { chapters: null, downloads: null, totals: null, unavailable: ["totals", "dailyVisitors", "chapters", "downloads"] });
   const packet = describe(partial).sites[1];
-  assert.equal(packet.note, "Not available this week: visitor totals, chapters, downloads.");
+  assert.equal(packet.note, "Not available this week: visitor totals, daily visitors, chapters, downloads.");
   assert.match(packet.headline, /could not be read/);
   assert.equal(describe({ schemaVersion: 1, status: "not-ready" }).state, "empty");
   for (const bad of [null, [], {}, { schemaVersion: 2 }, { schemaVersion: 1, status: "ok", sites: [] }]) {

@@ -1,6 +1,6 @@
 # Website stats — weekly Google Analytics summary
 
-The Hub's **Website stats** panel (Operations section) shows the chapter website and Career Packet numbers in plain words: visitors, engaged visits, page views, sign-up and GroupMe clicks, top pages, where visits came from, and Career Packet chapters and downloads. It compares the last 28 full days with the 28 days before, and links to the full [Looker Studio report](https://datastudio.google.com/u/1/reporting/96276687-ee30-4774-aeba-727ecb845597).
+The Hub's **Website stats** panel (Operations section) shows the chapter website and Career Packet numbers in plain words: number tiles for visitors, engaged visits, page views, and sign-up and GroupMe clicks (each with its change), a daily-visitors line chart, and bar charts for where visits came from, top pages, and Career Packet chapters and downloads. It compares the last 28 full days with the 28 days before, and links to the full [Looker Studio report](https://datastudio.google.com/u/1/reporting/96276687-ee30-4774-aeba-727ecb845597).
 
 The numbers come from a small Apps Script project owned by the **chapter Google account** (the one that owns Google Analytics), not anyone's personal account:
 
@@ -56,7 +56,7 @@ If every section fails in a run (for example the chapter account lost access to 
 `refreshWebsiteStats` saves one JSON object (schema version 1). [data/website-stats-sample.json](../../data/website-stats-sample.json) shows its exact shape:
 
 - `generatedAt`, `window.current` / `window.previous` (dates), `excludedCountries`, `reportUrl`
-- For each site: `totals` (`activeUsers`, `engagedSessions`, `views`) and `events` counts for both periods; `topPages` (by views) and `topSources` (session source / medium) for the current period
+- For each site: `totals` (`activeUsers`, `engagedSessions`, `views`) and `events` counts for both periods; `dailyVisitors` (56 daily active-user counts, oldest first, starting at `window.previous.startDate`); `topPages` (by views) and `topSources` (session source / medium) for the current period
 - Career Packet only: `chapters` (`view_chapter` opens and `chapter_read` reads by `chapter_name`, top 10) and `downloads` (`download_resource` by `file_name`, top 5)
 - `unavailable`: names of sections that failed in that run
 

@@ -30,8 +30,21 @@ test("without a web app address the panel says so and can preview the sample", a
   await expect(panel).toContainText("Sample numbers, not real data");
   await expect(panel).toContainText("412 people visited the chapter website in the last 28 days — up 12% from the 28 days before.");
   await expect(panel.getByRole("region", { name: "Career Packet" })).toContainText("Chapters opened");
-  await panel.getByText("Most-downloaded files").click();
-  await expect(panel).toContainText("resume-template.docx");
+  await expect(panel.getByRole("region", { name: "Career Packet" })).toContainText("resume-template.docx");
+  await expect(panel.getByRole("region", { name: "Chapter website" }).locator(".website-stats-tile").first()).toContainText("People who visited412▲12%vs 367");
+
+  // The daily chart reads out each day by keyboard, and its table view lists the same numbers.
+  const chart = page.locator("#website-stats-website-daily");
+  await chart.focus();
+  await page.keyboard.press("End");
+  const last = sample.sites[0].dailyVisitors.at(-1);
+  await expect(chart.locator(".website-stats-tooltip")).toHaveText(`${last} visitorsSun, Dec 6 · last 28 days`);
+  await page.keyboard.press("Home");
+  await expect(chart.locator(".website-stats-tooltip")).toContainText("Mon, Oct 12 · 28 days before");
+  await chart.hover({ position: { x: 10, y: 60 } });
+  await expect(chart.locator(".website-stats-tooltip")).toBeVisible();
+  await panel.getByRole("region", { name: "Chapter website" }).getByText("Show daily numbers").click();
+  await expect(panel.getByRole("region", { name: "Chapter website" }).locator("table tbody tr")).toHaveCount(56);
   await expectAccessible(page);
 });
 

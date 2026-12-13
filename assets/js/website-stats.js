@@ -3,8 +3,11 @@
   const day = 86400000;
   const staleAfterDays = 9; // weekly refresh plus two days of slack
   const serviceUrlPattern = /^https:\/\/script\.google\.com\/macros\/s\/[A-Za-z0-9_-]+\/exec$/;
+  const svgNs = "http://www.w3.org/2000/svg";
   const numberFormat = new Intl.NumberFormat("en-US");
   const dateFormat = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" });
+  const shortDate = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
+  const weekdayDate = new Intl.DateTimeFormat("en-US", { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" });
   const eventLabels = {
     sign_up: "Sign-up clicks",
     join_groupme: "GroupMe join clicks",
@@ -24,80 +27,113 @@
   const formatCount = value => (count(value) === null ? "—" : numberFormat.format(count(value)));
   const plural = (value, one, many) => `${formatCount(value)} ${count(value) === 1 ? one : many}`;
   const validDay = value => typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value) && Number.isFinite(Date.parse(`${value}T00:00:00Z`));
-  const formatDay = value => dateFormat.format(new Date(`${value}T00:00:00Z`));
+  const dayValue = value => new Date(`${value}T00:00:00Z`);
+  const formatDay = value => dateFormat.format(dayValue(value));
 
   function change(current, previous) {
     const now = count(current), before = count(previous);
-    if (now === null || before === null) return { text: "", direction: "none" };
-    if (before === 0) return now === 0 ? { text: "none in either period", direction: "same" } : { text: "none in the 28 days before", direction: "up" };
+    if (now === null || before === null) return { text: "", short: "", direction: "none" };
+    if (before === 0) {
+      return now === 0
+        ? { text: "none in either period", short: "None either period", direction: "same" }
+        : { text: "none in the 28 days before", short: "New", direction: "up" };
+    }
     const percent = Math.round(((now - before) / before) * 100);
-    if (percent === 0) return { text: "about the same as the 28 days before", direction: "same" };
+    if (percent === 0) return { text: "about the same as the 28 days before", short: "No change", direction: "same" };
     return percent > 0
-      ? { text: `up ${percent}% from the 28 days before`, direction: "up" }
-      : { text: `down ${Math.abs(percent)}% from the 28 days before`, direction: "down" };
+      ? { text: `up ${percent}% from the 28 days before`, short: `${percent}%`, direction: "up" }
+      : { text: `down ${Math.abs(percent)}% from the 28 days before`, short: `${Math.abs(percent)}%`, direction: "down" };
   }
 
-  function line(label, current, previous) {
-    return { label, value: formatCount(current), change: change(current, previous) };
+  function stat(label, current, previous) {
+    return { label, value: formatCount(current), change: change(current, previous), previous: formatCount(previous) };
   }
 
-  function list(title, items, empty) {
-    return { title, items, empty };
+  function bars(title, items, empty, extra = {}) {
+    const max = Math.max(0, ...items.map(item => count(item.value) || 0));
+    return { title, empty, ...extra, items: items.map(item => ({ ...item, share: max ? (count(item.value) || 0) / max : 0 })) };
   }
 
-  function describeSite(site) {
+  function daily(site, window) {
+    const values = site.dailyVisitors;
+    const start = window?.previous?.startDate;
+    const days = Number.isInteger(window?.days) ? window.days : 28;
+    if (!Array.isArray(values) || values.length !== days * 2 || !validDay(start)) return null;
+    const first = dayValue(start).getTime();
+    const points = values.map((value, index) => {
+      const date = new Date(first + index * day);
+      return { date: date.toISOString().slice(0, 10), label: weekdayDate.format(date), value: count(value) ?? 0, current: index >= days };
+    });
+    const current = points.slice(days);
+    const busiest = current.reduce((best, point) => (point.value > best.value ? point : best), current[0]);
+    return {
+      points,
+      split: days,
+      max: Math.max(0, ...points.map(point => point.value)),
+      summary: `Daily visitors over the last 56 days. In the last 28 days the busiest day was ${busiest.label} with ${plural(busiest.value, "visitor", "visitors")}.`,
+    };
+  }
+
+  function describeSite(site, window) {
     const unavailable = new Set(Array.isArray(site.unavailable) ? site.unavailable : []);
     const totals = site.totals && typeof site.totals === "object" ? site.totals : null;
     const name = siteNames[site.id] || String(site.label || "this site");
-    const lines = [];
+    const tiles = [];
     let headline = `Visitor numbers for ${name} could not be read this week.`;
     if (totals?.current) {
       const visitors = totals.current.activeUsers;
       const trend = change(visitors, totals.previous?.activeUsers);
       headline = `${plural(visitors, "person", "people")} visited ${name} in the last 28 days${trend.text ? ` — ${trend.text}` : ""}.`;
-      lines.push(
-        line("People who visited", visitors, totals.previous?.activeUsers),
-        line("Visits where people engaged", totals.current.engagedSessions, totals.previous?.engagedSessions),
-        line("Page views", totals.current.views, totals.previous?.views),
+      tiles.push(
+        stat("People who visited", visitors, totals.previous?.activeUsers),
+        stat("Engaged visits", totals.current.engagedSessions, totals.previous?.engagedSessions),
+        stat("Page views", totals.current.views, totals.previous?.views),
       );
     }
+    const actions = [];
     const events = site.events?.current;
     if (events && typeof events === "object") {
-      for (const [key, value] of Object.entries(events)) {
-        lines.push(line(eventLabels[key] || key, value, site.events.previous?.[key]));
-      }
+      for (const [key, value] of Object.entries(events)) actions.push(stat(eventLabels[key] || key, value, site.events.previous?.[key]));
     }
-    const lists = [];
+    const charts = [];
     if (Array.isArray(site.chapters)) {
-      lists.push(list("Career Packet chapters", site.chapters.map(item => ({
-        label: String(item.name || "(not set)"),
-        value: `${plural(item.views, "open", "opens")} · ${formatCount(item.reads)} read`,
-      })), "No chapter activity recorded yet."));
+      charts.push(bars("Career Packet chapters", site.chapters.map(item => {
+        const opened = count(item.views) || 0, read = count(item.reads) || 0;
+        return {
+          label: String(item.name || "(not set)"),
+          value: opened,
+          display: formatCount(opened),
+          inner: opened ? Math.min(1, read / opened) : 0,
+          note: `${formatCount(read)} read to the end${opened ? ` (${Math.round(Math.min(1, read / opened) * 100)}%)` : ""}`,
+        };
+      }), "No chapter activity recorded yet.", { legend: ["Opened", "Read to the end"] }));
     }
     if (Array.isArray(site.downloads)) {
-      lists.push(list("Most-downloaded files", site.downloads.map(item => ({
-        label: String(item.file || "(not set)"), value: plural(item.count, "download", "downloads"),
+      charts.push(bars("Most-downloaded files", site.downloads.map(item => ({
+        label: String(item.file || "(not set)"), value: count(item.count) || 0, display: formatCount(item.count),
       })), "No downloads recorded yet."));
     }
-    if (Array.isArray(site.topPages)) {
-      lists.push(list("Most-viewed pages", site.topPages.map(item => ({
-        label: String(item.path || "(not set)"), value: plural(item.views, "view", "views"),
-      })), "No page views recorded."));
-    }
     if (Array.isArray(site.topSources)) {
-      lists.push(list("Where visits came from", site.topSources.map(item => ({
+      charts.push(bars("Where visits came from", site.topSources.map(item => ({
         label: sourceNames[item.sourceMedium] || String(item.sourceMedium || "(not set)"),
-        value: plural(item.sessions, "visit", "visits"),
-      })), "No visits recorded."));
+        value: count(item.sessions) || 0, display: formatCount(item.sessions),
+      })), "No visits recorded.", { unit: "visits" }));
     }
-    const missingNames = { totals: "visitor totals", events: "button clicks", topPages: "top pages", topSources: "visit sources", chapters: "chapters", downloads: "downloads" };
+    if (Array.isArray(site.topPages)) {
+      charts.push(bars("Most-viewed pages", site.topPages.map(item => ({
+        label: String(item.path || "(not set)"), value: count(item.views) || 0, display: formatCount(item.views),
+      })), "No page views recorded.", { unit: "views" }));
+    }
+    const missingNames = { totals: "visitor totals", events: "button clicks", dailyVisitors: "daily visitors", topPages: "top pages", topSources: "visit sources", chapters: "chapters", downloads: "downloads" };
     const missing = [...unavailable].map(key => missingNames[key] || key);
     return {
       id: String(site.id || ""),
       label: String(site.label || "Site"),
       headline,
-      lines,
-      lists,
+      tiles,
+      actions,
+      daily: daily(site, window),
+      charts,
       note: missing.length ? `Not available this week: ${missing.join(", ")}.` : "",
     };
   }
@@ -125,15 +161,201 @@
         ? `${formatDay(current.startDate)} – ${formatDay(current.endDate)}${validDay(previous?.startDate) && validDay(previous?.endDate) ? `, compared with ${formatDay(previous.startDate)} – ${formatDay(previous.endDate)}` : ""}`
         : "Last 28 days",
       excluded: countries.length ? `Visits from ${countries.join(" and ")} are left out because they are almost all bots.` : "",
-      sites: summary.sites.filter(site => site && typeof site === "object").map(describeSite),
+      sites: summary.sites.filter(site => site && typeof site === "object").map(site => describeSite(site, summary.window)),
     };
   }
+
+  // ---- Rendering --------------------------------------------------------
 
   function element(doc, tag, className, text) {
     const node = doc.createElement(tag);
     if (className) node.className = className;
     if (text !== undefined) node.textContent = text;
     return node;
+  }
+
+  function svg(doc, tag, attributes = {}) {
+    const node = doc.createElementNS(svgNs, tag);
+    for (const [key, value] of Object.entries(attributes)) node.setAttribute(key, String(value));
+    return node;
+  }
+
+  function renderTile(doc, tile, small = false) {
+    const node = element(doc, "div", `website-stats-tile${small ? " is-small" : ""}`);
+    node.append(element(doc, "span", "website-stats-tile-label", tile.label), element(doc, "strong", "website-stats-tile-value", tile.value));
+    if (tile.change.short) {
+      const delta = element(doc, "span", `website-stats-delta is-${tile.change.direction}`);
+      const arrow = { up: "▲", down: "▼" }[tile.change.direction];
+      if (arrow) delta.append(element(doc, "span", "website-stats-delta-arrow", arrow));
+      delta.append(doc.createTextNode(tile.change.short));
+      delta.setAttribute("aria-label", tile.change.text);
+      const context = element(doc, "span", "website-stats-delta-context", `vs ${tile.previous}`);
+      context.setAttribute("aria-hidden", "true");
+      node.append(element(doc, "span", "website-stats-tile-change"));
+      node.lastChild.append(delta, context);
+    }
+    return node;
+  }
+
+  function niceMax(value) {
+    if (value <= 4) return 4;
+    const magnitude = 10 ** Math.floor(Math.log10(value));
+    const step = [1, 2, 2.5, 5, 10].map(n => n * magnitude).find(n => value <= n * 2) || magnitude * 10;
+    return step * 2;
+  }
+
+  function renderDaily(doc, chart, id) {
+    const height = 168, left = 30, right = 10, top = 22, bottom = 22;
+    const plotH = height - top - bottom;
+    const max = niceMax(chart.max);
+    const last = chart.points.length - 1;
+    const y = value => top + plotH - (value / max) * plotH;
+    const figure = element(doc, "figure", "website-stats-daily");
+    const caption = element(doc, "figcaption", "website-stats-chart-title", "Daily visitors");
+    const frame = element(doc, "div", "website-stats-daily-frame");
+    frame.tabIndex = 0;
+    frame.setAttribute("role", "img");
+    frame.setAttribute("aria-label", `${chart.summary} Use the left and right arrow keys to read each day.`);
+    const tooltip = element(doc, "div", "website-stats-tooltip");
+    tooltip.hidden = true;
+    // Drawn at the frame's real width so the 10px labels stay 10px on a phone.
+    let width = 0, plot = null, crosshair = null, marker = null, x = () => 0, active = null;
+    const draw = nextWidth => {
+      width = nextWidth;
+      const plotW = width - left - right;
+      x = index => left + (index / last) * plotW;
+      const next = svg(doc, "svg", { viewBox: `0 0 ${width} ${height}`, "aria-hidden": "true", focusable: "false" });
+      const splitX = (x(chart.split - 1) + x(chart.split)) / 2;
+      next.append(svg(doc, "rect", { class: "website-stats-band", x: left, y: top, width: splitX - left, height: plotH }));
+      for (const tick of [0, max / 2, max]) {
+        next.append(svg(doc, "line", { class: "website-stats-grid", x1: left, x2: width - right, y1: y(tick), y2: y(tick) }));
+        const label = svg(doc, "text", { class: "website-stats-axis", x: left - 6, y: y(tick) + 3, "text-anchor": "end" });
+        label.textContent = numberFormat.format(tick);
+        next.append(label);
+      }
+      const region = (text, at, anchor) => {
+        const node = svg(doc, "text", { class: "website-stats-region", x: at, y: top - 8, "text-anchor": anchor });
+        node.textContent = text;
+        next.append(node);
+      };
+      region("28 days before", left + 2, "start");
+      region("Last 28 days", width - right, "end");
+      const path = chart.points.map((point, index) => `${index ? "L" : "M"}${x(index).toFixed(1)},${y(point.value).toFixed(1)}`).join("");
+      next.append(svg(doc, "path", { class: "website-stats-area", d: `${path}L${x(last).toFixed(1)},${y(0)}L${left},${y(0)}Z` }));
+      next.append(svg(doc, "path", { class: "website-stats-line", d: path }));
+      for (const index of [0, chart.split, last]) {
+        const label = svg(doc, "text", { class: "website-stats-axis", x: x(index), y: height - 6, "text-anchor": index === 0 ? "start" : index === last ? "end" : "middle" });
+        label.textContent = shortDate.format(dayValue(chart.points[index].date));
+        next.append(label);
+      }
+      crosshair = svg(doc, "line", { class: "website-stats-crosshair", y1: top, y2: top + plotH, visibility: "hidden" });
+      marker = svg(doc, "circle", { class: "website-stats-marker", r: 4, cx: x(last), cy: y(chart.points[last].value) });
+      next.append(crosshair, marker);
+      if (plot) plot.replaceWith(next);
+      plot = next;
+      if (active !== null) show(active);
+    };
+    const show = index => {
+      active = Math.max(0, Math.min(last, index));
+      const point = chart.points[active];
+      crosshair.setAttribute("x1", x(active));
+      crosshair.setAttribute("x2", x(active));
+      crosshair.setAttribute("visibility", "visible");
+      marker.setAttribute("cx", x(active));
+      marker.setAttribute("cy", y(point.value));
+      tooltip.replaceChildren(element(doc, "strong", "", plural(point.value, "visitor", "visitors")), element(doc, "span", "", `${point.label} · ${point.current ? "last 28 days" : "28 days before"}`));
+      tooltip.hidden = false;
+      const share = x(active) / width;
+      tooltip.style.left = `${share * 100}%`;
+      tooltip.style.transform = `translateX(${share > 0.7 ? "-100%" : share < 0.3 ? "0" : "-50%"})`;
+    };
+    const hide = () => {
+      active = null;
+      tooltip.hidden = true;
+      crosshair.setAttribute("visibility", "hidden");
+      marker.setAttribute("cx", x(last));
+      marker.setAttribute("cy", y(chart.points[last].value));
+    };
+    draw(400);
+    frame.addEventListener("pointermove", event => {
+      const box = plot.getBoundingClientRect();
+      if (!box.width) return;
+      const vx = ((event.clientX - box.left) / box.width) * width;
+      show(Math.round(((vx - left) / (width - left - right)) * last));
+    });
+    frame.addEventListener("pointerleave", hide);
+    frame.addEventListener("blur", hide);
+    frame.addEventListener("keydown", event => {
+      const step = { ArrowLeft: -1, ArrowRight: 1, Home: -Infinity, End: Infinity }[event.key];
+      if (step === undefined) return;
+      event.preventDefault();
+      show(step === -Infinity ? 0 : step === Infinity ? last : (active ?? last + (step < 0 ? 1 : -1)) + step);
+    });
+    if (typeof root.ResizeObserver === "function") {
+      new root.ResizeObserver(([entry]) => {
+        const measured = Math.round(entry.contentRect.width);
+        if (measured >= 200 && Math.abs(measured - width) > 8) draw(measured);
+      }).observe(frame);
+    }
+    frame.append(plot, tooltip);
+    const table = element(doc, "details", "website-stats-table");
+    table.append(element(doc, "summary", "", "Show daily numbers"));
+    const grid = element(doc, "table");
+    const head = element(doc, "tr");
+    head.append(element(doc, "th", "", "Day"), element(doc, "th", "", "Visitors"));
+    grid.append(element(doc, "thead"));
+    grid.firstChild.append(head);
+    const body = element(doc, "tbody");
+    for (const point of [...chart.points].reverse()) {
+      const row = element(doc, "tr");
+      row.append(element(doc, "td", "", point.label), element(doc, "td", "", formatCount(point.value)));
+      body.append(row);
+    }
+    grid.append(body);
+    table.append(grid);
+    frame.id = `${id}-daily`;
+    figure.append(caption, frame, table);
+    return figure;
+  }
+
+  function renderBars(doc, chart) {
+    const group = element(doc, "figure", "website-stats-bars");
+    group.append(element(doc, "figcaption", "website-stats-chart-title", chart.title));
+    if (chart.legend) {
+      const legend = element(doc, "div", "website-stats-legend");
+      chart.legend.forEach((name, index) => {
+        const item = element(doc, "span");
+        item.append(element(doc, "span", `website-stats-swatch${index ? " is-inner" : ""}`), doc.createTextNode(name));
+        legend.append(item);
+      });
+      group.append(legend);
+    }
+    if (!chart.items.length) {
+      group.append(element(doc, "p", "website-stats-empty", chart.empty));
+      return group;
+    }
+    const list = element(doc, "ol", "website-stats-bar-list");
+    for (const item of chart.items) {
+      const row = element(doc, "li", "website-stats-bar-row");
+      const label = element(doc, "span", "website-stats-bar-label", item.label);
+      if (item.note) label.append(element(doc, "small", "", item.note));
+      const track = element(doc, "span", "website-stats-bar-track");
+      track.setAttribute("aria-hidden", "true");
+      const bar = element(doc, "span", `website-stats-bar${item.inner !== undefined ? " is-outer" : ""}`);
+      bar.style.width = `${Math.max(item.value ? 1.5 : 0, item.share * 100)}%`;
+      if (item.inner !== undefined && item.inner > 0) {
+        const inner = element(doc, "span", "website-stats-bar-inner");
+        inner.style.width = `${item.inner * 100}%`;
+        bar.append(inner);
+      }
+      track.append(bar);
+      const value = element(doc, "span", "website-stats-bar-value", item.display);
+      if (chart.unit) value.setAttribute("aria-label", `${item.display} ${chart.unit}`);
+      row.append(label, track, value);
+      list.append(row);
+    }
+    group.append(list);
+    return group;
   }
 
   function render(container, view, { reportUrl = "", onSample = null } = {}) {
@@ -163,34 +385,23 @@
         const heading = element(doc, "h3", "", site.label);
         heading.id = headingId;
         card.append(heading, element(doc, "p", "website-stats-headline", site.headline));
-        if (site.lines.length) {
-          const stats = element(doc, "dl", "website-stats-lines");
-          for (const item of site.lines) {
-            const row = element(doc, "div", `website-stats-line is-${item.change.direction}`);
-            const value = element(doc, "dd");
-            value.append(element(doc, "strong", "", item.value));
-            if (item.change.text) value.append(element(doc, "span", "", item.change.text));
-            row.append(element(doc, "dt", "", item.label), value);
-            stats.append(row);
-          }
-          card.append(stats);
+        const layout = element(doc, "div", "website-stats-site-layout");
+        const main = element(doc, "div", "website-stats-site-main");
+        const side = element(doc, "div", "website-stats-site-side");
+        if (site.tiles.length) {
+          const tiles = element(doc, "div", "website-stats-tiles");
+          tiles.append(...site.tiles.map(tile => renderTile(doc, tile)));
+          main.append(tiles);
         }
-        for (const group of site.lists) {
-          const details = element(doc, "details", "website-stats-list");
-          details.append(element(doc, "summary", "", group.title));
-          if (group.items.length) {
-            const ol = element(doc, "ol");
-            for (const item of group.items) {
-              const li = element(doc, "li");
-              li.append(element(doc, "span", "website-stats-item-label", item.label), element(doc, "span", "website-stats-item-value", item.value));
-              ol.append(li);
-            }
-            details.append(ol);
-          } else {
-            details.append(element(doc, "p", "", group.empty));
-          }
-          card.append(details);
+        if (site.daily) main.append(renderDaily(doc, site.daily, `website-stats-${site.id || "site"}`));
+        if (site.actions.length) {
+          const actions = element(doc, "div", "website-stats-tiles is-actions");
+          actions.append(...site.actions.map(tile => renderTile(doc, tile, true)));
+          main.append(actions);
         }
+        for (const chart of site.charts) side.append(renderBars(doc, chart));
+        layout.append(main, side);
+        card.append(layout);
         if (site.note) card.append(element(doc, "p", "website-stats-note", site.note));
         grid.append(card);
       }
