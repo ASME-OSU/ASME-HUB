@@ -17,7 +17,7 @@ async function useServiceUrl(context, url) {
 
 test.beforeEach(async ({ page, context, baseURL }) => {
   await context.route("**/*", route => (new URL(route.request().url()).origin === baseURL ? route.continue() : route.abort()));
-  await page.clock.setFixedTime(new Date("2026-12-10T15:00:00Z"));
+  await page.clock.setFixedTime(new Date("2026-12-08T15:00:00Z"));
   await page.addInitScript(() => sessionStorage.setItem("asmeHubUnlockedUntil", String(Date.now() + 3600000)));
 });
 
@@ -91,12 +91,12 @@ test("a connected web app summary renders, and an old one is flagged", async ({ 
   const panel = page.locator("#website-stats");
   await expect(panel).toContainText("Updated Dec 7, 2026");
   await expect(panel).toContainText("Visits from China and Singapore are left out");
-  await expect(panel).not.toContainText("more than a week old");
+  await expect(panel).not.toContainText("more than three days old");
   await expectAccessible(page);
 
   summary = { ...summary, generatedAt: "2026-11-20T11:00:00.000Z" };
   await page.reload();
-  await expect(panel).toContainText("These numbers are more than a week old");
+  await expect(panel).toContainText("These numbers are more than three days old");
 });
 
 test("an unreachable web app shows a plain error and keeps the report link", async ({ page, context }) => {

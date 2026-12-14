@@ -1,7 +1,7 @@
 /**
- * ASME Website stats: a weekly Google Analytics summary for the Officer Hub.
+ * ASME Website stats: a daily Google Analytics summary for the Officer Hub.
  *
- * Runs as the chapter Google account that owns both GA4 properties. A weekly
+ * Runs as the chapter Google account that owns both GA4 properties. A daily
  * time trigger calls refreshWebsiteStats(), which asks the GA4 Data API for the
  * last 28 days and the 28 days before, and saves one small JSON summary in this
  * project's Script Properties. The web app's doGet() only returns that saved
@@ -42,7 +42,7 @@ var WEBSITE_STATS = {
   maxStoredLength: 8500
 };
 
-/** Weekly trigger entry point. Also safe to run by hand from the editor. */
+/** Daily trigger entry point. Also safe to run by hand from the editor. */
 function refreshWebsiteStats() {
   var store = PropertiesService.getScriptProperties();
   var summary = buildWebsiteStats_(analyticsRunReport_, {
@@ -63,15 +63,18 @@ function doGet() {
     .setMimeType(ContentService.MimeType.JSON);
 }
 
-/** Run once by hand: replaces any old weekly trigger, then builds the first summary. */
-function installWeeklyTrigger() {
+/**
+ * Run once by hand: replaces any old trigger (daily or the earlier weekly one), then
+ * builds the first summary. Daily is as fresh as it gets: the window ends yesterday and
+ * Google needs about a day to finish processing visits.
+ */
+function installDailyTrigger() {
   ScriptApp.getProjectTriggers().forEach(function (trigger) {
     if (trigger.getHandlerFunction() === 'refreshWebsiteStats') ScriptApp.deleteTrigger(trigger);
   });
   ScriptApp.newTrigger('refreshWebsiteStats')
     .timeBased()
-    .everyWeeks(1)
-    .onWeekDay(ScriptApp.WeekDay.MONDAY)
+    .everyDays(1)
     .atHour(6)
     .create();
   return refreshWebsiteStats();

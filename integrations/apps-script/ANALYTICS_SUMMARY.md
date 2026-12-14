@@ -1,10 +1,10 @@
-# Website stats — weekly Google Analytics summary
+# Website stats — daily Google Analytics summary
 
 The Hub's **Website stats** panel (Operations section) shows the chapter website and Career Packet numbers in plain words: number tiles for visitors, engaged visits, page views, and sign-up and GroupMe clicks (each with its change), a daily-visitors line chart, and bar charts for where visits came from, top pages, and Career Packet chapters and downloads. It compares the last 28 full days with the 28 days before, and links to the full [Looker Studio report](https://datastudio.google.com/u/1/reporting/96276687-ee30-4774-aeba-727ecb845597).
 
 The numbers come from a small Apps Script project owned by the **chapter Google account** (the one that owns Google Analytics), not anyone's personal account:
 
-- A **weekly trigger** (Mondays around 6 a.m. Eastern) runs `refreshWebsiteStats`, which asks the GA4 Data API for properties `555461601` (WordPress website) and `555245811` (Career Packet) and saves one small JSON summary in the project's Script Properties.
+- A **daily trigger** (around 6 a.m. Eastern) runs `refreshWebsiteStats`, which asks the GA4 Data API for properties `555461601` (WordPress website) and `555245811` (Career Packet) and saves one small JSON summary in the project's Script Properties.
 - The project is deployed as a **web app**. Its `doGet` only returns that saved summary. Opening the Hub never triggers an Analytics request.
 - Visits from **China and Singapore** are left out of every number. About 60% of raw users came from there and behaved like bots.
 - Only the **live sites** count: `org.osu.edu` for the website and `asme-osu.github.io` for the Career Packet. Copies running on someone's own computer (`localhost`, `127.0.0.1`), such as automated test runs, are left out. In December 2026 those test runs were about 99% of the Career Packet's raw traffic.
@@ -19,15 +19,15 @@ The web app is set to **Anyone** so the Hub (a static GitHub Pages site) can rea
 
 Do these steps yourself while signed in to the chapter Google account. Nobody else (and no tool) should type the chapter password for you.
 
-1. **Check the Career Packet custom dimensions.** In Google Analytics, open the Career Packet property → Admin → Custom definitions. Make sure there are two **event-scoped** custom dimensions with the event parameters `chapter_name` and `file_name`. If they are missing, create them (the dimension name can be anything; the **event parameter** must match exactly). Without them, the Career Packet chapters and downloads lists show "Not available this week" while everything else still works. New dimensions only collect data from the day they are created.
+1. **Check the Career Packet custom dimensions.** In Google Analytics, open the Career Packet property → Admin → Custom definitions. Make sure there are two **event-scoped** custom dimensions with the event parameters `chapter_name` and `file_name`. If they are missing, create them (the dimension name can be anything; the **event parameter** must match exactly). Without them, the Career Packet chapters and downloads lists show "Not available right now" while everything else still works. New dimensions only collect data from the day they are created.
 2. **Create the script.** Go to [script.google.com](https://script.google.com/) → **New project**. Name it `ASME Website Stats`.
 3. **Paste the code.** Replace everything in `Code.gs` with [AnalyticsSummary.gs.example](AnalyticsSummary.gs.example).
 4. **Paste the manifest.** Project Settings (gear icon) → tick **Show "appsscript.json" manifest file in editor**. Back in the Editor, open `appsscript.json` and replace it with [AnalyticsSummary.appsscript.json.example](AnalyticsSummary.appsscript.json.example). This turns on the **Google Analytics Data API** advanced service (`AnalyticsData`, v1beta) and asks only for read-only Analytics access and permission to run on a schedule.
-5. **Authorize and install the weekly trigger.** Save. In the function menu at the top choose `installWeeklyTrigger` → **Run**. Google asks you to review permissions; continue as the chapter account and allow:
+5. **Authorize and install the daily trigger.** Save. In the function menu at the top choose `installDailyTrigger` → **Run**. Google asks you to review permissions; continue as the chapter account and allow:
    - *See and download your Google Analytics data*
    - *Allow this application to run when you are not present*
 
-   If Google shows "Google hasn't verified this app", choose **Advanced → Go to ASME Website Stats** (it is your own script). The run creates the Monday trigger and builds the first summary. The Execution log should end with `"status":"saved"`.
+   If Google shows "Google hasn't verified this app", choose **Advanced → Go to ASME Website Stats** (it is your own script). The run creates the daily trigger and builds the first summary. The Execution log should end with `"status":"saved"`.
 6. **Deploy the web app.** **Deploy → New deployment** → type **Web app**. Description `Website stats`; **Execute as: Me**; **Who has access: Anyone**. Deploy and copy the **Web app URL** (it ends in `/exec`).
 7. **Connect the Hub.** In this repository, open `assets/js/config.js`, find `websiteStats`, and paste the URL into `url: ""`. Commit and open a pull request as usual. After it merges and GitHub Pages redeploys, the panel shows real numbers.
 
@@ -37,17 +37,18 @@ To check the web app by hand, open the `/exec` URL in a private browser window. 
 
 - Edit the code in the Apps Script editor, then **Deploy → Manage deployments → (pencil) → Version: New version → Deploy**. Keep the same deployment so the `/exec` URL doesn't change.
 - Run `refreshWebsiteStats` by hand any time to update the numbers now.
-- Running `installWeeklyTrigger` again is safe: it removes the old weekly trigger before adding one.
-- To stop the weekly updates, open **Triggers** (clock icon) and delete the `refreshWebsiteStats` trigger, or archive the deployment under **Manage deployments**.
+- Running `installDailyTrigger` again is safe: it removes any old trigger (including the earlier weekly one) before adding the daily one.
+- Why not more often than daily: the summary covers full days ending yesterday, and Google needs about a day to finish processing visits, so extra runs would repeat the same numbers. Each run is about 16 small Data API requests, far under the free quota, and never touches the websites themselves.
+- To stop the daily updates, open **Triggers** (clock icon) and delete the `refreshWebsiteStats` trigger, or archive the deployment under **Manage deployments**.
 
 ## When something looks wrong
 
 | What you see in the Hub | What it means / what to do |
 | --- | --- |
 | "Website stats aren't connected yet" | `websiteStats.url` in `config.js` is empty. Finish step 7. |
-| "The stats script is connected, but its first weekly run hasn't finished yet" | The web app works but nothing has been saved yet. Run `refreshWebsiteStats` in the editor. |
-| "These numbers are more than a week old" | The Monday trigger stopped or failed. Open the script's **Executions** page to see the error. Most often the chapter account lost Analytics access or the authorization expired; run `installWeeklyTrigger` again and re-authorize. |
-| "Not available this week: chapters, downloads" | Only those sections failed. The reason is in that run's Executions log, usually a missing custom dimension (step 1). |
+| "The stats script is connected, but its first daily run hasn't finished yet" | The web app works but nothing has been saved yet. Run `refreshWebsiteStats` in the editor. |
+| "These numbers are more than three days old" | The daily trigger stopped or failed. Open the script's **Executions** page to see the error. Most often the chapter account lost Analytics access or the authorization expired; run `installDailyTrigger` again and re-authorize. |
+| "Not available right now: chapters, downloads" | Only those sections failed. The reason is in that run's Executions log, usually a missing custom dimension (step 1). |
 | "Website stats couldn't be loaded right now" | The Hub couldn't reach the web app. Check that the deployment still exists and is set to **Anyone**, and that the URL in `config.js` ends in `/exec`. |
 
 If every section fails in a run (for example the chapter account lost access to Analytics), the script keeps the last good summary instead of saving zeros, and the stale warning appears a few days later.

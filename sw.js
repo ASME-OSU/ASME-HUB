@@ -1,4 +1,4 @@
-const SHELL_CACHE = "asme-hub-shell-v199";
+const SHELL_CACHE = "asme-hub-shell-v200";
 const SHELL_ASSETS = [
   "./assets/css/dark-readability.css?v=20261129p3b",
   "./assets/css/transition.css?v=20261213sel",
@@ -12,11 +12,11 @@ const SHELL_ASSETS = [
   "./assets/fonts/inter-latin.woff2",
   "./assets/icons/select-chevron.svg",
   "./assets/icons/select-chevron-light.svg",
-  "./assets/js/config.js?v=20261213live",
+  "./assets/js/config.js?v=20261214daily",
   "./assets/js/shared-resources.js?v=20260928b",
   "./assets/js/settings-readback.js?v=20261002a",
   "./assets/js/social-health.js?v=20261205windows",
-  "./assets/js/website-stats.js?v=20261213live",
+  "./assets/js/website-stats.js?v=20261214daily",
   "./assets/js/app.js?v=20261203b",
   "./assets/js/transition.js?v=20261205b",
   "./assets/js/annual-setup-api.js?v=20261201p2a",

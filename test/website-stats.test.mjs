@@ -147,7 +147,7 @@ test("the sample JSON matches what the script produces", () => {
 });
 
 test("the Hub describes the numbers in plain words", () => {
-  const view = plain(describe(sample, { now: Date.parse("2026-12-10T12:00:00Z") }));
+  const view = plain(describe(sample, { now: Date.parse("2026-12-08T12:00:00Z") }));
   assert.equal(view.state, "ready");
   assert.equal(view.sample, true);
   assert.equal(view.stale, false);
@@ -209,14 +209,43 @@ test("a missing or wrong-length daily series simply leaves the chart out", () =>
 });
 
 test("the Hub flags old, partial, not-ready and malformed summaries", () => {
-  assert.equal(describe(sample, { now: Date.parse("2026-12-20T12:00:00Z") }).stale, true);
+  // Daily updates: three days without one is flagged.
+  assert.equal(describe(sample, { now: Date.parse("2026-12-10T10:00:00Z") }).stale, false);
+  assert.equal(describe(sample, { now: Date.parse("2026-12-10T12:00:00Z") }).stale, true);
   const partial = structuredClone(sample);
   Object.assign(partial.sites[1], { chapters: null, downloads: null, totals: null, unavailable: ["totals", "dailyVisitors", "chapters", "downloads"] });
   const packet = describe(partial).sites[1];
-  assert.equal(packet.note, "Not available this week: visitor totals, daily visitors, chapters, downloads.");
+  assert.equal(packet.note, "Not available right now: visitor totals, daily visitors, chapters, downloads.");
   assert.match(packet.headline, /could not be read/);
   assert.equal(describe({ schemaVersion: 1, status: "not-ready" }).state, "empty");
   for (const bad of [null, [], {}, { schemaVersion: 2 }, { schemaVersion: 1, status: "ok", sites: [] }]) {
     assert.equal(describe(bad).state, "error");
   }
+});
+
+test("the installer replaces any old trigger with one daily run at 6 a.m.", () => {
+  const removed = [];
+  const created = [];
+  const builder = { schedule: {} };
+  const chain = {
+    timeBased() { return chain; },
+    everyDays(days) { builder.schedule.days = days; return chain; },
+    everyWeeks() { throw new Error("weekly schedule"); },
+    onWeekDay() { throw new Error("weekly schedule"); },
+    atHour(hour) { builder.schedule.hour = hour; return chain; },
+    create() { created.push({ ...builder.schedule }); },
+  };
+  const context = vm.createContext({
+    ScriptApp: {
+      getProjectTriggers: () => [{ getHandlerFunction: () => "refreshWebsiteStats" }, { getHandlerFunction: () => "somethingElse" }],
+      deleteTrigger: (trigger) => removed.push(trigger.getHandlerFunction()),
+      newTrigger: (name) => { builder.schedule = { name }; return chain; },
+    },
+  });
+  vm.runInContext(read("integrations/apps-script/AnalyticsSummary.gs.example"), context);
+  context.refreshWebsiteStats = () => "saved";
+  assert.equal(typeof context.installWeeklyTrigger, "undefined");
+  assert.equal(context.installDailyTrigger(), "saved");
+  assert.deepEqual(removed, ["refreshWebsiteStats"]);
+  assert.deepEqual(created, [{ name: "refreshWebsiteStats", days: 1, hour: 6 }]);
 });
