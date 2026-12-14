@@ -63,12 +63,6 @@
     line-height: 1.1;
     letter-spacing: -0.055em;
   }
-  body.meeting-mode .kpi-card:first-child {
-    color: white;
-    border-color: var(--navy-800);
-    background: linear-gradient(135deg, var(--navy-800), var(--navy-950));
-  }
-  body.meeting-mode .kpi-card:first-child :is(.kpi-value, .kpi-topline, p) { color: white; }
   body.meeting-mode .panel {
     grid-column: span 5;
     margin: 0;
@@ -115,14 +109,27 @@
   body.meeting-mode .goal-panel .goal-note { margin-top: 6px; font-size: var(--text-sm); text-align: center; }
   /* Same as the main page: a large donut filling the card, legend below.
      One legend column, because meeting view's card is narrower than the main page's. */
-  body.meeting-mode .event-type-layout { margin-top: 4px; gap: 18px; }
-  body.meeting-mode .event-type-layout .donut-chart { width: min(100%, 230px); height: auto; }
+  /* Event types sit wide beside the funnel: donut left, one legend column right. */
+  body.meeting-mode .event-types-panel { grid-column: span 8; }
+  body.meeting-mode .event-type-layout {
+    margin-top: 4px;
+    grid-template-columns: minmax(170px, 230px) minmax(0, 1fr);
+    align-items: center;
+    gap: 28px;
+  }
+  body.meeting-mode .event-type-layout .donut-chart { width: 100%; height: auto; }
   body.meeting-mode .event-type-layout .type-list { grid-template-columns: minmax(0, 1fr); }
+  /* The funnel has three rows, so they grow to fill the card instead of leaving it half empty. */
+  body.meeting-mode .funnel-panel { display: flex; grid-column: span 7; flex-direction: column; }
+  body.meeting-mode .funnel-list { flex: 1; align-content: space-evenly; gap: 18px; }
+  body.meeting-mode .funnel-row { gap: 10px; }
+  body.meeting-mode .funnel-label { font-size: var(--text-base); }
+  body.meeting-mode .funnel-label strong { font-size: clamp(1.6rem, 2.2vw, 2.2rem); }
+  body.meeting-mode .funnel-track { height: 16px; }
   body.meeting-mode .event-types-panel,
-  body.meeting-mode .funnel-panel,
-  body.meeting-mode .upcoming-panel { order: 1; }
+  body.meeting-mode .funnel-panel { order: 4; }
 
-  body.meeting-mode .performance-panel { display: block !important; grid-column: 1 / -1; order: 2; }
+  body.meeting-mode .performance-panel { display: block !important; grid-column: 1 / -1; order: 5; }
   /* No inner scroll box: it cut rows in half on screen. The table's own "Show all" handles length. */
   body.meeting-mode .meeting-jump-links {
     display: flex;
@@ -143,13 +150,13 @@
   }
   .meeting-jump-links a:hover { border-color: var(--scarlet); color: var(--scarlet); }
   /* Website stats: the headline numbers and daily visitors only; the detail charts stay on the main page. */
-  body.meeting-mode .website-stats-panel { grid-column: 1 / -1; order: 2; }
+  body.meeting-mode .website-stats-panel { grid-column: 1 / -1; order: 6; }
   body.meeting-mode .website-stats-panel :is(.website-stats-bars, .website-stats-more, .website-stats-report-link) { display: none !important; }
   body.meeting-mode .website-stats-tile-value { font-size: clamp(1.6rem, 2.2vw, 2.4rem); }
   body.meeting-mode .website-stats-headline { font-size: var(--text-base); }
   body.meeting-mode .budget-panel {
     grid-column: 1 / -1;
-    order: 3;
+    order: 7;
   }
   body.meeting-mode .budget-insights-grid { display: grid !important; }
   body.meeting-mode .budget-kpi-card { border-radius: 18px; }
@@ -160,18 +167,20 @@
     margin: 16px 0 0;
     padding: 0;
   }
-  body.meeting-mode .dashboard-band-finance > .dashboard-band-heading { order: 3; }
+  body.meeting-mode .dashboard-band-finance > .dashboard-band-heading { order: 7; }
   /* Priorities and System health move up beside each other, so the Operations heading has nothing to label. */
   body.meeting-mode .dashboard-band-operations > .dashboard-band-heading { display: none !important; }
   body.meeting-mode .officer-command-center,
   body.meeting-mode .command-center-grid { display: contents !important; }
   body.meeting-mode .command-center-heading,
   body.meeting-mode .command-center-grid > :not(.command-card-priorities) { display: none !important; }
-  /* What needs action comes straight after the headline numbers; charts follow. */
-  body.meeting-mode .command-card-priorities { grid-column: span 10; order: 0; }
-  body.meeting-mode .health-panel { grid-column: span 5; order: 0; align-self: stretch; }
+  /* What needs action comes straight after the headline numbers, in three similar-sized
+     cards: priorities, system health, what's coming up. Charts follow. */
+  body.meeting-mode .command-card-priorities { grid-column: span 6; order: 1; }
+  body.meeting-mode .health-panel { grid-column: span 5; order: 1; align-self: stretch; }
+  body.meeting-mode .upcoming-panel { grid-column: span 4; order: 2; }
   body.meeting-mode .trend-panel,
-  body.meeting-mode .goal-panel { order: 1; }
+  body.meeting-mode .goal-panel { order: 3; }
   body.meeting-mode .health-attention-grid,
   body.meeting-mode .healthy-systems,
   body.meeting-mode .global-quick-actions,
@@ -224,7 +233,10 @@
   body.meeting-mode .kpi-card { grid-column: span 2; }
   body.meeting-mode .panel { grid-column: span 3; }
   body.meeting-mode .funnel-panel,
-  body.meeting-mode .upcoming-panel { grid-row: auto; }
+  body.meeting-mode .upcoming-panel { grid-row: auto; grid-column: span 3; }
+  /* Funnel and upcoming share a row; event types follows at full width. */
+  body.meeting-mode .event-types-panel { grid-column: 1 / -1; order: 5; }
+  body.meeting-mode .upcoming-panel { order: 4; }
   body.meeting-mode .performance-panel,
   body.meeting-mode .budget-panel,
   body.meeting-mode .command-card-priorities,

@@ -503,7 +503,7 @@ test("the rail has distinct icons, keyboard tooltips, and a direct priorities ba
   await expect(finances).toHaveAttribute("aria-current", "location");
 });
 
-test("every drop-down shares one arrow, and meeting view fills the goal card and shows website stats", async ({ page }) => {
+test("every drop-down shares one arrow, and meeting view tiles evenly, fills the goal card and shows website stats", async ({ page }) => {
   await unlockTab(page);
   await page.setViewportSize({ width: 1440, height: 1000 });
   await page.goto("/");
@@ -525,6 +525,17 @@ test("every drop-down shares one arrow, and meeting view fills the goal card and
   });
   expect(goal.ring).toBeGreaterThanOrEqual(170);
   expect(goal.ring / goal.panel).toBeGreaterThan(0.4);
+
+  // Priorities, System health and Upcoming share the first row; funnel and event types share a later one.
+  const rows = await page.evaluate(() => Object.fromEntries(
+    ["command-card-priorities", "health-panel", "upcoming-panel", "funnel-panel", "event-types-panel"]
+      .map((name) => [name, Math.round(document.querySelector(`.${name}`).getBoundingClientRect().top)]),
+  ));
+  expect(rows["health-panel"]).toBe(rows["command-card-priorities"]);
+  expect(rows["upcoming-panel"]).toBe(rows["command-card-priorities"]);
+  expect(rows["event-types-panel"]).toBe(rows["funnel-panel"]);
+  const kpiShades = await page.locator(".kpi-card").evaluateAll((cards) => cards.map((card) => getComputedStyle(card).backgroundImage + getComputedStyle(card).backgroundColor));
+  expect(new Set(kpiShades).size, "every KPI card has the same background").toBe(1);
 
   const stats = page.locator("#website-stats");
   await expect(stats).toBeVisible();
