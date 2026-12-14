@@ -1,7 +1,7 @@
 (function (root) {
   "use strict";
   const day = 86400000;
-  const staleAfterDays = 9; // weekly refresh plus two days of slack
+  const staleAfterDays = 3; // daily refresh plus two days of slack
   const serviceUrlPattern = /^https:\/\/script\.google\.com\/macros\/s\/[A-Za-z0-9_-]+\/exec$/;
   const svgNs = "http://www.w3.org/2000/svg";
   const numberFormat = new Intl.NumberFormat("en-US");
@@ -116,7 +116,7 @@
     const totals = site.totals && typeof site.totals === "object" ? site.totals : null;
     const name = siteNames[site.id] || String(site.label || "this site");
     const tiles = [];
-    let headline = `Visitor numbers for ${name} could not be read this week.`;
+    let headline = `Visitor numbers for ${name} could not be read in the latest update.`;
     if (totals?.current) {
       const visitors = totals.current.activeUsers;
       const trend = change(visitors, totals.previous?.activeUsers);
@@ -175,7 +175,7 @@
       actions,
       daily: daily(site, window),
       charts,
-      note: missing.length ? `Not available this week: ${missing.join(", ")}.` : "",
+      note: missing.length ? `Not available right now: ${missing.join(", ")}.` : "",
     };
   }
 
@@ -184,7 +184,7 @@
       return { state: "error", message: "The website stats response wasn’t in the expected format." };
     }
     if (summary.status === "not-ready") {
-      return { state: "empty", message: "The stats script is connected, but its first weekly run hasn’t finished yet." };
+      return { state: "empty", message: "The stats script is connected, but its first daily run hasn’t finished yet." };
     }
     if (!Array.isArray(summary.sites) || !summary.sites.length) {
       return { state: "error", message: "The website stats response had no sites in it." };
@@ -426,7 +426,7 @@
       meta.append(element(doc, "strong", "", view.sample ? "Sample numbers, not real data" : view.updated), doc.createTextNode(` · ${view.period}`));
       container.append(meta);
       if (view.stale && !view.sample) {
-        container.append(element(doc, "p", "website-stats-warning", "These numbers are more than a week old. The weekly update may have stopped; check the script’s Executions log."));
+        container.append(element(doc, "p", "website-stats-warning", "These numbers are more than three days old. The daily update may have stopped; check the script’s Executions log."));
       }
       const grid = element(doc, "div", "website-stats-sites");
       for (const site of view.sites) {
@@ -501,7 +501,7 @@
     };
     const url = typeof settings.url === "string" ? settings.url.trim() : "";
     if (!url) {
-      render(container, { state: "empty", message: "Website stats aren’t connected yet. Follow integrations/apps-script/ANALYTICS_SUMMARY.md to set up the weekly script." }, { reportUrl, onSample: showSample });
+      render(container, { state: "empty", message: "Website stats aren’t connected yet. Follow integrations/apps-script/ANALYTICS_SUMMARY.md to set up the daily script." }, { reportUrl, onSample: showSample });
       return;
     }
     if (!serviceUrlPattern.test(url)) {
