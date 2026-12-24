@@ -1,6 +1,6 @@
-import { TRANSITION_OFFICER_COPY, TRANSITION_OFFICER_QUESTIONS, TRANSITION_HOW_TO_CHECK, TRANSITION_CHECKS, TRANSITION_STEPS, TRANSITION_TEST_CASES, TRANSITION_TEST_IDENTITIES } from "./transition-steps.js?v=20261204b";
-import { RESERVED_TRANSITION_START_YEAR, MAX_TRANSITION_PROGRESS_BYTES, checkApplies, createTransitionRun, progressSummary, launchEligibility, parseProgress, TRANSITION_LEGACY_STORAGE_PREFIX, emptyProgress, exportProgress, importProgress, migrateProgress, reconcileProgress, storageKey, transitionYear, transitionYearChoices, TRANSITION_STORAGE_PREFIX, TRANSITION_PREVIOUS_GUIDE_VERSIONS, validTransitionYear, TRANSITION_CHECK_STATUSES, TRANSITION_STATUSES } from "./transition-state.js?v=20261203b";
-import { ANNUAL_HANDOFF_TYPE, PRIVATE_RECORD_FIELDS, ANNUAL_LINK_FIELDS, MOCK_ANNUAL_FIELDS, annualLinkStorageKey, importAnnualLinkDraft, validateAnnualLinkDraft, reopenAnnualChecks, reviewAnnualLinkImport } from "./annual-link-draft.js?v=20261203b";
+import { TRANSITION_OFFICER_COPY, TRANSITION_OFFICER_QUESTIONS, TRANSITION_HOW_TO_CHECK, TRANSITION_CHECKS, TRANSITION_CHECK_OWNERS, TRANSITION_ACCOUNTS, TRANSITION_SWITCH_STEPS, TRANSITION_SWITCH_UNDO, TRANSITION_STEPS, TRANSITION_TEST_CASES, TRANSITION_TEST_IDENTITIES } from "./transition-steps.js?v=20261224guide";
+import { RESERVED_TRANSITION_START_YEAR, MAX_TRANSITION_PROGRESS_BYTES, checkApplies, createTransitionRun, progressSummary, launchEligibility, parseProgress, TRANSITION_LEGACY_STORAGE_PREFIX, emptyProgress, exportProgress, importProgress, migrateProgress, reconcileProgress, storageKey, transitionYear, transitionYearChoices, TRANSITION_STORAGE_PREFIX, TRANSITION_PREVIOUS_GUIDE_VERSIONS, validTransitionYear, TRANSITION_CHECK_STATUSES, TRANSITION_STATUSES } from "./transition-state.js?v=20261224guide";
+import { ANNUAL_HANDOFF_TYPE, PRIVATE_RECORD_FIELDS, ANNUAL_LINK_FIELDS, MOCK_ANNUAL_FIELDS, annualLinkStorageKey, importAnnualLinkDraft, validateAnnualLinkDraft, reopenAnnualChecks, reviewAnnualLinkImport } from "./annual-link-draft.js?v=20261224guide";
 
 import { validateAnnualReadiness, validAnnualRunKey, annualEventControlsUrl } from "./annual-readiness.js?v=20261202a1";
 
@@ -53,6 +53,8 @@ if (section) {
   const checkLabels = { not_checked: "Not yet", checking: "Checking now", passed: "Yes — checked", failed: "Needs fixing", unable: "Need help", needs_recheck: "Check again", skipped: "Does not apply — add a reason" };
   const roleLabels = { president: "President", vice_president: "Vice President", treasurer: "Treasurer", secretary: "Secretary / points", social_chair: "Social Chair", webmaster: "Webmaster", ecouncil: "E-Council Representative", advisor: "Advisor" };
   let pendingSkipId = null;
+  // False until someone picks Practice or Real handoff, or saved progress shows it.
+  let purposeChosen = false;
   const evidenceDrafts = new Map();
   const evidenceKey = id => JSON.stringify([selectedYear, selectedRunId, id]);
   let previousGuideRaw = null;
@@ -573,6 +575,7 @@ if (section) {
     renderBackups();
   }
   async function refreshBackups() {
+    if (!purposeChosen) { renderBackups(); return; }
     if (!annualSetupClient?.signedIn?.()) { renderBackups(); return; }
     const scope = backupScope();
     if (scope.loading) return;
@@ -704,6 +707,10 @@ if (section) {
       element.addEventListener("click", handler);
       return element;
     };
+    if (!purposeChosen) {
+      backupPanel.replaceChildren(heading, node("p", "transition-control-help", "First choose Practice or Real handoff in Step 1. Each has its own backups."));
+      return;
+    }
     const actions = node("div", "transition-backups-actions");
     const message = node("p", "transition-control-help", backupSignInPending ? "Finish signing in with Google." : scope.loading ? "Checking Google for backups…" : scope.message);
     message.setAttribute("role", "status");
@@ -800,6 +807,52 @@ if (section) {
   function statusOf(id) { return progress.steps[id] || "not_started"; }
   function checkOf(id) { return progress.checks[id] || "not_checked"; }
   function titleFor(check) { return progress.run.mode === "rehearsal" ? check.rehearsalTitle || check.title : check.productionTitle || check.title; }
+  function ownerFor(check) { return progress.run.mode === "production" ? roleLabels[TRANSITION_CHECK_OWNERS[check.id]] || "" : ""; }
+  // Switch-on ticks stay on this laptop. Google backups accept only checklist
+  // answers, and the finished handoff itself is one of those.
+  const switchKey = () => `${storageKey(selectedYear, selectedRunId)}:switch-on`;
+  function switchTicks() {
+    try {
+      const saved = JSON.parse(localStorage.getItem(switchKey()) || "[]");
+      return new Set(TRANSITION_SWITCH_STEPS.map(item => item.id).filter(id => Array.isArray(saved) && saved.includes(id)));
+    } catch { return new Set(); }
+  }
+  const switchRemaining = () => TRANSITION_SWITCH_STEPS.length - switchTicks().size;
+  function switchText(text) {
+    const start = Number(selectedYear.slice(0, 4));
+    return text.replaceAll("{year}", `${start}–${start + 1}`).replaceAll("{previous}", `${start - 1}–${start}`);
+  }
+  function appendSwitchOn(card) {
+    const complete = statusOf("T05") === "complete";
+    const ready = complete || launchEligibility(progress, TRANSITION_STEPS, TRANSITION_CHECKS).eligible;
+    const ticks = switchTicks();
+    const section = node("section", "transition-switch-on");
+    section.append(node("h4", "", "Switch on the new year"), node("p", "", complete ? "Done. The new year is switched on." : ready ? "Do these in order at the time you agreed. You can close the guide and come back; your ticks stay on this laptop." : "Read ahead if you like. You can tick these once every question in all five steps is done."));
+    const steps = node("ol", "transition-switch-steps");
+    for (const item of TRANSITION_SWITCH_STEPS) {
+      const row = node("li");
+      const label = node("label", "transition-start-confirmation", switchText(item.text));
+      const box = node("input"); box.type = "checkbox"; box.checked = complete || ticks.has(item.id); box.disabled = complete || !ready;
+      box.dataset.switchStep = item.id;
+      box.addEventListener("change", () => {
+        const next = switchTicks();
+        if (box.checked) next.add(item.id); else next.delete(item.id);
+        try { localStorage.setItem(switchKey(), JSON.stringify([...next])); }
+        catch { render(); say("Could not save that tick on this laptop. Free some browser storage and try again.", true); return; }
+        render();
+        list.querySelector(`[data-switch-step="${item.id}"]`)?.focus();
+      });
+      label.prepend(box); row.append(label);
+      const url = item.link && (savedAnnualLinks[item.link] || (item.link === "controlCenterUrl" ? $("transition-control-center")?.href : ""));
+      if (url) { const link = node("a", "secondary-button", `${item.label} ↗`); link.href = url; link.target = "_blank"; link.rel = "noopener noreferrer"; row.append(link); }
+      steps.append(row);
+    }
+    section.append(steps);
+    const undo = disclosure("If something looks wrong", "transition-tools", "switch-undo");
+    undo.append(node("p", "", switchText(TRANSITION_SWITCH_UNDO)));
+    section.append(undo);
+    card.append(section);
+  }
   function questionFor(check) {
     const text = TRANSITION_OFFICER_QUESTIONS[check.id];
     return typeof text === "string" ? text : text?.[progress.run.mode] || titleFor(check);
@@ -922,6 +975,7 @@ if (section) {
       selectedRunId = progress.run.id;
       say(`Local progress could not be loaded: ${error.message} Existing saved data was not changed. Create an isolated run to continue.`, true);
     }
+    purposeChosen = Boolean(requestedMode || observedProgressRaw || observedLegacyRaw || unreadableProgress);
     currentIndex = firstIncomplete();
     readAnnualLinks();
     render();
@@ -1723,7 +1777,7 @@ if (section) {
       { key: "attendance", title: "Attendance", ...(practice ? { lead: "The automatic check above covers check-in arrival, the response tab and points. Open Check by hand instead to use this checklist’s own Practice copies.", handCheck: true } : {}), text: practice ? "Start on the Points Master’s README tab. Try five sample check-ins in these private copies, then compare the Points Export. Use the form editor to check events and close intake." : "Start on the Points Master’s README tab. Add this year’s events, check the form editor’s event list, and compare the Points Export.", links: [["Open Points Master", savedAnnualLinks.pointsMaster], ["Open attendance form editor", savedAnnualLinks.attendanceFormEditor], ...(practice ? [["Open check-in form", savedAnnualLinks.attendanceFormRespondent]] : []), ["Open Points Export", savedAnnualLinks.pointsExport]], checks: ["V03", "V04", "V05", "V19", "V23", "V26"] },
       { key: "budget", title: "Budget", text: practice ? "The automatic check covers the sample totals in the Budget Tracker. In your own Practice Budget Export, check Budget_Public for the approved totals after following the Practice budget check in the walkthrough." : "Begin on the Budget Tracker’s Start Here tab. Confirm balances and the spending plan with the Treasurer, then compare the Budget Export.", links: [["Open Budget Tracker", savedAnnualLinks.budgetTracker], ["Open Budget Export", savedAnnualLinks.budgetExport]], checks: ["V06", "V12", "V13", "V24"] }
     ] : step.id === "T04" ? [
-      { key: "events", title: "Check events", text: practice ? "Try the fictional preview, then return to Upcoming. Compare live event titles and descriptions with the public calendar before importing." : "Compare event titles, dates, times and locations across the Hub, website and newsletter. Check descriptions before importing.", links: [["Open calendar", () => urlFor("events-calendar") || "https://org.osu.edu/asme/calendar/"], ["Open Newsletter Builder", () => urlFor("newsletter-builder")]], hub: true, checks: ["V08", "V14", "V25"] },
+      { key: "events", title: "Check events", text: practice ? "Try the fictional preview, then return to Upcoming. Compare live event titles and descriptions with the public calendar before importing." : "Compare event titles, dates, times and locations across the Hub, website and newsletter. Check descriptions before importing.", links: [["Open calendar", () => urlFor("events-calendar") || "https://org.osu.edu/asme/calendar/"], ["Open Newsletter Builder", () => urlFor("newsletter-builder")]], hub: true, checks: ["V08", "V25"] },
       { key: "newsletter", title: "Preview newsletter", text: practice ? "Preview an unsent MOCK draft on a phone and computer." : "Update the draft and approved website changes. Preview on a phone and computer; get approval before sharing.", links: [["Open Newsletter Builder", () => urlFor("newsletter-builder")], ...(practice ? [] : [["Open website editor", () => urlFor("website-editor")]])], checks: ["V09", "V11", "V15"] },
       { key: "backups", title: "Save backups", text: practice ? "Restore and compare progress, private links and the newsletter draft." : "Save progress, private links and the editable newsletter draft. Restore in a separate profile and compare the original values.", links: [], checks: ["V22"], backup: true }
     ] : [];
@@ -1857,7 +1911,7 @@ if (section) {
     $("transition-run-context").textContent = `Your progress: ${progress.run.name} · ${selectedYear.replace("-", "–")} · ${runModeLabel(progress.run.mode)}.`;
     $("transition-saved-tools-context").textContent = `These tools belong to ${progress.run.name} · ${selectedYear.replace("-", "–")} · ${runModeLabel(progress.run.mode)}. They use the same checklist selected above.`;
     $("transition-run-id").textContent = `Checklist identifier: ${progress.run.id}`;
-    $("transition-run-mode").value = progress.run.mode;
+    $("transition-run-mode").value = purposeChosen ? progress.run.mode : "";
     const started = activeSetupRunId === selectedRunId;
     $("transition-setup-fields").hidden = started;
     $("transition-setup-ready").hidden = !started;
@@ -1913,7 +1967,7 @@ if (section) {
     launchMeter.value = summary.completedItems;
     const shortYear = selectedYear.replace(/-(\d{2})(\d{2})$/, "–$2");
     const runLabel = progress.run.mode === "rehearsal" ? "Practice run" : "Real handoff";
-    $("transition-launch-summary").textContent = `${runLabel} for ${shortYear} · ${summary.completedItems} of ${summary.totalItems} tasks done`;
+    $("transition-launch-summary").textContent = !purposeChosen ? `${shortYear} · Not started yet` : `${runLabel} for ${shortYear} · ${summary.completedItems} of ${summary.totalItems} tasks done`;
     // One link editor stays at the bottom for the currently selected checklist.
     for (const label of annualLabels.values()) annualForm.append(label);
     for (const label of mockLabels.values()) { label.hidden = progress.run.mode !== "rehearsal"; annualForm.append(label); }
@@ -2007,8 +2061,8 @@ if (section) {
       if (remainingChecks.length) remainingGroups.push(`${remainingChecks.length} ${remainingChecks.length === 1 ? "check" : "checks"}`);
       const remainingMessage = `${remainingGroups.join(" and ")} ${remainingSteps.length + remainingChecks.length === 1 ? "remains" : "remain"}.`;
       const ready = node("section", "transition-final-summary");
-      ready.append(node("h4", "", summary.finished ? (progress.run.mode === "rehearsal" ? "Practice complete" : "Handoff recorded") : remainingSteps.length || remainingChecks.length ? "Finish remaining items" : "Ready for final confirmation"));
-      ready.append(node("p", "", summary.finished ? "Your results are saved on this device." : remainingGroups.length ? remainingMessage : progress.run.mode === "rehearsal" ? "Finish practice below. No real year will be started." : "Record the approved handoff below. The President follows the launch plan."));
+      ready.append(node("h4", "", summary.finished ? (progress.run.mode === "rehearsal" ? "Practice complete" : "Handoff recorded") : remainingSteps.length || remainingChecks.length ? "Finish remaining items" : progress.run.mode === "rehearsal" ? "Ready for final confirmation" : "Ready to switch on the new year"));
+      ready.append(node("p", "", summary.finished ? "Your results are saved on this device." : remainingGroups.length ? remainingMessage : progress.run.mode === "rehearsal" ? "Finish practice below. No real year will be started." : "When the time you agreed comes, follow “Switch on the new year” below."));
       if (remainingSteps.length) {
         const next = node("button", "secondary-button", "Go to next unfinished step"); next.type = "button";
         next.addEventListener("click", () => go(TRANSITION_STEPS.indexOf(remainingSteps[0]))); ready.append(next);
@@ -2023,7 +2077,7 @@ if (section) {
         group.dataset.step = entry.id;
         group.append(node("h5", "", stepTitle(entry)));
         const reviews = node("ul");
-        for (const review of pending) reviews.append(node("li", "", questionFor(review)));
+        for (const review of pending) reviews.append(node("li", "", `${questionFor(review)}${ownerFor(review) ? ` (${ownerFor(review)})` : ""}`));
         if (reviews.childElementCount) group.append(reviews);
         if (!entry.launch && statusOf(entry.id) !== "complete") group.append(node("p", "", "Record the step result after its tasks and reviews."));
         const jump = node("button", "secondary-button", `Review ${stepTitle(entry)}`);
@@ -2109,7 +2163,7 @@ if (section) {
     confirmation.append(node("h4", "", step.id === "T01" ? "Confirm access before setting up files" : step.id === "T02" ? "Confirm your file review" : checksFor(step).some(check => checkApplies(check, progress.run.mode) && !workTargets.has(check.id)) ? "Did this work?" : "Finish this step"));
     const teamChecks = step.id === "T02" ? node("div", "transition-team-checks transition-step2-checks") : disclosure("", "transition-tools transition-team-checks", "team", true);
     if (step.id === "T02") { const counter = node("span"); counter.hidden = true; teamChecks.append(counter); }
-    const teamIds = new Set(["V01", "V02", "V03", "V05", "V07", "V11", "V12", "V13", "V14", "V15", "V19", "V22", "V23"]);
+    const teamIds = new Set(["V01", "V02", "V03", "V05", "V07", "V11", "V12", "V13", "V15", "V19", "V22", "V23"]);
     const applicableTeam = checksFor(step).filter(check => teamIds.has(check.id) && checkApplies(check, progress.run.mode));
     teamChecks.children[0].textContent = `Record your checks (${applicableTeam.filter(check => checkOf(check.id) !== "passed").length} remaining)`;
     if (applicableTeam.some(check => pendingSkipId === check.id)) teamChecks.open = true;
@@ -2156,7 +2210,9 @@ if (section) {
         const howTo = TRANSITION_HOW_TO_CHECK?.[check.id];
         const hint = typeof howTo === "string" ? howTo : howTo?.[progress.run.mode];
         answerCard.append(question);
+        if (ownerFor(check)) { const who = node("p", "transition-how-to transition-answer-owner"); who.append(node("strong", "", "Who checks: "), node("span", "", ownerFor(check))); answerCard.append(who); }
         if (hint) { const how = node("p", "transition-how-to"); how.append(node("strong", "", "How to check: "), node("span", "", hint)); answerCard.append(how); }
+        if (check.id === "V14") { const accounts = node("ul", "transition-account-list"); for (const account of TRANSITION_ACCOUNTS) accounts.append(node("li", "", account)); answerCard.append(accounts); }
         const choices = node("div", "transition-answer-buttons"); choices.setAttribute("role", "group"); choices.setAttribute("aria-label", questionFor(check));
         for (const [value, text] of [["passed", "✓ Done"], ["unable", "Need help"], ["skipped", "Doesn’t apply"]]) {
           const answer = node("button", "transition-answer-button", text); answer.type = "button"; answer.dataset.answer = value; answer.dataset.answerFor = check.id;
@@ -2235,6 +2291,11 @@ if (section) {
           select.value = statusOf(step.id);
           return false;
         }
+        if (step.launch && statusOf(step.id) !== "complete" && switchRemaining()) {
+          say("Finish “Switch on the new year” before recording the handoff.", true);
+          select.value = statusOf(step.id);
+          return false;
+        }
       }
       if (value === "skipped" && !progress.reasons[step.id]) { pendingSkipId = step.id; render(); say("Add a short reason to save this skip."); return; }
       const steps = { ...progress.steps };
@@ -2245,7 +2306,8 @@ if (section) {
     const practiceEnd = step.launch && progress.run.mode === "rehearsal";
     const finish = node("button", "primary-button transition-finish-step", step.id === "T01" ? "Continue to file setup" : practiceEnd ? summary.rehearsal.eligible ? "Practice finished" : "Finish practice" : step.launch ? statusOf(step.id) === "complete" ? "Handoff recorded" : "Finish handoff" : statusOf(step.id) === "complete" ? "Continue" : "Save and continue");
     finish.type = "button";
-    finish.disabled = practiceEnd ? summary.rehearsal.eligible || summary.rehearsal.missing.length > 0 || summary.rehearsal.unchecked.length > 0 : unchecked(step).length > 0 || Boolean(step.launch && (statusOf(step.id) === "complete" || !launchEligibility(progress, TRANSITION_STEPS, TRANSITION_CHECKS).eligible));
+    finish.disabled = practiceEnd ? summary.rehearsal.eligible || summary.rehearsal.missing.length > 0 || summary.rehearsal.unchecked.length > 0 : unchecked(step).length > 0 || Boolean(step.launch && (statusOf(step.id) === "complete" || !launchEligibility(progress, TRANSITION_STEPS, TRANSITION_CHECKS).eligible || switchRemaining() > 0));
+    if (step.launch && !practiceEnd) appendSwitchOn(confirmation);
     finish.addEventListener("click", () => {
       if (practiceEnd) {
         const current = progressSummary(progress, TRANSITION_STEPS, TRANSITION_CHECKS).rehearsal;
@@ -2259,7 +2321,7 @@ if (section) {
       }
     });
     const practiceReady = practiceEnd && !summary.rehearsal.eligible && !summary.rehearsal.missing.length && !summary.rehearsal.unchecked.length;
-    confirmation.append(finish, node("p", "transition-control-help", step.id === "T01" ? "Next: sign in with the chapter Google account and prepare this year’s files. No tool links need to be pasted here." : practiceEnd ? summary.rehearsal.eligible ? "Your practice results are saved." : practiceReady ? "Ready. Finish practice records the result; no real year will be started." : "Finish all practice steps, cleanup and recorded practice results first." : unchecked(step).length ? `${unchecked(step).length} ${unchecked(step).length === 1 ? "confirmation" : "confirmations"} left:` : step.launch ? "Keep the President’s approval and launch plan with your handoff records." : "Your answers will be saved before the next step opens."));
+    confirmation.append(finish, node("p", "transition-control-help", step.id === "T01" ? "Next: sign in with the chapter Google account and prepare this year’s files. No tool links need to be pasted here." : practiceEnd ? summary.rehearsal.eligible ? "Your practice results are saved." : practiceReady ? "Ready. Finish practice records the result; no real year will be started." : "Finish all practice steps, cleanup and recorded practice results first." : unchecked(step).length ? `${unchecked(step).length} ${unchecked(step).length === 1 ? "confirmation" : "confirmations"} left:` : step.launch ? statusOf(step.id) !== "complete" && switchRemaining() ? `${switchRemaining()} switch-on ${switchRemaining() === 1 ? "step" : "steps"} left.` : "Keep the President’s approval and launch plan with your handoff records." : "Your answers will be saved before the next step opens."));
     // Name each unanswered question and jump to it, opening any collapsed section it sits in.
     if (step.id !== "T01" && !practiceEnd && unchecked(step).length) {
       const remaining = node("ul", "transition-remaining-list");
@@ -2271,7 +2333,9 @@ if (section) {
           for (let parent = control.parentElement; parent && parent !== card; parent = parent.parentElement) if (parent.tagName === "DETAILS") parent.open = true;
           control.scrollIntoView?.({block: "center"}); control.focus?.();
         });
-        const item = node("li"); item.append(jump); remaining.append(item);
+        const item = node("li"); item.append(jump);
+        if (ownerFor(check)) item.append(node("span", "transition-remaining-owner", ownerFor(check)));
+        remaining.append(item);
       }
       confirmation.append(remaining);
     }
@@ -2291,7 +2355,7 @@ if (section) {
     const reason = blockingReason(step);
     list.append(card);
     $("transition-back").disabled = currentIndex === 0;
-    $("transition-next").textContent = "Preview without saving";
+    $("transition-next").textContent = "Read ahead";
     const mockMode = progress.run.mode === "rehearsal";
     dialog.dataset.mockMode = String(mockMode);
     $("transition-next").hidden = step.id === "T01" || step.launch;
@@ -2301,7 +2365,12 @@ if (section) {
     $("transition-next-reason").textContent = reason || (currentIndex === TRANSITION_STEPS.length - 1 ? mockMode ? "Record cleanup and your practice results here. Rehearsal activation stays skipped." : "Record incoming acceptance and the President’s separate launch decision. Finish review shows anything still needed." : "You may read the next step and record its own result.");
     dedupeHeaderStatus();
   }
+  function askPurpose() {
+    say("Choose Practice or Real handoff first.", true);
+    $("transition-run-mode").focus();
+  }
   function go(index) {
+    if (!purposeChosen && index > 0) { currentIndex = 0; render(); askPurpose(); return; }
     currentIndex = index;
     render();
     dialog.querySelector(".transition-dialog-body").scrollTop = 0;
@@ -2402,6 +2471,7 @@ if (section) {
   function startOrContinue(forceNew = false) {
     try {
       const mode = $("transition-run-mode").value;
+      if (!mode) { askPurpose(); return; }
       const requestedYear = transitionYear(yearInput.value);
       if (requestedYear !== selectedYear) { populateTransitionYears(requestedYear); choosePurpose(mode); }
       if (!forceNew && observedLegacyRaw && progress.year === selectedYear && progress.run.mode === mode) {
@@ -2538,7 +2608,13 @@ if (section) {
     appendTestCases(card, step);
       card.append(node("p", "", `Manual check: ${progress.run.mode === "production" ? step.productionCheck : step.check}`));
       appendGuideLinks(card, step);
-      checksFor(step).filter(check => progress.run.mode === "rehearsal" || checkApplies(check, "production")).forEach((check) => card.append(node("p", "", `${titleFor(check)}: ${checkApplies(check, progress.run.mode) ? checkLabels[checkOf(check.id)] : "Production only; not required for this rehearsal"}`)));
+      checksFor(step).filter(check => progress.run.mode === "rehearsal" || checkApplies(check, "production")).forEach((check) => card.append(node("p", "", `${titleFor(check)}: ${checkApplies(check, progress.run.mode) ? checkLabels[checkOf(check.id)] : "Production only; not required for this rehearsal"}${ownerFor(check) ? ` (who checks: ${ownerFor(check)})` : ""}`)));
+      if (step.launch && progress.run.mode === "production") {
+        for (const account of TRANSITION_ACCOUNTS) card.append(node("p", "", `Account: ${account}`));
+        const ticks = switchTicks();
+        TRANSITION_SWITCH_STEPS.forEach((item, index) => card.append(node("p", "", `Switch on ${index + 1}: ${switchText(item.text)} ${statusOf("T05") === "complete" || ticks.has(item.id) ? "Done" : "Not done"}`)));
+        card.append(node("p", "", switchText(TRANSITION_SWITCH_UNDO)));
+      }
       for (const id of [step.id, ...checksFor(step).map(check => check.id)]) {
         if (progress.reasons[id]) card.append(node("p", "", `${id} reason: ${progress.reasons[id]}`));
         if (progress.notes[id]) card.append(node("p", "", `${id} evidence note: ${progress.notes[id]}`));

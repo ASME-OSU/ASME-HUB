@@ -370,6 +370,12 @@ body[data-theme="dark"] .transition-dialog {
 .transition-answer-button[data-answer="skipped"][aria-pressed="true"] { border-color: var(--flow-secondary); background: var(--flow-idle-bg); color: var(--flow-text); }
 .transition-answer-state { margin: 10px 0 0; padding: 8px 12px; border-radius: 8px; background: var(--flow-warning-bg); color: var(--flow-warning-fg); font-size: 13px; line-height: 1.5; }
 .transition-answer-card + .transition-evidence-details { margin-top: 6px; }
+.transition-account-list { display: grid; gap: 4px; margin: 10px 0 0; padding-left: 20px; color: var(--flow-text); font-size: 13px; line-height: 1.55; }
+.transition-remaining-owner { margin-left: 8px; color: var(--flow-secondary); font-size: 13px; }
+.transition-switch-on { margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--flow-border); }
+.transition-switch-steps { display: grid; gap: 14px; margin: 14px 0; padding-left: 22px; }
+.transition-switch-steps .transition-start-confirmation { margin: 0; }
+.transition-switch-steps .secondary-button { margin: 8px 0 0 28px; }
 @media (max-width: 640px) {
   .transition-answer-buttons { display: grid; grid-template-columns: 1fr; }
 }

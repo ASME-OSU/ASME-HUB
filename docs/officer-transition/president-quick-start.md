@@ -10,7 +10,7 @@ In Step 3, choose **Run the automatic check**. It tests check-ins, the response 
 
 ## 1. Choose your year
 
-Choose **Transition to New Year → Open transition guide**. Below **Start here**, enter **2027** for **2027–2028**. Pick **Practice** or **Real handoff**, then **Continue to access check**. Open your folder in Google Drive. Tick the access box and choose **Continue to file setup**. Step 2 opens. Ask for help if access fails.
+Choose **Transition to New Year → Open transition guide**. Below **Start here**, enter **2027** for **2027–2028**. Pick **Practice** or **Real handoff** (neither is chosen for you), then **Continue to access check**. Open your folder in Google Drive. Tick the access box and choose **Continue to file setup**. Step 2 opens. Ask for help if access fails.
 
 ![Step 1 shows the year, purpose and Continue to access check button.](screenshots/president-quick-start/step-1.png)
 
@@ -34,7 +34,7 @@ Choose **Open calendar** and **Open Newsletter Builder**. Match dates to the Hub
 
 ## 5. Record the handoff
 
-In Practice, check the practice check-in form is closed (you turned off **Accepting responses** in Step 3) and write a short note of what worked. For Real handoff, record officer acceptance and the switch plan. Choose **Finish practice** or **Finish handoff**. Look for **Practice complete** or **Handoff recorded**. If the button is gray, open **See remaining items**.
+In Practice, check the practice check-in form is closed (you turned off **Accepting responses** in Step 3) and write a short note of what worked. For Real handoff, check the new officers can sign in to every chapter account, then record their acceptance and the switch plan. When the agreed day comes, tick off **Switch on the new year**. Choose **Finish practice** or **Finish handoff**. Look for **Practice complete** or **Handoff recorded**. If the button is gray, open **See remaining items**.
 
 ![Step 5 shows Finish practice after the checks are done.](screenshots/president-quick-start/step-5.png)
 
@@ -62,8 +62,8 @@ Answers save on your laptop. Sign in under **Google backups**. Look for **Backed
 ## Switch on the new year
 
 - Agree when to switch and who can undo it.
-- In the chapter settings sheet, make the new year active and current. Clear current for last year and keep its row.
-- Use the plan to turn on attendance. Reopen the Hub, site, form and newsletter. Look for the new year.
-- If a check fails, keep check-in closed and use the rollback plan.
+- In Step 5, follow **Switch on the new year** from top to bottom. It makes the new year current, sets points live and opens check-in last.
+- Tick each item as you go. Your ticks stay on that laptop.
+- If something looks wrong, keep check-in closed and open **If something looks wrong** in the same step.
 
 [Full launch and rollback plan](maintainers/finance-settings-launch.md#t05-ordered-launch-and-intake-example)

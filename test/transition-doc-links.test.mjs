@@ -31,7 +31,7 @@ test("transition guide help links point at existing, non-stub docs and sections"
 
 test("Hub wording matches the President's quick start", () => {
   const source = readFileSync(new URL("../assets/js/transition.js", import.meta.url), "utf8");
-  assert.match(source, /"Preview without saving"/);
+  assert.match(source, /"Read ahead"/);
   assert.doesNotMatch(source, /Preview next step|Open Google setup/);
   assert.match(source, /"Open event update controls ↗"/);
   assert.match(source, /isn’t saved until you add one/);

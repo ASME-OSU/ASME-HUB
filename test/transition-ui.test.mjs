@@ -64,6 +64,9 @@ function browser(existing = new Map(), resourceSnapshot = [], failSelection = fa
     assert.ok(form, `Evidence form ${id}`); form.find(node => node.tagName === "textarea").value = text; await form.emit("submit");
   };
   const saved = () => { const id = $("transition-run").value; return JSON.parse(existing.get(state.storageKey("2027-2028", id))); };
+  // A new guide starts with no purpose. Most tests need one, so choose Real
+  // handoff for them; tests of the empty choice pass chooseFirst: false.
+  if (!$("transition-run-mode").value && faults.chooseFirst !== false) { $("transition-run-mode").value = "production"; void $("transition-run-mode").emit("change"); }
   return { $, go, choose, reason, saved, existing, document, window, windowListeners, dispatched };
 }
 
@@ -91,7 +94,7 @@ const reviewMock=ui=>ui.$("transition-steps").find(node=>node.tagName==="button"
 test("start and continue checklist keep internal modes and identities while simplifying visible setup", async () => {
  const ui = browser(); ui.$("transition-run-mode").value = "rehearsal"; await startRun(ui);
  assert.ok(html.indexOf('id="transition-year-setup"') < html.indexOf('id="transition-run-form"'));
- assert.match(html, /<option value="production">Real handoff<\/option><option value="rehearsal">Practice<\/option>/);
+ assert.match(html, /<option value="" disabled selected>Choose Practice or Real handoff<\/option><option value="rehearsal">Practice<\/option><option value="production">Real handoff<\/option>/);
  assert.match(html, /<details class="transition-run-advanced"><summary>Progress details<\/summary>[\s\S]*?id="transition-run-id"/);
  await startRun(ui);
  const practice = ui.saved();
@@ -1132,8 +1135,8 @@ for(const [steps,checks,expected] of [
 
 for(const mode of ['rehearsal','production'])test(`final review with no pending ${mode} work shows confirmation instead of zero counts`,async()=>{
  const ui=readyBrowser(completedReviews(mode));await ui.go('T05');const summary=ui.$('transition-steps').find(n=>n.className==='transition-final-summary');
- assert.match(summary.textContent,/Ready for final confirmation/);assert.doesNotMatch(summary.textContent,/0 earlier|0 checks|remain/);
- assert.equal(finishAction(ui).disabled,false);
+ assert.match(summary.textContent,mode==='rehearsal'?/Ready for final confirmation/:/Ready to switch on the new year/);assert.doesNotMatch(summary.textContent,/0 earlier|0 checks|remain/);
+ assert.equal(finishAction(ui).disabled,mode==='production');
 });
 
 test("Finish practice requires all checks, records no-launch and preserves prior evidence",async()=>{
@@ -1193,8 +1196,45 @@ test('finishing with a full-length pending reason cannot overwrite newer evidenc
  assert.match(ui.$('transition-status').textContent,/changed in another browser tab/);
 });
 
+const switchBox=(ui,id)=>ui.$("transition-steps").find(n=>n.dataset.switchStep===id);
+async function tickSwitchOn(ui){for(const {id} of definitions.TRANSITION_SWITCH_STEPS){const box=switchBox(ui,id);box.checked=true;await box.emit("change");}}
+
+test("switch-on steps follow the launch order, wait for every answer and survive reopening",async()=>{
+ assert.deepEqual(definitions.TRANSITION_SWITCH_STEPS.map(item=>item.id),["new-year","old-year","hub","points","check","check-in"]);
+ const pending=completedReviews("production");delete pending.checks.V14;const early=readyBrowser(pending);await early.go("T05");
+ assert.equal(switchBox(early,"new-year").disabled,true);
+ const ui=readyBrowser(completedReviews("production"));await ui.go("T05");
+ const text=ui.$("transition-steps").textContent;assert.match(text,/set is_current to FALSE on the 2026–2027 row/);assert.match(text,/find the 2027–2028 row/);
+ const box=switchBox(ui,"new-year");assert.equal(box.disabled,false);box.checked=true;await box.emit("change");
+ assert.match(ui.$("transition-steps").textContent,/5 switch-on steps left/);
+ const again=browser(ui.existing);await again.go("T05");assert.equal(switchBox(again,"new-year").checked,true);assert.equal(switchBox(again,"points").checked,false);
+ await again.choose("T05","complete");assert.notEqual(again.saved().steps.T05,"complete");
+ assert.equal([...ui.existing.keys()].filter(key=>key.endsWith(":switch-on")).length,1);
+ const practice=readyBrowser(completedReviews("rehearsal"));await practice.go("T05");assert.equal(switchBox(practice,"new-year"),null);
+});
+
+test("a new guide asks for Practice or Real handoff before anything is started",async()=>{
+ const ui=browser(new Map(),[],false,null,{chooseFirst:false});
+ assert.equal(ui.$("transition-run-mode").value,"");assert.match(ui.$("transition-launch-summary").textContent,/Not started yet/);
+ await startRun(ui);assert.deepEqual([...ui.existing.keys()],["asmeHubTransitionSelectedYearV2"],"only the viewed year is remembered");assert.match(ui.$("transition-status").textContent,/Choose Practice or Real handoff first/);
+ await ui.go("T03");assert.equal(ui.$("transition-step-picker").value,"T01");
+ ui.$("transition-run-mode").value="rehearsal";await ui.$("transition-run-mode").emit("change");await startRun(ui);assert.equal(ui.saved().run.mode,"rehearsal");
+ const again=browser(ui.existing,[],false,null,{chooseFirst:false});assert.equal(again.$("transition-run-mode").value,"rehearsal");
+});
+
+test("Real handoff questions name who to ask and list every account to hand over",async()=>{
+ for(const check of definitions.TRANSITION_CHECKS.filter(c=>["T03","T04","T05"].includes(c.step)&&state.checkApplies(c,"production")))assert.ok(definitions.TRANSITION_CHECK_OWNERS[check.id],check.id);
+ // The installed Google backup script accepts V01–V26 only.
+ for(const check of definitions.TRANSITION_CHECKS)assert.match(check.id,/^V(?:0[1-9]|1\d|2[0-6])$/);
+ const ui=readyBrowser(completedReviews("production"));await ui.go("T03");assert.match(ui.$("transition-steps").textContent,/Who checks:\s+Treasurer/);
+ await ui.go("T05");assert.match(ui.$("transition-steps").textContent,/recovery phone[\s\S]*GitHub[\s\S]*WordPress[\s\S]*Brevo/);
+ const practice=readyBrowser(completedReviews("rehearsal"));await practice.go("T03");assert.doesNotMatch(practice.$("transition-steps").textContent,/Who checks/);
+});
+
 test("Finish handoff retains production approval gates",async()=>{
- const value=completedReviews("production"),ui=readyBrowser(value);await ui.go("T05");assert.equal(finishAction(ui).textContent,"Finish handoff");await finishAction(ui).click();assert.equal(ui.saved().steps.T05,"complete");
+ const value=completedReviews("production"),ui=readyBrowser(value);await ui.go("T05");assert.equal(finishAction(ui).textContent,"Finish handoff");
+ await finishAction(ui).click();assert.notEqual(ui.saved().steps.T05,"complete","the switch-on steps come first");
+ await tickSwitchOn(ui);assert.equal(finishAction(ui).disabled,false);await finishAction(ui).click();assert.equal(ui.saved().steps.T05,"complete");
  const blocked=completedReviews("production");blocked.checks.V18="unable";const other=readyBrowser(blocked);await other.go("T05");assert.equal(finishAction(other).disabled,true);await finishAction(other).click();assert.notEqual(other.saved().steps.T05,"complete");
 });
 
