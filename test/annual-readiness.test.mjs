@@ -6,8 +6,8 @@ import {readFileSync} from 'node:fs';
 const provisioner=readFileSync(new URL('../integrations/apps-script/transition-simple/AnnualProvisioner.gs',import.meta.url),'utf8');
 const source=['AnnualReadiness.gs','NightlyTidyUp.gs'].map(name=>readFileSync(new URL('../integrations/apps-script/transition-simple/'+name,import.meta.url),'utf8')).join('\n');
 function fixture(){
-  const saved={},changes={created:0,deleted:[],sync:0,locks:0},triggers=[],state={year:'2027-2028',runKey:'run',phase:'draft_ready',workspaceMode:'production',responseTab:'Actual Responses',plan:{rootFolderId:'root',controlCenterId:'center'},ids:{annualFolder:'annual',attendanceFolder:'attendance',pointsFolder:'pointsFolder',financeFolder:'finance',communicationsFolder:'communications',notesFolder:'notes',pointsMaster:'master',attendanceForm:'form',pointsExport:'points',budgetTracker:'budget',budgetExport:'budgetExport'}};
-  const props={getProperty:k=>saved[k]??null,setProperty:(k,v)=>{saved[k]=v;},getProperties:()=>({...saved})};
+  const saved={},changes={created:0,deleted:[],sync:0,locks:0,busy:0},triggers=[],state={year:'2027-2028',runKey:'run',phase:'draft_ready',workspaceMode:'production',responseTab:'Actual Responses',plan:{rootFolderId:'root',controlCenterId:'center'},ids:{annualFolder:'annual',attendanceFolder:'attendance',pointsFolder:'pointsFolder',financeFolder:'finance',communicationsFolder:'communications',notesFolder:'notes',pointsMaster:'master',attendanceForm:'form',pointsExport:'points',budgetTracker:'budget',budgetExport:'budgetExport'}};
+  const props={getProperty:k=>saved[k]??null,setProperty:(k,v)=>{saved[k]=v;},deleteProperty:k=>{delete saved[k];},getProperties:()=>({...saved})};
   const configValues={B5:'TESTING',B16:'form',B7:'Actual Responses'};
   const config={getRange:a=>({getValue:()=>configValues[a]})};
   const response={getFormUrl:()=> 'form-url'};
@@ -16,7 +16,7 @@ function fixture(){
   const file={isTrashed:()=>false,getOwner:()=>({getEmail:()=> 'asmeohiostate@gmail.com'})};
   let failAfterCreate=false;
   function trigger(uid,sourceId='master',handler='asmeAnnualEventsEdited',type='ON_EDIT'){return {getUniqueId:()=>uid,getTriggerSourceId:()=>sourceId,getHandlerFunction:()=>handler,getEventType:()=>type};}
-  const ctx=vm.createContext({console,Date,JSON,ScriptApp:{EventType:{ON_EDIT:'ON_EDIT'},getProjectTriggers:()=>triggers.slice(),deleteTrigger:t=>{changes.deleted.push(t.getUniqueId());triggers.splice(triggers.indexOf(t),1);},newTrigger:handler=>({forSpreadsheet:ss=>({onEdit:()=>({create:()=>{changes.created++;const t=trigger('uid-'+changes.created,ss.getId(),handler);triggers.push(t);if(failAfterCreate){failAfterCreate=false;throw Error('acknowledgement lost');}return t;}})})})},LockService:{getScriptLock:()=>({tryLock:()=>{changes.locks++;return true;},releaseLock:()=>{changes.locks--;}})},PropertiesService:{getScriptProperties:()=>props},SpreadsheetApp:{flush:()=>{}},DriveApp:{getFileById:()=>file},FormApp:{openById:()=>form,openByUrl:()=>form},asmeChapterActor_:()=>{},asmeProvisionerActor_:()=>{},asmeSyncEvents_:ss=>{assert.equal(ss,master);changes.sync++;}});
+  const ctx=vm.createContext({console,Date,JSON,ScriptApp:{EventType:{ON_EDIT:'ON_EDIT'},getProjectTriggers:()=>triggers.slice(),deleteTrigger:t=>{changes.deleted.push(t.getUniqueId());triggers.splice(triggers.indexOf(t),1);},newTrigger:handler=>({forSpreadsheet:ss=>({onEdit:()=>({create:()=>{changes.created++;const t=trigger('uid-'+changes.created,ss.getId(),handler);triggers.push(t);if(failAfterCreate){failAfterCreate=false;throw Error('acknowledgement lost');}return t;}})})})},LockService:{getScriptLock:()=>({tryLock:()=>{if(changes.busy>0){changes.busy--;return false;}changes.locks++;return true;},releaseLock:()=>{changes.locks--;}})},PropertiesService:{getScriptProperties:()=>props},SpreadsheetApp:{flush:()=>{},openById:id=>{assert.equal(id,'master');return master;}},DriveApp:{getFileById:()=>file},FormApp:{openById:()=>form,openByUrl:()=>form},asmeChapterActor_:()=>{},asmeProvisionerActor_:()=>{},asmeSyncEvents_:ss=>{assert.equal(ss,master);changes.sync++;}});
   vm.runInContext(provisioner,ctx);
   ctx.ASME_ANNUAL_TEMPLATES={pointsMaster:'canonical-master',attendanceForm:'canonical-form'};
   vm.runInContext(source,ctx);
@@ -62,6 +62,33 @@ test('rehearsal handler rejects LIVE and ignores unrelated tab/range/source edit
   const f=fixture();f.state.workspaceMode='rehearsal';f.saved.run=JSON.stringify(f.state);f.ctx.enableAnnualEventUpdates({});const before=f.changes.sync;
   const unrelated=f.event('uid-1');unrelated.range.getColumn=()=>10;f.ctx.asmeAnnualEventsEdited(unrelated);assert.equal(f.changes.sync,before);
   f.configValues.B5='LIVE';assert.throws(()=>f.ctx.asmeAnnualEventsEdited(f.event('uid-1')),/mode/);assert.equal(f.changes.sync,before);
+});
+const PENDING='ASME_ANNUAL_EVENT_PENDING_uid-1';
+test('an Events edit made while Google is busy is kept and applied by the job holding the lock',()=>{
+  const f=fixture();f.ctx.enableAnnualEventUpdates({});const before=f.changes.sync;
+  f.changes.busy=2;f.ctx.asmeAnnualEventsEdited(f.event('uid-1'));
+  assert.equal(f.changes.sync,before);assert.ok(f.saved[PENDING]);assert.equal(f.changes.locks,0);
+  f.ctx.asmeApplyPendingEventEdits_(f.props);
+  assert.equal(f.changes.sync,before+1);assert.equal(f.saved[PENDING],undefined);
+  assert.equal(f.ctx.asmeAnnualUpdatesStatus_(f.annualContext).status,'observed');
+  f.ctx.asmeApplyPendingEventEdits_(f.props);assert.equal(f.changes.sync,before+1);
+});
+test('an edit whose lock frees up after the note is written applies itself once',()=>{
+  const f=fixture();f.ctx.enableAnnualEventUpdates({});const before=f.changes.sync;
+  f.changes.busy=1;f.ctx.asmeAnnualEventsEdited(f.event('uid-1'));
+  assert.equal(f.changes.sync,before+1);assert.equal(f.saved[PENDING],undefined);assert.equal(f.changes.locks,0);
+});
+test('Check connections applies a waiting edit before it reports',()=>{
+  const f=fixture();f.ctx.enableAnnualEventUpdates({});const before=f.changes.sync;
+  f.changes.busy=2;f.ctx.asmeAnnualEventsEdited(f.event('uid-1'));
+  assert.equal(f.ctx.checkAnnualReadiness({}).eventUpdates.status,'observed');assert.equal(f.changes.sync,before+1);assert.equal(f.changes.locks,0);
+});
+test('a waiting edit that fails or has no recorded trigger never stops the caller or repeats',()=>{
+  const f=fixture();f.ctx.console={warn(){}};f.ctx.enableAnnualEventUpdates({});const before=f.changes.sync;
+  f.saved[PENDING]='now';f.saved['ASME_ANNUAL_EVENT_PENDING_unknown']='now';f.configValues.B16='other-form';
+  f.ctx.asmeApplyPendingEventEdits_(f.props);
+  assert.equal(f.changes.sync,before);assert.equal(Object.keys(f.saved).filter(k=>k.includes('PENDING')).length,0);
+  assert.equal(f.ctx.asmeAnnualUpdatesStatus_(f.annualContext).status,'error');
 });
 test('stop needs explicit confirmation and deletes only exact recorded UID; mismatch is read-only',()=>{
   const f=fixture();f.ctx.enableAnnualEventUpdates({});const other=f.trigger('keep','production','productionHandler');f.triggers.push(other);

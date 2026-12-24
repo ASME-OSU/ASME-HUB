@@ -91,8 +91,8 @@ export const TRANSITION_STEPS = [
     "instructions": [
       "Use only the isolated Practice copies. Open copied Points Master → README and edit the yellow inputs. In Events, enter B event_name, C event_date and F event_type: MOCK Fall / {fallEventDate} / General Body Meeting → 5 points; MOCK Spring / {springEventDate} / Technical Workshop → 8 points. Event type determines calculated points.",
       "Preserve Events A event_id, D term, E academic_year and G points. Wait for those automatic values. During the approved private test window, set both events’ H scoring_active and I form_open to TRUE.",
-      "In the Hub, choose Check connections, then Open event update controls. Choose Connect automatic event updates on that Google page, then return here and check again. Confirm each MOCK event appears once in the copied Form. Edit a MOCK event name in Google Sheets while retaining MOCK, and confirm the Form choice updates. Check connections again to record observed delivery; Connected alone does not prove an edit was delivered.",
-      "In the copied Form, use Publish → Manage responders to restrict access to approved testers. Publish if needed, then enable Accepting responses and verify the respondent link shows the questions. Keep this mock link private.",
+      "In the Hub, choose Check connections, then Connect automatic event updates, and check again. Confirm each MOCK event appears once in the copied Form. Edit a MOCK event name in Google Sheets while retaining MOCK, and confirm the Form choice updates. Check connections again to record observed delivery; Connected alone does not prove an edit was delivered.",
+      "In the copied Form, choose Publish. Before confirming, use Manage next to Responders: if anyone with the link can respond, choose Remove Link so only approved testers can. Publish, then enable Accepting responses and verify the respondent link shows the questions. Keep this mock link private.",
       "Submit the five cases below. name.number means the OSU username-style identifier: A = rehearsala.999 and B = rehearsalb.999. Reuse each member’s exact identifier. For “Is this your first submission this academic year?”, choose the table’s Yes or No; complete every required profile field in the Yes cases using fictional details.",
       "Check Point Log, Member Totals and Review Queue. Scores must be 5/0/8/0/8; annual totals A = 13, B = 8; with Fall selected, term totals A = 5, B = 0. Duplicate and missing-profile exceptions remain visible and OPEN. B’s later profile does not by itself prove the earlier exception resolved.",
       "In the response tab named by the summary, find all five fictional submissions by timestamp, identifier and MOCK event. Inspect every other response tab visible in this copied workbook and confirm these submissions are absent; check View → Hidden sheets as well as the bottom tab list for response tabs. Record arrival and other-tab inspection separately.",
@@ -107,7 +107,7 @@ export const TRANSITION_STEPS = [
     ],
     "productionInstructions": [
       "Open Points Master → README. Add this year’s actual events using the approved input cells. Confirm event dates, categories and points.",
-      "In the Hub, choose Check connections, then Open event update controls. Choose Connect automatic event updates on that Google page, then return here and check again. This uses the already authorized chapter setup project. After a normal approved event edit in Google Sheets, reopen the Form to compare its choices and check connections again. Connected means installed; observed delivery means a successful edit was recorded. Leave formula tabs alone and keep intake closed if updating errors.",
+      "In the Hub, choose Check connections, then Connect automatic event updates, and check again. This uses the already authorized chapter setup project. After a normal approved event edit in Google Sheets, reopen the Form to compare its choices and check connections again. Connected means installed; observed delivery means a successful edit was recorded. Leave formula tabs alone and keep intake closed if updating errors.",
       "In the Form editor verify the approved event choices and respondent access settings. Keep intake closed until the President approves opening it.",
       "A deliberately staged unpublished Form is acceptable now; have the authorized operator verify publication and respondent access before approved collection. Use Form editor → Responses → View in Sheets to check this year’s destination and compare the summary with Points Config B7/B16. Officers are not required to submit fictional member cases.",
       "Open Budget Tracker → Start Here. Enter approved opening balances, funding and category plans in the indicated input cells.",
@@ -132,16 +132,16 @@ export const TRANSITION_STEPS = [
     "quickStart": "Check and remove the Newsletter Builder’s local fictional preview, inspect the live public calendar, review an unsent MOCK newsletter, and verify three private backups in a separate recovery profile.",
     "productionQuickStart": "Compare approved events, review the editable newsletter and website draft, then save and restore the three private backups.",
     "instructions": [
-      "Open Newsletter Builder → Calendar. Enter the full academic year selected in this checklist and choose Load fictional Fall/Spring. Confirm both semesters and FICTIONAL REHEARSAL. These events stay local and create no Google events or invitations.",
-      "Check the Public Events Calendar on desktop and phone as a live chapter display: inspect its upcoming event cards and embedded Google calendar, and record any missing or mismatched approved events. It has no fictional preview controls. In Newsletter Builder choose Remove fictional events, then Upcoming. Confirm the fictional label is gone and the chapter snapshot returns; use Refresh chapter snapshot and record any error.",
-      "Before changing an existing newsletter, choose Templates → Export Draft .json and preserve it privately. Use a clearly labeled MOCK issue. In Settings edit Email Subject Line and Preheader Text (preview line in inbox); use Links for quick links, Design for footer/address, and Announce → Author Attribution for the officer signature. Review Desktop and Mobile previews; keep the draft unsent.",
+      "Open Newsletter Builder → Plan → Calendar → More filters & tools. Enter the full academic year selected in this checklist and choose Load fictional Fall/Spring. Confirm both semesters and FICTIONAL REHEARSAL. These events stay local and create no Google events or invitations.",
+      "Check the Public Events Calendar on desktop and phone as a live chapter display: inspect its upcoming event cards and embedded Google calendar, and record any missing or mismatched approved events. It has no fictional preview controls. In Newsletter Builder choose Remove fictional events, then Upcoming. That clears the calendar list only: if you imported a fictional event, also open Write → Events and choose Actions → Remove on it. Confirm the fictional label is gone and the real events return; use Refresh events and record any error.",
+      "Before changing an existing newsletter, choose gear icon → Saved & layouts → Export Draft .json and preserve it privately. Use a clearly labeled MOCK issue. Use Plan → Subject & dates for Email Subject Line and Preheader Text (preview line in inbox), Write → Quick links, gear icon → Design for the footer and address, and Write → Announcement → Author Attribution for the officer signature. Review Desktop and Mobile previews; keep the draft unsent.",
       "Keep three private backups: newsletter draft, Hub progress, and private links. Use Saved links and backup tools → Progress backup and print for progress; use Saved links for Download private links backup. Compare each downloaded file with the working screens using the recovery guide below.",
       "In a separate browser profile, restore the three backups and compare the restored checklist, seven links and newsletter content. Preserve the original profile and any existing recovery-profile work before imports. Record observed results and limits; downloads alone do not prove restoration."
     ],
     "productionInstructions": [
       "Open the chapter calendar and check actual approved events: title, date, time, time zone and location. Compare the same events in the Hub, public Events Calendar and Newsletter Builder. Refresh chapter data, record the time and resolve mismatches.",
-      "Before editing an existing newsletter, choose Templates → Export Draft .json and keep an untouched private backup.",
-      "In Newsletter Builder → Settings, edit Email Subject Line and Preheader Text (preview line in inbox). Use Links for annual quick links, Design → Footer Org Name / Footer Address Line, and Announce → Author Attribution for the officer signature and Message for issue text. Review Desktop and Mobile previews and save the editable draft for approval.",
+      "Before editing an existing newsletter, choose gear icon → Saved & layouts → Export Draft .json and keep an untouched private backup.",
+      "In Newsletter Builder → Plan → Subject & dates, edit Email Subject Line and Preheader Text (preview line in inbox). Use Write → Quick links for annual links, gear icon → Design → Email footer for the organization name and mailing address, and Write → Announcement for the issue text and officer signature. Review Desktop and Mobile previews and save the editable draft for approval.",
       "Ask the President for approved sender, reply-to, complete mailing address and dated public facts. Verify sender/reply-to and the sending-service route with its owner. Missing facts or approval stays Blocked; obtain content-owner approval before sending.",
       "For website changes, the authorized Webmaster opens WordPress login → Pages → Leadership or the intended page. Preserve the current content, apply the approved draft, choose Save Draft, reload and Preview. Follow the page map in More help for annual links on other pages. Obtain content-owner approval before publishing.",
       "Keep three private backups: editable newsletter draft, Hub progress and private links. Use Saved links and backup tools → Progress backup and print for progress; use Saved links for Download private links backup. Compare downloads with the working screens. Follow the recovery guide to restore the files in a separate browser profile and compare year, links, saved notes and newsletter content. Preserve the working profile; downloads alone do not prove restoration."
@@ -474,7 +474,7 @@ export const TRANSITION_OFFICER_COPY = {
   "T03": {
     "intro": "Open this year’s attendance and budget files and check them. Ask the Treasurer for budget figures if needed.",
     "actions": [
-      "Add this year\u2019s events in Points Master. Use Check connections, then Open event update controls to connect updates on the Google page. Compare the Form choices.",
+      "Add this year\u2019s events in Points Master. Use Check connections, then Connect automatic event updates. Compare the Form choices.",
       "Fill in the approved balances and spending plan in Budget Tracker.",
       "Choose Check connections, resolve the two exports’ Allow access prompts, and compare the actual points and budget output."
     ],
@@ -596,7 +596,7 @@ export const TRANSITION_HOW_TO_CHECK = {
   },
   V23: {
     production: "Set Config B5 to TESTING, then PAUSED. In both modes the Points Export’s Leaderboard_Public tab should show headers but no member names.",
-    rehearsal: "Use your Practice copies after entering the sample check-ins. Open Leaderboard_Public in the Points Export and choose Allow access if Google asks. With Config B5 in the Points Master set to TESTING, confirm the export shows headers and no member rows. Repeat in PAUSED, then restore TESTING."
+    rehearsal: "The automatic check doesn’t cover this one. In your Practice copies, submit at least one sample check-in that earns points. Open Leaderboard_Public in the Points Export and choose Allow access if Google asks. With Config B5 in the Points Master set to TESTING, confirm the export shows headers and no member rows. Repeat in PAUSED, then restore TESTING."
   },
   V05: "Open the Points Export. You should see headings but no member names. Names appear only after Points is set to LIVE.",
   V11: "Look at the column headings in the Points Export. Ask the President which ones the public may see, and note who approved it and when.",
@@ -607,7 +607,7 @@ export const TRANSITION_HOW_TO_CHECK = {
   V06: "Compare the Budget Tracker totals with the Treasurer’s figures for this year’s approved budget.",
   V12: "Ask the Treasurer for this year’s approved funding and note who approved it and when.",
   V13: "Compare the Budget Tracker’s balance with the latest bank statement. Note any difference.",
-  V25: "In Newsletter Builder → Calendar, load the fictional events, preview on phone and computer, then choose “Remove fictional events”. The real upcoming events should come back. Then open the public calendar and check it shows real chapter events.",
+  V25: "In Newsletter Builder → Plan → Calendar → More filters & tools, choose “Load fictional Fall/Spring”. Choose “Import Event” on one and preview it on phone and computer. Then choose “Remove fictional events” and “Upcoming”; the real events should come back. In Write → Events, remove the one you imported. Then open the public calendar and check it shows real chapter events.",
   V08: "Pick two or three upcoming events. Refresh the Hub, the public website calendar and the newsletter, then compare each event’s name, description, date, time and location.",
   V14: "Have a new officer sign in to each account below on their own device. Don’t write passwords or codes in the Hub.",
   V09: "Open the public website pages and their links on a phone and a computer. Everything should load and look right.",
@@ -652,7 +652,7 @@ export const TRANSITION_ACCOUNTS = [
 // settings first, points next, check-in last.
 // {year} and {previous} are filled in from the checklist’s own year.
 export const TRANSITION_SWITCH_STEPS = [
-  { id: "new-year", text: "Make {year} current. In the Control Center’s Hub_Settings_Public tab, find the {year} row and set is_active and is_current to TRUE.", link: "controlCenterUrl", label: "Open Control Center" },
+  { id: "new-year", text: "Make {year} current. In the Control Center’s Hub_Settings_Public tab, find the {year} row (it may be far down, below blank rows) and set is_active and is_current to TRUE.", link: "controlCenterUrl", label: "Open Control Center" },
   { id: "old-year", text: "In the same tab, set is_current to FALSE on the {previous} row. Keep the row and leave its is_active alone." },
   { id: "hub", text: "Reload the Hub in a new window and check it opens on {year}." },
   { id: "points", text: "In the Points Master’s Config tab, set cell B5 to LIVE.", link: "pointsMaster", label: "Open Points Master" },

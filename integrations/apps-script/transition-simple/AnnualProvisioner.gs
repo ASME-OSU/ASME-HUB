@@ -282,7 +282,7 @@ function asmeProvisionAnnualYear_(targetYear,fallTerm,annualAnswers,workspaceMod
     Object.keys(ASME_ANNUAL_TEMPLATES).forEach(function(k){privateOwned(DriveApp.getFileById(ASME_ANNUAL_TEMPLATES[k]));});
     var rows=settings.getLastRow()>1?settings.getRange(2,1,settings.getLastRow()-1,20).getValues():[];
     var existing=rows.filter(function(r){return r[0]===targetYear;});
-    if(existing.length>1||existing.length&&!state.ids.pointsMaster)throw new Error('Year already exists outside this resumable run; inspect it before provisioning.');
+    if(existing.length>1||existing.length&&!state.ids.pointsMaster)throw new Error('Year already exists outside this resumable run: the Control Center’s Hub_Settings_Public tab already has a '+targetYear+' row from another setup. Nothing was changed. Ask the President to check that row. If it is a leftover test, delete the row, then try again.');
     if(existing.some(function(r){return r[10]!==false||r[11]!==false;}))throw new Error('Target year is active/current. Provisioner will not modify it.');
     if(state.phase==='draft_ready'&&existing.length!==1)throw new Error('Completed annual draft row is missing; review it without rerunning setup.');
     if(existing.length){
@@ -357,5 +357,5 @@ function asmeProvisionAnnualYear_(targetYear,fallTerm,annualAnswers,workspaceMod
     SpreadsheetApp.flush();if(JSON.stringify(settings.getRange(rowNumber,1,1,20).getValues()[0])!==JSON.stringify(row))throw new Error('Draft readback failed; retry the same run to reconcile.');
     state.phase='draft_ready';state.responseTab=linked[0].getName();state.links=links;state.formEditUrl=form.getEditUrl();state.folderUrl=annual.getUrl();state.completedAt=state.completedAt||new Date().toISOString();state.checkedAt=new Date().toISOString();delete state.lastError;save();
     return {success:true,targetYear:targetYear,receipt:state,readableReceipt:asmeReadableAnnualReceipt_(state,rowNumber),next:'Connect automatic event updates and Check connections here, then open both exports and choose Allow access. Review real inputs; use Practice files for fictional scoring tests. Intake remains closed, TESTING, inactive and noncurrent.'};
-  }catch(e){if(state){state.lastError=String(e.message||e);try{properties.setProperty(key,JSON.stringify(state));}catch(ignore){/* Preserve the original failure; pending intent was saved first. */}}throw e;}finally{if(lock)lock.releaseLock();}
+  }catch(e){if(state){state.lastError=String(e.message||e);try{properties.setProperty(key,JSON.stringify(state));}catch(ignore){/* Preserve the original failure; pending intent was saved first. */}}throw e;}finally{if(lock){try{asmeApplyPendingEventEdits_(properties);}finally{lock.releaseLock();}}}
 }

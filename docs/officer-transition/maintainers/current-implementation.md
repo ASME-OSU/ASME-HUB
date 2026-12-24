@@ -40,7 +40,7 @@ Read later steps without completing earlier ones. Record Blocked or a failed res
 
 **Saved links and backup tools** belongs to the current checklist. Expand **Saved links** to review its full HTTPS tool and record URLs. Save them with **Save private link list on this device**. **Import private links backup** restores the same compatible JSON formats previously accepted by the import control. Saving changed links reopens affected checks; it does not approve access or launch.
 
-Keep three separate text backups: **Progress backup and print → Export progress**, **Saved links → Download private links backup**, and Newsletter **Templates → Export Draft .json**. Progress includes results and notes, not the private links. [The recovery procedure](recovery-practice.md) shows readable comparisons and a separate-profile restoration. A download alone is not recovery evidence.
+Keep three separate text backups: **Progress backup and print → Export progress**, **Saved links → Download private links backup**, and Newsletter **gear icon → Saved & layouts → Export Draft .json**. Progress includes results and notes, not the private links. [The recovery procedure](recovery-practice.md) shows readable comparisons and a separate-profile restoration. A download alone is not recovery evidence.
 
 Practice uses a practice result record and **Recovery notes document link**. Real handoff uses incoming acceptance and coordinator launch approval records. Its rollback record is the actual launch-reversal plan: prior settings, named operator, restore actions, failure criteria and contact route. No private record's presence proves its contents or approval. Shared starting links explain how to request the filled records; dated archives are evidence, not today's annual files.
 

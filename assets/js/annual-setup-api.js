@@ -1,7 +1,7 @@
 // OAuth credentials stay in this closure and are never included in saved Hub data.
 const GIS_URL = "https://accounts.google.com/gsi/client";
 const MIN_TOKEN_LIFETIME = 360000;
-const SIGN_IN_TIMEOUT = 120000;
+const SIGN_IN_TIMEOUT = 600000; // First sign-in adds a phone check and permission screens.
 const backupFunctions = ["listTransitionBackups", "saveTransitionBackup", "getTransitionBackup", "deleteTransitionBackup"];
 let identityLoading;
 function loadIdentity() {
@@ -47,7 +47,7 @@ export function createAnnualSetupClient(config = {}, environment = {}) {
         if (settled) return;
         settled = true; cancelTimer(timer); pending = false; reject(new Error(message));
       };
-      timer = schedule(() => fail("Google sign-in did not finish within two minutes. Close any old sign-in popup, allow popups, then choose Sign in again."), SIGN_IN_TIMEOUT);
+      timer = schedule(() => fail("Google sign-in did not finish within ten minutes. Close any old sign-in popup, allow popups, then choose Sign in again."), SIGN_IN_TIMEOUT);
       try {
         const client = identity().initTokenClient({
           client_id: config.clientId, scope: config.scopes.join(" "), include_granted_scopes: false,

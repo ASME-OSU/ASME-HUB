@@ -1,12 +1,12 @@
-import { TRANSITION_OFFICER_COPY, TRANSITION_OFFICER_QUESTIONS, TRANSITION_HOW_TO_CHECK, TRANSITION_CHECKS, TRANSITION_CHECK_OWNERS, TRANSITION_ACCOUNTS, TRANSITION_SWITCH_STEPS, TRANSITION_SWITCH_UNDO, TRANSITION_STEPS, TRANSITION_TEST_CASES, TRANSITION_TEST_IDENTITIES } from "./transition-steps.js?v=20261224guide";
-import { RESERVED_TRANSITION_START_YEAR, MAX_TRANSITION_PROGRESS_BYTES, checkApplies, createTransitionRun, progressSummary, launchEligibility, parseProgress, TRANSITION_LEGACY_STORAGE_PREFIX, emptyProgress, exportProgress, importProgress, migrateProgress, reconcileProgress, storageKey, transitionYear, transitionYearChoices, TRANSITION_STORAGE_PREFIX, TRANSITION_PREVIOUS_GUIDE_VERSIONS, validTransitionYear, TRANSITION_CHECK_STATUSES, TRANSITION_STATUSES } from "./transition-state.js?v=20261224guide";
-import { ANNUAL_HANDOFF_TYPE, PRIVATE_RECORD_FIELDS, ANNUAL_LINK_FIELDS, MOCK_ANNUAL_FIELDS, annualLinkStorageKey, importAnnualLinkDraft, validateAnnualLinkDraft, reopenAnnualChecks, reviewAnnualLinkImport } from "./annual-link-draft.js?v=20261224guide";
+import { TRANSITION_OFFICER_COPY, TRANSITION_OFFICER_QUESTIONS, TRANSITION_HOW_TO_CHECK, TRANSITION_CHECKS, TRANSITION_CHECK_OWNERS, TRANSITION_ACCOUNTS, TRANSITION_SWITCH_STEPS, TRANSITION_SWITCH_UNDO, TRANSITION_STEPS, TRANSITION_TEST_CASES, TRANSITION_TEST_IDENTITIES } from "./transition-steps.js?v=20261224rehearse";
+import { RESERVED_TRANSITION_START_YEAR, MAX_TRANSITION_PROGRESS_BYTES, checkApplies, createTransitionRun, progressSummary, launchEligibility, parseProgress, TRANSITION_LEGACY_STORAGE_PREFIX, emptyProgress, exportProgress, importProgress, migrateProgress, reconcileProgress, storageKey, transitionYear, transitionYearChoices, TRANSITION_STORAGE_PREFIX, TRANSITION_PREVIOUS_GUIDE_VERSIONS, validTransitionYear, TRANSITION_CHECK_STATUSES, TRANSITION_STATUSES } from "./transition-state.js?v=20261224rehearse";
+import { ANNUAL_HANDOFF_TYPE, PRIVATE_RECORD_FIELDS, ANNUAL_LINK_FIELDS, MOCK_ANNUAL_FIELDS, annualLinkStorageKey, importAnnualLinkDraft, validateAnnualLinkDraft, reopenAnnualChecks, reviewAnnualLinkImport } from "./annual-link-draft.js?v=20261224rehearse";
 
 import { validateAnnualReadiness, validAnnualRunKey, annualEventControlsUrl } from "./annual-readiness.js?v=20261202a1";
 
 import { runEmbeddedAnnualAction, openPracticeSelfTest } from "./annual-controls-bridge.js?v=20261204b";
 
-import { createAnnualSetupClient } from "./annual-setup-api.js?v=20261201p2a";
+import { createAnnualSetupClient } from "./annual-setup-api.js?v=20261224rehearse";
 
 import { validateBackupContext, validateBackupSummary, readBackupReceipt, withBackupReceipt } from "./transition-backups.js?v=20261201p2a";
 
@@ -61,7 +61,7 @@ if (section) {
   let unreadableProgress = false;
   let observedProgressRaw = null;
   let observedLegacyRaw = null;
-  const migrationNotice = "Guide updated: earlier confirmations require review. Saved confirmations need review under the mode-specific checklist. Original evidence remains available. The original record is preserved separately.";
+  const migrationNotice = "The guide changed since this checklist was last used. Look over your earlier answers, and redo any marked Check again. Your original answers and notes are kept.";
   function populateTransitionYears(preferred = selectedYear) {
     const saved = [];
     try {
@@ -682,6 +682,12 @@ if (section) {
   function backupWhen(timestamp) {
     return timestamp ? new Date(timestamp).toLocaleString(undefined, {dateStyle: "medium", timeStyle: "short"}) : "No saved answers yet";
   }
+  // Today's backups show only the time; older ones need the date too.
+  function backupTime(timestamp) {
+    const when = new Date(timestamp), time = {hour: "numeric", minute: "2-digit"};
+    if (when.toDateString() === new Date().toDateString()) return when.toLocaleTimeString(undefined, time);
+    return when.toLocaleString(undefined, {month: "short", day: "numeric", ...(when.getFullYear() === new Date().getFullYear() ? {} : {year: "numeric"}), ...time});
+  }
   function backupDescription(attempt) {
     return `${backupWhen(attempt.updatedAt)} · ${attempt.stepsDone} of 5 steps done`;
   }
@@ -692,7 +698,7 @@ if (section) {
     const signedIn = Boolean(annualSetupClient?.signedIn?.());
     const backupStatus = $("transition-backup-status");
     const status = job.choice ? "Choose which copy to keep" : job.failed ? (job.retryTimer ? backupRetrying : backupError) : job.running || job.timer ? "Saved on this laptop · backing up to Google…" :
-      receipt?.synced && !job.ignoreMissing ? `Backed up to Google ${new Date(receipt.updatedAt).toLocaleTimeString(undefined, {hour: "numeric", minute: "2-digit"})}` : "Not backed up yet";
+      receipt?.synced && !job.ignoreMissing ? `Backed up to Google ${backupTime(receipt.updatedAt)}` : "Not backed up yet";
     if (backupStatus.textContent !== status) backupStatus.textContent = status;
     backupToggle.textContent = !saved && !signedIn && backupPanel.hidden ? "Restore from Google" : "Google backups";
     if (backupPanel.hidden) return;
@@ -1131,7 +1137,7 @@ if (section) {
     const recovery = node(printed ? "section" : "details", "transition-tools");
     recovery.append(node(printed ? "h4" : "summary", "", "Restore and compare the three backup files"));
     const tasks = node("ol", "transition-procedure");
-    for (const text of ["At the bottom of the Hub, open Saved links and backup tools. Under Progress backup and print, choose Export progress. Under Saved links, choose Download private links backup. In Newsletter Builder, choose Templates → Export Draft .json. Keep all three downloads.", "Open each JSON text backup and compare the expected and observed values below with your working screens.", "Chrome profile menu → Add → Continue without an account → name it ASME recovery practice. Open the same Hub and builder there; use your authorized dashboard password. Keep the original profile open.", "In the new profile select the same year and import progress into a separate Practice checklist. Choose the restored year and Practice, then Continue. Use More options → Other saved progress if several attempts exist. Under Saved links and backup tools → Saved links, choose Import private links backup, then Save private link list on this device. Check the returned year, notes and seven links. Changed links reopen checks; confirm only what you rechecked.", "In the new builder use Templates → Import Draft .json. Compare subject, preheader, content and Desktop/Mobile previews. Return to the original profile and confirm its checklist and issue are intact. Record what matched; do not send the practice issue."]) tasks.append(node("li", "", text));
+    for (const text of ["At the bottom of the Hub, open Saved links and backup tools. Under Progress backup and print, choose Export progress. Under Saved links, choose Download private links backup. In Newsletter Builder, choose gear icon → Saved & layouts → Export Draft .json. Keep all three downloads.", "Open each JSON text backup and compare the expected and observed values below with your working screens.", "Chrome profile menu → Add → Continue without an account → name it ASME recovery practice. Open the same Hub and builder there; use your authorized dashboard password. Keep the original profile open.", "In the new profile select the same year, open Step 4 from the progress bar, then choose Open backup tools and Import progress. This makes a separate Practice checklist. Choose the restored year and Practice, then Continue. Use More options → Other saved progress if several attempts exist. Under Saved links and backup tools → Saved links, choose Import private links backup, then Save private link list on this device. Check the returned year, notes and seven links. Changed links reopen checks; confirm only what you rechecked.", "In the new builder use gear icon → Saved & layouts → Import Draft .json. Compare subject, preheader, content and Desktop/Mobile previews. Return to the original profile and confirm its checklist and issue are intact. Record what matched; do not send the practice issue."]) tasks.append(node("li", "", text));
     recovery.append(tasks); appendBackupExamples(recovery); card.append(recovery);
   }
   function saveSetupResults(text) {
@@ -1223,7 +1229,7 @@ if (section) {
   function appendConnectedSetup(card) {
     const client = googleClient();
     const key = `${selectedYear}:${selectedRunId}:${progress.run.mode}`;
-    if (!annualSetupSessions.has(key)) annualSetupSessions.set(key, { config: null, message: progress.run.mode === "rehearsal" ? "The test account is asmeohiostate@gmail.com." : "Use the chapter Google account to get started.", error: false, receipt: "" });
+    if (!annualSetupSessions.has(key)) annualSetupSessions.set(key, { config: null, message: "Sign in with the chapter Google account, asmeohiostate@gmail.com.", error: false, receipt: "" });
     const session = annualSetupSessions.get(key);
     const panel = node("section", "transition-connected-setup");
     panel.dataset.annualSetup = "connected";
@@ -1242,6 +1248,7 @@ if (section) {
     const config = session.config;
     goalLabel.hidden = !config;
     connect.hidden = Boolean(config) && !session.error;
+    if (!connect.hidden) panel.append(node("p", "transition-control-help", "The first time, Google may say it hasn’t verified this app. That’s expected for the chapter’s own setup tool: check the account is asmeohiostate@gmail.com and choose Continue. The permission boxes start empty, so choose Select all, then Continue."));
     if (config) {
       const workspace = node("details", "transition-tools");
       workspace.append(node("summary", "", "Workspace settings"));
@@ -1349,7 +1356,7 @@ if (section) {
     const current = visibleReport?.readScope === "current";
     const nightly = visibleReport?.nightlyTidyUp;
     const nightlyControls = ["T02", "T03"].includes(step.id);
-    panel.append(node("h4", "", retired ? "Review this closed year" : current ? "Current-year event connections" : "Connect this year’s files"), node("p", "", retired ? "Use asmeohiostate@gmail.com. Review this year’s recorded event connection; no export reconnection is needed for retirement." : current ? "Review automatic event updates and auto-close past events for the current year." : "Use asmeohiostate@gmail.com. Complete these three connections, then check them below."));
+    panel.append(node("h4", "", retired ? "Review this closed year" : current ? "Current-year event connections" : "Connect this year’s files"), node("p", "", retired ? "Use asmeohiostate@gmail.com. Review this year’s recorded event connection; no export reconnection is needed for retirement." : current ? "Review automatic event updates and auto-close past events for the current year." : "Use asmeohiostate@gmail.com. Complete the connections below, then choose Check connections."));
     const importHelp = node("div", "transition-import-help");
     importHelp.append(node("strong", "", "Inside each export sheet"), node("p", "", "Click a cell showing #REF! or another import error, then click Allow access if offered. Wait for calculation. If the sheet already shows values without errors, skip this approval."));
     if (!retired && !current) panel.append(importHelp);
@@ -1372,6 +1379,8 @@ if (section) {
     eventCard.append(node("h5", "", "Automatic event updates"), node("p", "", retired ? "Review the recorded connection for this closed year." : current ? "Keeps the attendance Form’s event choices up to date when Events changes." : "Required once for each new year. Keeps the attendance Form’s event choices up to date when Events changes. Use the Hub in Chrome’s ASME profile, signed in only to asmeohiostate@gmail.com."));
     const eventPassed = retired ? visibleReport.eventUpdates.status === "not_connected" && !visibleReport.eventUpdates.triggerUid && !visibleReport.eventUpdates.stopPending && visibleReport.checks.find(check => check.id === "event_updates")?.status === "passed" : ["installed", "observed"].includes(visibleReport?.eventUpdates.status);
     result(eventCard, eventPassed, eventPassed ? retired ? "Stopped for this retired year." : "Connected" : retired ? "Retirement needs attention — open controls to finish stopping updates." : visibleReport?.eventUpdates.status === "error" ? "Needs attention — review the Google event controls." : visibleReport ? "Not connected yet." : "Not checked yet.");
+    // Keeps the button with its own status, above the auto-close section.
+    const connectSlot = node("div"); eventCard.append(connectSlot);
     if (!visibleReport || annualSetupPending || annualDrafts.has(annualRunKey())) {
       const pendingControls = node("button", "secondary-button", retired ? "Stop automatic event updates" : "Connect automatic event updates");
       pendingControls.type = "button"; pendingControls.disabled = true; eventCard.append(pendingControls);
@@ -1429,7 +1438,8 @@ if (section) {
         const controls = node("div", "transition-event-controls");
         if (!retired && !current && !eventPassed) {
           const connectUpdates = node("button", "secondary-button", "Connect automatic event updates"); connectUpdates.type = "button";
-          connectUpdates.addEventListener("click", () => changeUpdates("connect")); controls.append(connectUpdates);
+          connectUpdates.addEventListener("click", () => changeUpdates("connect"));
+          connectSlot.append(connectUpdates);
         }
         if (retired && visibleReport.eventUpdates.triggerUid) {
           const label = node("label", "transition-review-confirmation"), confirmation = node("input"); confirmation.type = "checkbox";
@@ -1557,6 +1567,7 @@ if (section) {
   // hidden, message-gated Google frame. Polling updates only this panel, so
   // answer cards and note drafts elsewhere in the step are never rebuilt.
   const SELF_TEST_MINUTES = 20;
+  const SELF_TEST_BUSY_TRIES = 5, SELF_TEST_BUSY_WAIT = 20000;
   // Checklist question → the self-test checks that must all pass to answer it.
   const SELF_TEST_COVERS = { V26: ["submit", "arrival"], V04: ["memberA", "memberB", "duplicate", "missing"], V03: ["responseTab"], V24: ["budget"] };
   // Results saved before checks carried ids are matched by their fixed labels.
@@ -1566,7 +1577,7 @@ if (section) {
     const passed = new Set(last.checks.filter(check => check.pass).map(check => check.id || SELF_TEST_LABEL_IDS[check.label]));
     return Object.keys(SELF_TEST_COVERS).filter(id => SELF_TEST_COVERS[id].every(check => passed.has(check)));
   }
-  const selfTest = { channel: null, opening: false, ready: false, workspaceSaved: false, status: null, error: "", starting: false, pollTimer: null, clockTimer: null, seconds: 0, secondsAt: 0, panel: null };
+  const selfTest = { channel: null, opening: false, ready: false, workspaceSaved: false, status: null, error: "", starting: false, pollTimer: null, retryTimer: null, busyTries: 0, clockTimer: null, seconds: 0, secondsAt: 0, panel: null };
   // First answer button per check, rebuilt on each render, so the panel can jump to a question.
   const answerFocus = new Map();
   function selfTestTime(seconds) {
@@ -1574,8 +1585,8 @@ if (section) {
     return minutes ? `${minutes} min ${String(rest).padStart(2, "0")} s` : `${rest} s`;
   }
   function closeSelfTest() {
-    clearTimeout(selfTest.pollTimer); clearInterval(selfTest.clockTimer);
-    selfTest.pollTimer = selfTest.clockTimer = null;
+    clearTimeout(selfTest.pollTimer); clearTimeout(selfTest.retryTimer); clearInterval(selfTest.clockTimer);
+    selfTest.pollTimer = selfTest.retryTimer = selfTest.clockTimer = null; selfTest.busyTries = 0;
     selfTest.channel?.close();
     Object.assign(selfTest, { channel: null, opening: false, ready: false, starting: false });
   }
@@ -1624,6 +1635,7 @@ if (section) {
   function startSelfTest() {
     const channel = selfTest.channel;
     if (!channel || !selfTest.ready || selfTest.starting || selfTestActive()) return;
+    clearTimeout(selfTest.retryTimer); selfTest.retryTimer = null;
     selfTest.starting = true; selfTest.error = ""; renderSelfTest();
     const attempt = selfTestRunKey();
     // Questions that already say "Check again" when the run starts are what
@@ -1631,10 +1643,18 @@ if (section) {
     const recheck = Object.keys(SELF_TEST_COVERS).filter(id => checkOf(id) === "needs_recheck");
     channel.request("run").then(status => {
       if (status.progress?.runId) saveSelfTestRunFor({ runId: status.progress.runId, recorded: false, recheck }, attempt);
-      if (selfTest.channel === channel) { selfTest.starting = false; setSelfTestStatus(status); }
+      if (selfTest.channel === channel) { selfTest.starting = false; selfTest.busyTries = 0; setSelfTestStatus(status); }
     }).catch(error => {
       if (selfTest.channel !== channel) return;
-      selfTest.starting = false; selfTest.error = error.message; renderSelfTest();
+      selfTest.starting = false;
+      // A checklist backup can hold Google for a few seconds. Nothing has
+      // started yet when Google says it is busy, so trying again is safe.
+      if (/setup is busy/i.test(error.message) && (selfTest.busyTries || 0) < SELF_TEST_BUSY_TRIES) {
+        selfTest.busyTries = (selfTest.busyTries || 0) + 1;
+        selfTest.retryTimer = setTimeout(() => { selfTest.retryTimer = null; if (selfTest.channel === channel) startSelfTest(); }, SELF_TEST_BUSY_WAIT);
+        renderSelfTest(); return;
+      }
+      selfTest.busyTries = 0; selfTest.error = error.message; renderSelfTest();
     });
   }
   function selfTestRunKey() { return `asmeHubSelfTestRunV1:${selectedYear}:${selectedRunId}`; }
@@ -1681,7 +1701,7 @@ if (section) {
     const run = node("button", "primary-button", selfTest.status?.last ? "Run the automatic check again" : "Run the automatic check"); run.type = "button";
     run.addEventListener("click", startSelfTest);
     const active = selfTestActive(), progressInfo = active ? selfTest.status.progress : null;
-    run.disabled = !selfTest.ready || !selfTest.workspaceSaved || selfTest.starting || active;
+    run.disabled = !selfTest.ready || !selfTest.workspaceSaved || selfTest.starting || Boolean(selfTest.retryTimer) || active;
     actions.append(run);
     body.append(status);
     clearInterval(selfTest.clockTimer); selfTest.clockTimer = null;
@@ -1695,6 +1715,7 @@ if (section) {
         if (fallback) { const link = node("a", "text-button", "Open Annual Setup instead ↗"); link.href = fallback; link.target = "_blank"; link.rel = "noopener noreferrer"; actions.append(link); }
       }
     } else if (selfTest.opening) status.textContent = "Connecting to the chapter’s Google account…";
+    else if (selfTest.retryTimer) status.textContent = "Google is finishing another chapter task. The check will start by itself in a moment.";
     else if (selfTest.starting) status.textContent = "Starting the automatic check…";
     else if (progressInfo) status.textContent = `Step ${progressInfo.stepNumber} of ${progressInfo.stepCount}: ${progressInfo.step}…${progressInfo.retry ? ` ${progressInfo.retry}` : ""}`;
     else if (active) status.textContent = "The automatic check is running.";
@@ -1753,7 +1774,7 @@ if (section) {
     const panel = node("section", "transition-work-group transition-self-test"); panel.dataset.workGroup = "self-test";
     panel.append(
       node("h4", "", "Automatic Practice check"),
-      node("p", "", `Google runs these checks on temporary Practice files and puts them in Trash afterward. It takes about ${SELF_TEST_MINUTES} minutes and keeps going if you close the Hub. Use your own Practice files for the access, event update and export checks below.`),
+      node("p", "", `Google runs these checks on temporary Practice files and puts them in Trash afterward. It takes about ${SELF_TEST_MINUTES} minutes and keeps going if you close the Hub. Use your own Practice files for the access, event update and export checks below. If you edit events while it runs, the check-in form can take a few extra minutes to catch up.`),
       node("div", "transition-self-test-body")
     );
     selfTest.panel = panel;
@@ -2244,6 +2265,8 @@ if (section) {
           result.id = `transition-review-state-${check.id}`; checked.setAttribute("aria-describedby", result.id); review.append(result);
         }
         checkTarget.append(review);
+        const howTo = TRANSITION_HOW_TO_CHECK?.[check.id], hint = typeof howTo === "string" ? howTo : howTo?.[progress.run.mode];
+        if (hint) { const how = node("p", "transition-how-to"); how.append(node("strong", "", "How to check: "), node("span", "", hint)); checkTarget.append(how); }
       } else checkTarget.append(answerCard || label);
       appendEvidence(step2Help || checkTarget, check.id, titleFor(check), step2Help ? `Review result and notes: ${questionFor(check)}` : "", step2Help ? label : null);
       if (step2Help && (pendingSkipId === check.id || evidenceDrafts.has(evidenceKey(check.id)))) step2Help.open = true;
@@ -2253,7 +2276,7 @@ if (section) {
         checkbox.setAttribute("aria-label", ready.textContent);
         checkbox.addEventListener("change", () => { select.value = checkbox.checked ? "passed" : "not_checked"; recordCheck(); checkbox.checked = checkOf(check.id) === "passed"; });
         ready.prepend(checkbox); confirmation.append(ready);
-        confirmation.append(node("p", "transition-control-help transition-folder-hint", progress.run.mode === "rehearsal" ? "Open the separate Practice folder in Google Drive (not the real chapter folder) and check it opens." : "Open the chapter’s officer folder in Google Drive and check you can see this year’s files."));
+        confirmation.append(node("p", "transition-control-help transition-folder-hint", progress.run.mode === "rehearsal" ? "In Google Drive, sign in with the chapter account and search for “Practice workspace”. Open that folder (not the real chapter folder) and check it opens." : "Open the chapter’s officer folder in Google Drive and check you can see this year’s files."));
       }
     }
     for (const work of new Set(workTargets.values())) {
@@ -2570,7 +2593,7 @@ if (section) {
       readAnnualLinks();
       currentIndex = firstIncomplete();
       render();
-      say(migrated ? migrationNotice + " The imported original was backed up on this device." : "Imported into a new isolated run. Existing runs were preserved. Imported production completions require recheck before activation.");
+      say(migrated ? migrationNotice + " The imported original was backed up on this device." : "Restored as a separate checklist. Your other checklists weren’t changed. For a real handoff, check the restored answers again before launch.");
     } catch (error) {
       say(`Import failed: ${error.message} Existing progress was not changed.`, true);
     }

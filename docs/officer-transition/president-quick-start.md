@@ -10,13 +10,13 @@ In Step 3, choose **Run the automatic check**. It tests check-ins, the response 
 
 ## 1. Choose your year
 
-Choose **Transition to New Year → Open transition guide**. Below **Start here**, enter **2027** for **2027–2028**. Pick **Practice** or **Real handoff** (neither is chosen for you), then **Continue to access check**. Open your folder in Google Drive. Tick the access box and choose **Continue to file setup**. Step 2 opens. Ask for help if access fails.
+Choose **Transition to New Year → Open transition guide**. Below **Start here**, enter **2027** for **2027–2028**. Pick **Practice** or **Real handoff** (neither is chosen for you), then **Continue to access check**. Open your folder in Google Drive (for Practice, search for **Practice workspace**). Tick the access box and choose **Continue to file setup**. Step 2 opens. Ask for help if access fails.
 
 ![Step 1 shows the year, purpose and Continue to access check button.](screenshots/president-quick-start/step-1.png)
 
 ## 2. Set up this year’s files
 
-Choose **Sign in with chapter Google account**. Check the member goal. Choose **Create or reopen this year’s files**. Under **Open files for review**, check the year on each file. Choose **Check connections**. If offered, choose **Allow access** in each export and **Connect automatic event updates** in the Hub. Check again for **✓ Connections checked**. Tick what you checked, then **Save and continue**. Still stuck? Open **Help and recovery**.
+Choose **Sign in with chapter Google account**. If Google says it hasn’t verified the app, check the account and choose **Continue**. Then choose **Select all** and **Continue**. Check the member goal. Choose **Create or reopen this year’s files**. Under **Open files for review**, check the year on each file. Choose **Check connections**. If offered, choose **Allow access** in each export and **Connect automatic event updates** in the Hub. Check again for **✓ Connections checked**. Tick what you checked, then **Save and continue**. Still stuck? Open **Help and recovery**.
 
 ![Step 2 shows the Practice file setup.](screenshots/president-quick-start/step-2.png)
 
