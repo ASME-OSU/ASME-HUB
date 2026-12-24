@@ -204,6 +204,9 @@ for (const {name, theme, width, height} of [
     }
     await remove.click();
     await expect(section).toContainText("Practice run removed. Its folder is in Google Drive’s Trash.");
+    const [message, body] = await Promise.all([section.getByRole("status").boundingBox(), page.locator(".transition-dialog-body").boundingBox()]);
+    expect(message.y).toBeGreaterThanOrEqual(body.y);
+    expect(message.y + message.height).toBeLessThanOrEqual(body.y + body.height);
     expect(mock.removals).toEqual([{year, mode, expectedRunKey: runKey, expectedConfigRevision: configRevision, confirmRemove: true}]);
     expect(mock.apiCalls).not.toContain("removePracticeRun");
     expect(await page.evaluate(() => Object.keys(localStorage).filter(key => localStorage.getItem(key).includes("asme-annual-link-handoff")))).toEqual([]);
