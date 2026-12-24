@@ -1200,13 +1200,14 @@ const switchBox=(ui,id)=>ui.$("transition-steps").find(n=>n.dataset.switchStep==
 async function tickSwitchOn(ui){for(const {id} of definitions.TRANSITION_SWITCH_STEPS){const box=switchBox(ui,id);box.checked=true;await box.emit("change");}}
 
 test("switch-on steps follow the launch order, wait for every answer and survive reopening",async()=>{
- assert.deepEqual(definitions.TRANSITION_SWITCH_STEPS.map(item=>item.id),["new-year","old-year","hub","points","check","check-in"]);
+ assert.deepEqual(definitions.TRANSITION_SWITCH_STEPS.map(item=>item.id),["new-year","old-year","share-points","share-budget","hub","points","check","check-in"]);
  const pending=completedReviews("production");delete pending.checks.V14;const early=readyBrowser(pending);await early.go("T05");
  assert.equal(switchBox(early,"new-year").disabled,true);
  const ui=readyBrowser(completedReviews("production"));await ui.go("T05");
  const text=ui.$("transition-steps").textContent;assert.match(text,/set is_current to FALSE on the 2026–2027 row/);assert.match(text,/find the 2027–2028 row/);
+ assert.match(text,/Share the 2027–2028 Points Export[^]*Anyone with the link and Viewer/);assert.match(text,/exports back to Restricted/);
  const box=switchBox(ui,"new-year");assert.equal(box.disabled,false);box.checked=true;await box.emit("change");
- assert.match(ui.$("transition-steps").textContent,/5 switch-on steps left/);
+ assert.match(ui.$("transition-steps").textContent,/7 switch-on steps left/);
  const again=browser(ui.existing);await again.go("T05");assert.equal(switchBox(again,"new-year").checked,true);assert.equal(switchBox(again,"points").checked,false);
  await again.choose("T05","complete");assert.notEqual(again.saved().steps.T05,"complete");
  assert.equal([...ui.existing.keys()].filter(key=>key.endsWith(":switch-on")).length,1);
