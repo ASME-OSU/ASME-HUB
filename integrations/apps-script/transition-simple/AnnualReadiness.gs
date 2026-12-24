@@ -1,6 +1,8 @@
 /* Standalone, chapter-owned readiness and annual event updates. No intake,
  * publication, sharing, scoring inputs or launch flags are changed here. */
 var ASME_ANNUAL_UPDATES_PREFIX='ASME_ANNUAL_EVENT_UPDATES_';
+// One note per edit trigger: its Events changed while Google was busy.
+var ASME_ANNUAL_PENDING_PREFIX='ASME_ANNUAL_EVENT_PENDING_';
 function asmeAnnualUpdatesKey_(runKey){return ASME_ANNUAL_UPDATES_PREFIX+runKey;}
 function asmeAnnualOwnedResource_(file){
   if(file.isTrashed()||!file.getOwner()||file.getOwner().getEmail().toLowerCase()!=='asmeohiostate@gmail.com')throw new Error('Annual files must remain chapter-owned and outside Google Drive Trash.');
@@ -115,7 +117,7 @@ function asmeAnnualReadinessReport_(ctx){
 }
 function checkAnnualReadiness(input){
   var lock=LockService.getScriptLock();if(!lock.tryLock(10000))throw new Error('Annual setup or event updates are busy. Retry shortly.');
-  try{var retired=!!input&&input.action==='stop';return asmeAnnualReadinessReport_(asmeAnnualReadinessContext_(input,retired,!retired));}finally{lock.releaseLock();}
+  try{asmeApplyPendingEventEdits_(PropertiesService.getScriptProperties());var retired=!!input&&input.action==='stop';return asmeAnnualReadinessReport_(asmeAnnualReadinessContext_(input,retired,!retired));}finally{lock.releaseLock();}
 }
 function enableAnnualEventUpdates(input){
   var lock=LockService.getScriptLock();if(!lock.tryLock(10000))throw new Error('Annual setup or event updates are busy. Retry shortly.');
@@ -167,20 +169,42 @@ function stopAnnualEventUpdates(input){
 }
 function asmeAnnualEventsEdited(e){
   if(!e||!e.source||!e.range||!e.triggerUid||e.range.getSheet().getName()!=='Events'||e.range.getRow()+e.range.getNumRows()-1<2||e.range.getColumn()>9||e.range.getSheet().getParent().getId()!==e.source.getId())return;
-  var lock=LockService.getScriptLock();if(!lock.tryLock(10000))throw new Error('Automatic event updates are busy. Retry the Events edit shortly.');
-  var record,key,properties=PropertiesService.getScriptProperties();
+  var lock=LockService.getScriptLock(),properties=PropertiesService.getScriptProperties();
+  if(!lock.tryLock(10000)){
+    // The automatic Practice check and annual setup hold this lock for minutes.
+    // Leave a note first, then try once more, so whichever job releases the lock
+    // either sees the note or lets this run apply the edit itself.
+    properties.setProperty(ASME_ANNUAL_PENDING_PREFIX+String(e.triggerUid),new Date().toISOString());
+    if(!lock.tryLock(20000))return;
+  }
+  try{asmeApplyAnnualEventEdit_(properties,e.triggerUid,e.source);}finally{lock.releaseLock();}
+}
+// Runs with the script lock held. Applies edits that arrived while Google was
+// busy. One failure never stops the caller; it shows in Check connections.
+function asmeApplyPendingEventEdits_(properties){
+  try{
+    Object.keys(properties.getProperties()).filter(function(k){return k.indexOf(ASME_ANNUAL_PENDING_PREFIX)===0;}).forEach(function(k){
+      try{asmeApplyAnnualEventEdit_(properties,k.slice(ASME_ANNUAL_PENDING_PREFIX.length));}
+      catch(error){console.warn('A waiting event update could not be applied.');}
+    });
+  }catch(error){console.warn('Waiting event updates could not be read.');}
+}
+function asmeApplyAnnualEventEdit_(properties,triggerUid,source){
+  var record,key;
+  // The whole Events list is synced each time, so one attempt settles the note.
+  properties.deleteProperty(ASME_ANNUAL_PENDING_PREFIX+String(triggerUid));
   try{
     asmeChapterActor_();var saved=properties.getProperties(),matches=[];
-    Object.keys(saved).filter(function(k){return k.indexOf(ASME_ANNUAL_UPDATES_PREFIX)===0;}).forEach(function(k){var r=JSON.parse(saved[k]);if(String(r.triggerUid||'')===String(e.triggerUid))matches.push({key:k,record:r});});
+    Object.keys(saved).filter(function(k){return k.indexOf(ASME_ANNUAL_UPDATES_PREFIX)===0;}).forEach(function(k){var r=JSON.parse(saved[k]);if(String(r.triggerUid||'')===String(triggerUid))matches.push({key:k,record:r});});
     if(matches.length!==1)throw new Error('Automatic event update does not match one recorded annual trigger.');
-    key=matches[0].key;record=matches[0].record;
+    key=matches[0].key;record=matches[0].record;source=source||SpreadsheetApp.openById(record.ids.pointsMaster);
     var state=JSON.parse(properties.getProperty(record.runKey)||'{}');
-    if(record.version!==1||record.ids.pointsMaster!==e.source.getId()||state.phase!=='draft_ready'||state.runKey!==record.runKey||state.year!==record.year||state.workspaceMode!==record.mode||JSON.stringify(state.ids)!==JSON.stringify(record.ids)||JSON.stringify(state.plan)!==JSON.stringify(record.plan)||state.responseTab!==record.responseTab)throw new Error('Automatic event update does not match its saved annual copy.');
+    if(record.version!==1||record.ids.pointsMaster!==source.getId()||state.phase!=='draft_ready'||state.runKey!==record.runKey||state.year!==record.year||state.workspaceMode!==record.mode||JSON.stringify(state.ids)!==JSON.stringify(record.ids)||JSON.stringify(state.plan)!==JSON.stringify(record.plan)||state.responseTab!==record.responseTab)throw new Error('Automatic event update does not match its saved annual copy.');
     asmeAnnualTargetIds_(state);
     var form=FormApp.openById(record.ids.attendanceForm);
-    asmeAnnualEventBinding_(state,e.source,form);
-    if(DriveApp.getFileById(e.source.getId()).isTrashed()||DriveApp.getFileById(e.source.getId()).getOwner().getEmail().toLowerCase()!=='asmeohiostate@gmail.com'||DriveApp.getFileById(form.getId()).isTrashed()||DriveApp.getFileById(form.getId()).getOwner().getEmail().toLowerCase()!=='asmeohiostate@gmail.com')throw new Error('Automatic updates require chapter-owned annual files outside Trash.');
-    var triggers=asmeAnnualManagedTriggers_(e.source.getId());if(triggers.length!==1||triggers[0].getEventType()!==ScriptApp.EventType.ON_EDIT||String(triggers[0].getUniqueId())!==record.triggerUid)throw new Error('Automatic event-update trigger identity changed.');
-    SpreadsheetApp.flush();asmeSyncEvents_(e.source);record.lastObservedAt=new Date().toISOString();delete record.lastError;properties.setProperty(key,JSON.stringify(record));
-  }catch(error){if(record&&key){record.lastError=new Date().toISOString();properties.setProperty(key,JSON.stringify(record));}throw error;}finally{lock.releaseLock();}
+    asmeAnnualEventBinding_(state,source,form);
+    if(DriveApp.getFileById(source.getId()).isTrashed()||DriveApp.getFileById(source.getId()).getOwner().getEmail().toLowerCase()!=='asmeohiostate@gmail.com'||DriveApp.getFileById(form.getId()).isTrashed()||DriveApp.getFileById(form.getId()).getOwner().getEmail().toLowerCase()!=='asmeohiostate@gmail.com')throw new Error('Automatic updates require chapter-owned annual files outside Trash.');
+    var triggers=asmeAnnualManagedTriggers_(source.getId());if(triggers.length!==1||triggers[0].getEventType()!==ScriptApp.EventType.ON_EDIT||String(triggers[0].getUniqueId())!==record.triggerUid)throw new Error('Automatic event-update trigger identity changed.');
+    SpreadsheetApp.flush();asmeSyncEvents_(source);record.lastObservedAt=new Date().toISOString();delete record.lastError;properties.setProperty(key,JSON.stringify(record));
+  }catch(error){if(record&&key){record.lastError=new Date().toISOString();properties.setProperty(key,JSON.stringify(record));}throw error;}
 }

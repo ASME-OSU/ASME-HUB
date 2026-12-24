@@ -242,7 +242,11 @@ function asmeContinuePracticeSelfTest_(event) {
     } finally {
       if (!continueLater) asmePracticeTestFinish_(properties, job);
     }
-  } finally { lock.releaseLock(); }
+  } finally {
+    // Officers can edit Events in their own workbook while this check runs.
+    try { asmeApplyPendingEventEdits_(PropertiesService.getScriptProperties()); }
+    finally { lock.releaseLock(); }
+  }
 }
 // Google sometimes fails a request with a temporary error. Retry the same
 // step after a minute, up to ASME_PRACTICE_TEST_RETRIES times, when that is

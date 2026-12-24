@@ -221,7 +221,7 @@ test("legacy UI migration preserves the original and saves a separate recheck ru
   const key = `${state.TRANSITION_LEGACY_STORAGE_PREFIX}2027-2028`;
   const existing = new Map([[key, old]]);
   const ui = browser(existing);
-  assert.match(ui.$("transition-status").textContent, /Guide updated/);
+  assert.match(ui.$("transition-status").textContent, /The guide changed since this checklist was last used/);
   await ui.go("T01"); await ui.choose("V20", "passed"); await ui.choose("T01", "complete");
   assert.equal(existing.get(key), old);
   assert.equal(ui.saved().run.mode, "rehearsal");
@@ -1886,7 +1886,7 @@ test("Practice Step 3 leads with the automatic check; a local preview explains i
  const steps=practice.$("transition-steps");const panel=steps.find(n=>n.dataset.workGroup==="self-test");
  assert.ok(panel,"automatic check panel is shown in Practice");
  assert.equal(panel.find(n=>n.tagName==="h4").textContent,"Automatic Practice check");
- assert.equal(panel.find(n=>n.tagName==="p").textContent,"Google runs these checks on temporary Practice files and puts them in Trash afterward. It takes about 20 minutes and keeps going if you close the Hub. Use your own Practice files for the access, event update and export checks below.");
+ assert.equal(panel.find(n=>n.tagName==="p").textContent,"Google runs these checks on temporary Practice files and puts them in Trash afterward. It takes about 20 minutes and keeps going if you close the Hub. Use your own Practice files for the access, event update and export checks below. If you edit events while it runs, the check-in form can take a few extra minutes to catch up.");
  const groups=steps.filter?steps.filter(n=>n.dataset.workGroup):null;
  const run=panel.find(n=>n.tagName==="button"&&/Run the automatic check/.test(n.textContent));assert.ok(run);assert.equal(run.disabled,true);
  const status=panel.querySelector(".transition-self-test-status");assert.match(status.textContent,/live Officer Hub/);
@@ -1973,8 +1973,22 @@ function selfTestUI(existing = new Map()) {
    assert.equal(requests.at(-1), "status");
    await reply(result);
  };
- return {...ui, panel, run, status, open, ready, start, finish, receipt, receiptKey, connections, requests};
+ return {...ui, panel, run, status, open, ready, start, finish, reply, timers, receipt, receiptKey, connections, requests};
 }
+
+test("the automatic check waits and starts itself when Google is saving a backup, then gives up with the reason", async () => {
+ const ui = selfTestUI(); await ui.open(); await ui.ready();
+ const busy = () => ui.reply(Promise.reject(Error("Annual setup is busy, try again in a minute")));
+ const waits = () => ui.timers.filter(timer => timer.delay === 20000);
+ await ui.run().click(); await busy(); await tickSelfTest();
+ assert.match(ui.status(), /start by itself in a moment/); assert.equal(ui.run().disabled, true);
+ for (let tries = 1; tries <= 5; tries++) {
+   assert.equal(waits().length, tries); waits().at(-1).fn(); assert.equal(ui.requests.length, tries + 1);
+   await busy(); await tickSelfTest();
+ }
+ assert.equal(waits().length, 5); assert.match(ui.status(), /busy, try again in a minute/); assert.equal(ui.run().disabled, false);
+ await ui.start(); assert.match(ui.status(), /Step 4 of 7/);
+});
 
 test("Practice Step 3 records only its watched run, shows all checks and starts again in the same panel", async () => {
  const ui = selfTestUI();

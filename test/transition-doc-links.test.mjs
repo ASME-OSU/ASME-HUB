@@ -35,7 +35,10 @@ test("Hub wording matches the President's quick start", () => {
   assert.doesNotMatch(source, /Preview next step|Open Google setup/);
   assert.match(source, /"Open event update controls ↗"/);
   assert.match(source, /isn’t saved until you add one/);
-  assert.match(source, /separate Practice folder in Google Drive/);
+  assert.match(source, /search for “Practice workspace”/);
+  // The Newsletter Builder’s menus changed; these names no longer exist there.
+  const steps = readFileSync(new URL("../assets/js/transition-steps.js", import.meta.url), "utf8");
+  assert.doesNotMatch(source + steps, /Templates → |Announce → |Builder → Settings|Open event update controls\. Choose/);
 });
 
 test("answer cards offer only the three main answers", () => {

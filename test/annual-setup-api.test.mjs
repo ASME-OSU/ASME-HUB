@@ -133,9 +133,9 @@ test('late and duplicate OAuth callbacks cannot finish another sign-in or replac
 });
 test('silent Google popup times out, releases pending state and permits a fresh sign-in',async()=>{
  const h=timedSignInHarness(),first=h.client.connect();
- assert.equal(h.timers.size,1);assert.equal([...h.timers.values()][0].delay,120000);
+ assert.equal(h.timers.size,1);assert.equal([...h.timers.values()][0].delay,600000);
  await assert.rejects(h.client.connect(),/already open/);
- const failure=assert.rejects(first,/two minutes.*Close any old sign-in popup.*allow popups.*Sign in again/);
+ const failure=assert.rejects(first,/ten minutes.*Close any old sign-in popup.*allow popups.*Sign in again/);
  h.expire();await failure;
  assert.equal(h.timers.size,0);assert.equal(h.cleared.length,1);
  await assert.rejects(h.client.call('getAnnualSetupConfig',[]),/Sign in again/);
