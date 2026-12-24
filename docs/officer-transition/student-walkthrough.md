@@ -139,7 +139,7 @@ Real activation requires incoming acceptance, required reviews, actual funding/r
 
 Before switching, have the new officers sign in to every account listed in Step 5, including the chapter Google account’s recovery phone and email. Keep passwords and codes out of the Hub.
 
-At the approved time, the authorized settings owner follows **Switch on the new year** in Step 5, in order. Set the verified new row **is_active = TRUE**, **is_current = TRUE**. Set the previous year’s **is_current = FALSE**, preserving its records. Check the Hub, then set Points **Config!B5 = LIVE**. Open check-in last. Do not clear its active flag unless the approved plan requires that. Check the intended intake state and recheck **Hub, website, Form and newsletter**. An unresolved review means no launch; record the missing item, owner and next action.
+At the approved time, the authorized settings owner follows **Switch on the new year** in Step 5, in order. Set the verified new row **is_active = TRUE**, **is_current = TRUE**. Set the previous year’s **is_current = FALSE**, preserving its records. Then share the new **Points Export** and **Budget Export** as **Anyone with the link · Viewer**; until you do, the Hub shows no attendance or budget and the website stays on the old year. Do not share them earlier, because setup checks expect private files, and never share the Points Master or Budget Tracker this way. Check the Hub, then set Points **Config!B5 = LIVE**. Open check-in last. Do not clear its active flag unless the approved plan requires that. Check the intended intake state and recheck **Hub, website, Form and newsletter**. An unresolved review means no launch; record the missing item, owner and next action.
 
 ### Practice only — Close and review your practice run
 

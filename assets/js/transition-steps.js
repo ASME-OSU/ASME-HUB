@@ -654,9 +654,11 @@ export const TRANSITION_ACCOUNTS = [
 export const TRANSITION_SWITCH_STEPS = [
   { id: "new-year", text: "Make {year} current. In the Control Center’s Hub_Settings_Public tab, find the {year} row (it may be far down, below blank rows) and set is_active and is_current to TRUE.", link: "controlCenterUrl", label: "Open Control Center" },
   { id: "old-year", text: "In the same tab, set is_current to FALSE on the {previous} row. Keep the row and leave its is_active alone." },
-  { id: "hub", text: "Reload the Hub in a new window and check it opens on {year}." },
+  { id: "share-points", text: "Share the {year} Points Export so the Hub and website can read it: choose Share, then under General access choose Anyone with the link and Viewer. Share only the export. Keep the Points Master private.", link: "pointsExport", label: "Open Points Export" },
+  { id: "share-budget", text: "Share the {year} Budget Export the same way: Anyone with the link, Viewer. Keep the Budget Tracker private.", link: "budgetExport", label: "Open Budget Export" },
+  { id: "hub", text: "Reload the Hub in a new window and check it opens on {year}. Budget totals should appear. Attendance waits for the next step, and upcoming events can take an hour or two." },
   { id: "points", text: "In the Points Master’s Config tab, set cell B5 to LIVE.", link: "pointsMaster", label: "Open Points Master" },
-  { id: "check", text: "Check that the website, check-in form and newsletter show {year}." },
+  { id: "check", text: "Check that the Hub, website, check-in form and newsletter show {year}. The website updates about once an hour." },
   { id: "check-in", text: "Last, turn on Accepting responses in the attendance form, then open the check-in link to confirm it works.", link: "attendanceFormEditor", label: "Open attendance form editor" }
 ];
-export const TRANSITION_SWITCH_UNDO = "To undo: turn off Accepting responses and set Points Config B5 back to TESTING. Then set {year} is_active and is_current to FALSE, and {previous} is_current to TRUE. Don’t delete any files, rows or responses.";
+export const TRANSITION_SWITCH_UNDO = "To undo: turn off Accepting responses and set Points Config B5 back to TESTING. Then set {year} is_active and is_current to FALSE, and {previous} is_current to TRUE. Set both {year} exports back to Restricted under Share. Don’t delete any files, rows or responses.";

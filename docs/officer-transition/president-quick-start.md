@@ -62,7 +62,7 @@ Answers save on your laptop. Sign in under **Google backups**. Look for **Backed
 ## Switch on the new year
 
 - Agree when to switch and who can undo it.
-- In Step 5, follow **Switch on the new year** from top to bottom. It makes the new year current, sets points live and opens check-in last.
+- In Step 5, follow **Switch on the new year** from top to bottom. It makes the new year current, shares the two export files so the Hub and website can read them, sets points live and opens check-in last.
 - Tick each item as you go. Your ticks stay on that laptop.
 - If something looks wrong, keep check-in closed and open **If something looks wrong** in the same step.
 
