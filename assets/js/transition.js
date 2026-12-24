@@ -1596,7 +1596,12 @@ if (section) {
     card.append(section);
     function show(message, working = false, error = false) {
       Object.assign(removal, { message, working, error });
+      renderRemoval();
+    }
+    // The page is rebuilt for each update, so keep the latest message in view.
+    function renderRemoval() {
       renderAnnualConnections();
+      list.querySelector(".transition-practice-removal .transition-status")?.scrollIntoView?.({ block: "center" });
     }
     async function removePractice() {
       if (annualSetupPending || !client?.ready || progress.run.mode !== "rehearsal") return;
@@ -1630,7 +1635,7 @@ if (section) {
       } finally {
         annualSetupPending = false; removal.working = false;
         say(removal.message, removal.error);
-        renderAnnualConnections();
+        renderRemoval();
       }
     }
   }
