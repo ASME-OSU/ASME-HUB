@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createHash, webcrypto } from "node:crypto";
+import { createHash, pbkdf2Sync, webcrypto } from "node:crypto";
 import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -85,6 +85,29 @@ test("legacy digests work and invalid KDF settings cannot fall back to them", as
     assert.match(await invalid.attempt(phrase), /configuration is invalid/);
     assert.equal(invalid.unlocks, 0);
   }
+});
+
+test("an upgraded digest accepts the same phrase, and the digest itself does not unlock", async () => {
+  const salt = Buffer.alloc(16, 7);
+  const access = {
+    kdf: "PBKDF2-SHA256", prehash: "SHA-256", salt: salt.toString("base64"), iterations: 1000,
+    hash: pbkdf2Sync(Buffer.from(passwordSha256, "hex"), salt, 1000, 32, "sha256").toString("base64"),
+  };
+  const form = accessForm(access);
+  assert.match(await form.attempt("wrong"), /does not match/);
+  assert.match(await form.attempt(passwordSha256), /does not match/);
+  assert.equal(await form.attempt(phrase), "");
+  assert.equal(form.unlocks, 1);
+  assert.match(await accessForm({ ...access, prehash: "MD5" }).attempt(phrase), /configuration is invalid/);
+});
+
+test("the deployed configuration uses salted PBKDF2 and carries no fast digest", () => {
+  const context = { window: {} };
+  vm.runInNewContext(readFileSync(new URL("../assets/js/config.js", import.meta.url), "utf8"), context);
+  const { access } = context.window.ASME_HUB_CONFIG;
+  assert.equal(access.kdf, "PBKDF2-SHA256");
+  assert.ok(access.iterations >= 600000);
+  assert.equal(access.passwordSha256, undefined);
 });
 
 test("the fifth failure starts a per-tab cooldown that increases and clears after success", async () => {

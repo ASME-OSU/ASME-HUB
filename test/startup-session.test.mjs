@@ -65,19 +65,15 @@ test('initial HTML never paints sign-in before the session check', () => {
   assert.match(loader, /role="status"/);
 });
 
-test('a valid saved session never reveals sign-in during delayed settings and resource reads', async () => {
+test('a valid saved session opens after settings without waiting for the links sheet or showing sign-in', async () => {
   const run = startup(now + 60_000);
   const pending = run.api.initialize();
   assert.equal(run.elements.gate.hidden, true);
   assert.equal(run.elements.loadingLayer.hidden, false);
   assert.equal(run.elements.appShell.hidden, true);
   run.settings.resolve();
-  await new Promise(resolve => setImmediate(resolve));
+  await pending; // The links read is still unanswered here.
   assert.equal(run.state.resourceReads, 1);
-  assert.equal(run.elements.gate.hidden, true);
-  assert.equal(run.elements.loadingLayer.hidden, false);
-  run.resources.resolve();
-  await pending;
   assert.equal(run.elements.appShell.hidden, false);
   assert.equal(run.elements.loadingLayer.hidden, true);
   assert.equal(run.state.dashboardLoads, 1);

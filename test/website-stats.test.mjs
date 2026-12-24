@@ -249,3 +249,13 @@ test("the installer replaces any old trigger with one daily run at 6 a.m.", () =
   assert.deepEqual(removed, ["refreshWebsiteStats"]);
   assert.deepEqual(created, [{ name: "refreshWebsiteStats", days: 1, hour: 6 }]);
 });
+
+test("a single action reads as singular and newsletter tracking hosts get a plain name", () => {
+  const summary = structuredClone(sample);
+  const site = summary.sites[0];
+  site.events.current.sign_up = 1;
+  site.topSources = [{ sourceMedium: "n9zki.r.sp1-brevo.net / referral", sessions: 4 }];
+  const described = describe(summary).sites[0];
+  assert.equal(described.actions.find(({ label }) => /sign-up/i.test(label)).label, "Sign-up click");
+  assert.equal(described.charts.find(({ title }) => title === "Where visits came from").items[0].label, "Newsletter email");
+});

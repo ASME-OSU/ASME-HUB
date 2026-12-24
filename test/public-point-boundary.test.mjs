@@ -21,6 +21,8 @@ function fixture(status, { failStatus = false } = {}) {
     publicSheetLink: (value) => value,
     sheetCell: (row, index) => row.c[index]?.v ?? '',
     sheetTimestamp: () => null,
+    sheetUpdatedAt: () => null,
+    easternWallTime: () => null,
     eventTypeColumns: [],
     normalizeEventType: value => value,
     formatNumber: String,

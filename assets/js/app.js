@@ -25,6 +25,12 @@
   const calendarNoticeMaxAgeMs = 26 * 60 * 60 * 1000;
   const calendarFallbackMaxAgeMs = 24 * 60 * 60 * 1000;
   const calendarLocationReviewLimit = 6;
+  // A device clock a few minutes slow must not make fresh data look like it is from the future.
+  const clockSlackMs = 10 * 60 * 1000;
+  const checkInSetupWindowMs = 7 * 24 * 60 * 60 * 1000;
+  // Returning to a tab that has been open this long refreshes its numbers in place.
+  const dashboardRefreshAfterMs = 30 * 60 * 1000;
+  let dashboardLoadedAt = 0;
   const defaultDocumentTitle = document.title;
   const numberFormatter = new Intl.NumberFormat("en-US");
   const currencyFormatter = new Intl.NumberFormat("en-US", {
@@ -1103,7 +1109,8 @@
       return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("") === access.passwordSha256;
     }
 
-    if (access.kdf !== "PBKDF2-SHA256" || !Number.isSafeInteger(access.iterations) || access.iterations < 1) {
+    if (access.kdf !== "PBKDF2-SHA256" || !Number.isSafeInteger(access.iterations) || access.iterations < 1 ||
+        ![undefined, "SHA-256"].includes(access.prehash)) {
       throw new Error("The access phrase configuration is invalid.");
     }
     const decode = (value) => Uint8Array.from(atob(value), (character) => character.charCodeAt(0));
@@ -1118,7 +1125,8 @@
       throw new Error("The access phrase configuration is invalid.");
     }
 
-    const key = await subtle.importKey("raw", bytes, "PBKDF2", false, ["deriveBits"]);
+    const secret = access.prehash ? await subtle.digest(access.prehash, bytes) : bytes;
+    const key = await subtle.importKey("raw", secret, "PBKDF2", false, ["deriveBits"]);
     const actual = new Uint8Array(await subtle.deriveBits({
       name: "PBKDF2", hash: "SHA-256", salt, iterations: access.iterations,
     }, key, 256));
@@ -1531,7 +1539,7 @@
 
   async function unlockDashboard() {
     await sharedSettingsReady;
-    await refreshSharedResources();
+    void refreshSharedResources();
     const expiresAt =
       Date.now() + Number(config.access.sessionHours || 12) * 60 * 60 * 1000;
     sessionStorage.setItem(unlockStorageKey, String(expiresAt));
@@ -1540,7 +1548,7 @@
     await loadDashboard(elements.academicYear.value);
     await new Promise((resolve) => window.requestAnimationFrame(resolve));
     const hashTarget = window.location.hash
-      ? document.querySelector(window.location.hash)
+      ? document.getElementById(window.location.hash.slice(1))
       : null;
     if (hashTarget) {
       setActiveMobileSection(hashTarget.id);
@@ -1747,8 +1755,8 @@
           ? rawBudgetUsedRate * 100
           : rawBudgetUsedRate
         : null;
-      const sourceUpdatedAt = sheetTimestamp(metrics.source_updated_at?.value);
-      const exportUpdatedAt = sheetTimestamp(metrics.updated_at?.value);
+      const sourceUpdatedAt = sheetUpdatedAt(metrics.source_updated_at?.value);
+      const exportUpdatedAt = sheetUpdatedAt(metrics.updated_at?.value);
       const updatedAt = sourceUpdatedAt || exportUpdatedAt;
       const categories = new Map();
       Object.entries(metrics).forEach(([key, metric]) => {
@@ -1902,6 +1910,32 @@
     return Number.isNaN(isoLike.getTime()) ? null : isoLike;
   }
 
+  // Sheets write times as Eastern wall-clock text with no zone. Officers may be
+  // anywhere, so read those fields as Eastern rather than as the device's zone.
+  function easternWallTime(year, month, day, hour = 0, minute = 0, second = 0) {
+    const wall = Date.UTC(year, month, day, hour, minute, second);
+    const offsetAt = (instant) => {
+      const parts = Object.fromEntries(new Intl.DateTimeFormat("en-US", {
+        timeZone: calendarDisplayTimeZone, hourCycle: "h23", year: "numeric", month: "numeric",
+        day: "numeric", hour: "numeric", minute: "numeric", second: "numeric",
+      }).formatToParts(instant).map((part) => [part.type, Number(part.value)]));
+      return Date.UTC(parts.year, parts.month - 1, parts.day, parts.hour, parts.minute, parts.second) - instant;
+    };
+    const guess = wall - offsetAt(wall);
+    return new Date(wall - offsetAt(guess));
+  }
+
+  function sheetUpdatedAt(value) {
+    if (value instanceof Date) return sheetTimestamp(value);
+    if (/(?:Z|[+-]\d{2}:?\d{2}|\b(?:GMT|UTC|E[SD]T))\s*$/i.test(String(value ?? "").trim()) &&
+        /\d:\d{2}/.test(String(value))) return sheetTimestamp(value);
+    const isoDay = String(value ?? "").trim().match(/^(\d{4})-(\d{2})-(\d{2})$/);
+    if (isoDay) return easternWallTime(Number(isoDay[1]), Number(isoDay[2]) - 1, Number(isoDay[3]));
+    const local = sheetTimestamp(value);
+    return local && easternWallTime(local.getFullYear(), local.getMonth(), local.getDate(),
+      local.getHours(), local.getMinutes(), local.getSeconds());
+  }
+
   function sheetBoolean(value, fallback = false) {
     if (value === true || value === false) return value;
     const clean = String(value ?? "").trim().toLowerCase();
@@ -1948,7 +1982,7 @@
           calendarIcalUrl: normalizeRemoteUrl(sheetCell(row, 9)),
           isActive,
           isCurrent,
-          settingsUpdated: sheetTimestamp(
+          settingsUpdated: sheetUpdatedAt(
             sheetCell(row, 12, true) || sheetCell(row, 12),
           ),
           settingsStatus: String(sheetCell(row, 13) || "").trim(),
@@ -2068,7 +2102,7 @@
         uniqueAttendees: numeric[0], totalCheckIns: numeric[1], eventsHeld: numeric[2], averageTurnout: numeric[3],
         repeatAttendees: numeric[4], repeatAttendanceRate: numeric[5] <= 1 ? numeric[5] * 100 : numeric[5],
         newAttendees: numeric[6], topEventType: normalizeEventType(sheetCell(row, 10)), topEventName: String(sheetCell(row, 11)),
-        topEventAttendance: numeric[7], highlyEngagedAttendees: numeric[8], updated: sheetTimestamp(sheetCell(row, 13, true) || sheetCell(row, 13)) });
+        topEventAttendance: numeric[7], highlyEngagedAttendees: numeric[8], updated: sheetUpdatedAt(sheetCell(row, 13, true) || sheetCell(row, 13)) });
     }
     if (presets.length && periods.length !== presets.length) {
       result.error = new Error("The export is missing selected-year reporting periods.");
@@ -2122,7 +2156,7 @@
     const members = (leaderboard.rows || [])
       .map((row) => ({
         events: Number(sheetCell(row, 0)) || 0,
-        updated: sheetTimestamp(
+        updated: sheetUpdatedAt(
           sheetCell(row, 1, true) || sheetCell(row, 1),
         ),
         eventTypes: eventTypeColumns.map((type) => ({
@@ -2131,6 +2165,8 @@
         })),
       }));
 
+    // The roster can list people who have not attended anything yet.
+    const attendeeCount = members.filter((member) => member.events > 0).length;
     const totalCheckIns = members.reduce(
       (sum, member) => sum + member.events,
       0,
@@ -2172,7 +2208,12 @@
         continue;
       }
       const dateValue = sheetCell(row, 2);
-      const date = dateValue === "" ? null : sheetTimestamp(dateValue);
+      const localDay = dateValue === "" ? null : sheetTimestamp(dateValue);
+      // A date with no time becomes noon Eastern, so it stays on its own calendar
+      // day for officers in other time zones.
+      const hasTime = localDay && (localDay.getHours() || localDay.getMinutes() || localDay.getSeconds());
+      const date = localDay && easternWallTime(localDay.getFullYear(), localDay.getMonth(), localDay.getDate(),
+        hasTime ? localDay.getHours() : 12, localDay.getMinutes(), localDay.getSeconds());
       const attendance = metricNumber(sheetCell(row, 4));
       if (!id || !name || attendance === null || attendance < 0 || !Number.isInteger(attendance) || (dateValue !== "" && !date) || eventRows.some((event) => event.id === id)) {
         metricsResult.error = new Error("An event record has invalid or duplicate fields.");
@@ -2188,7 +2229,7 @@
     const presets = selectedYearPeriods(source.academicYearKey || source.label);
     const monthlyMetrics = readPeriodMetrics(monthlyResult, "monthKey", presets.months);
     const semesterMetrics = readPeriodMetrics(semesterResult, "semesterKey", presets.semesters);
-    const aggregateUpdated = sheetTimestamp(
+    const aggregateUpdated = sheetUpdatedAt(
       healthMetrics.last_updated?.value,
     );
     const eventTypes = eventTypeColumns
@@ -2287,7 +2328,7 @@
           : "Public leaderboard export",
       },
       kpis: {
-        uniqueAttendees: members.length,
+        uniqueAttendees: attendeeCount,
         totalCheckIns,
         eventsHeld: metricsAvailable ? attendedEvents.length : null,
         averageTurnout:
@@ -2296,8 +2337,8 @@
             : metricsAvailable
               ? 0
               : null,
-        repeatAttendanceRate: members.length
-          ? (repeatAttendees / members.length) * 100
+        repeatAttendanceRate: attendeeCount
+          ? (repeatAttendees / attendeeCount) * 100
           : 0,
         repeatAttendees,
         highlyEngagedAttendees,
@@ -2674,7 +2715,7 @@
       }
       const checkedAt = new Date(snapshot.checkedAt ?? snapshot.generatedAt);
       const ageMs = Date.now() - checkedAt.getTime();
-      if (Number.isNaN(ageMs) || ageMs < 0) {
+      if (Number.isNaN(ageMs) || ageMs < -clockSlackMs) {
         throw new Error("The hourly calendar snapshot has an invalid check timestamp.");
       }
       const overdueDetail = ageMs > calendarNoticeMaxAgeMs
@@ -2698,7 +2739,7 @@
       }
 
       const generatedAt = new Date(entry.generatedAt || snapshot.generatedAt);
-      if (Number.isNaN(generatedAt.getTime()) || generatedAt.getTime() > Date.now()) {
+      if (Number.isNaN(generatedAt.getTime()) || generatedAt.getTime() > Date.now() + clockSlackMs) {
         throw new Error("The hourly calendar snapshot has an invalid generation timestamp.");
       }
       // Preserve the complete normalized window in browser storage; the UI
@@ -2731,7 +2772,7 @@
       if (
         Array.isArray(cached.events) &&
         !Number.isNaN(ageMs) &&
-        ageMs >= 0 &&
+        ageMs >= -clockSlackMs &&
         ageMs <= calendarFallbackMaxAgeMs
       ) {
         return calendarResult(
@@ -2747,9 +2788,11 @@
   }
 
   function calendarResult(events, status, detail) {
-    const missingLocation = events.filter(
+    const allMissingLocation = events.filter(
       (event) => !event.allDay && (!event.location || event.status === "Needs location"),
-    ).slice(0, calendarLocationReviewLimit);
+    );
+    const missingLocation = allMissingLocation.slice(0, calendarLocationReviewLimit);
+    const unlistedCount = allMissingLocation.length - missingLocation.length;
     const operations = [];
     if (missingLocation.length) {
       const issueLabels = missingLocation.map((event) => {
@@ -2760,6 +2803,7 @@
               weekday: "short",
               month: "short",
               day: "numeric",
+              timeZone: calendarDisplayTimeZone,
             }).format(date);
         return `${dateLabel} — ${event.title || "Untitled event"}`;
       });
@@ -2769,8 +2813,8 @@
         title:
           missingLocation.length === 1
             ? `${firstEvent.title || "Upcoming event"} needs a location`
-            : `Next ${missingLocation.length} events need locations`,
-        detail: `${issueLabels.join("; ")}. Add ${
+            : `${allMissingLocation.length} upcoming events need locations`,
+        detail: `${issueLabels.join("; ")}${unlistedCount ? `; and ${unlistedCount} more` : ""}. Add ${
           missingLocation.length === 1 ? "its location" : "their locations"
         } in Google Calendar.`,
         actionLabel: "Open calendar",
@@ -2792,6 +2836,29 @@
       health: { label: "Calendar", status, detail },
       operations,
     };
+  }
+
+  // A note, not an open item: some calendar events never take attendance.
+  function checkInSetupNotes(calendarEvents, data, source) {
+    if (data.meta?.eventMetricsAvailable !== true || !source.pointsMasterUrl) return [];
+    const now = Date.now();
+    const configuredDays = new Set((data.allEvents || [])
+      .filter((event) => event.date)
+      .map((event) => calendarDayKey(new Date(event.date))));
+    const missing = chapterCalendarEvents(calendarEvents).filter((event) => {
+      const start = event.allDay ? NaN : Date.parse(event.startAt);
+      return start > now && start - now <= checkInSetupWindowMs && !configuredDays.has(calendarDayKey(new Date(start)));
+    });
+    if (!missing.length) return [];
+    const names = missing.map((event) => `${event.title} (${formatBriefingDate(event.date, true)})`).join("; ");
+    return [{
+      severity: "info",
+      system: "Check-in setup",
+      title: missing.length === 1 ? `${missing[0].title} has no check-in yet` : `${missing.length} events in the next week have no check-in yet`,
+      detail: `${names}. If members will earn points, add ${missing.length === 1 ? "it" : "them"} to the Points Master before the event.`,
+      actionLabel: "Open events sheet",
+      actionUrl: `${source.pointsMasterUrl}#gid=1941217076`,
+    }];
   }
 
   function updateResourceActions(resources) {
@@ -2819,7 +2886,7 @@
     const year = elements.academicYear?.value || config.currentAcademicYear;
     const label = source?.label || displayLabelForYear(year);
     const resourceSource = { ...source, budgetTrackerUrl: publicSheetLink(source?.budgetTrackerUrl) };
-    return window.ASME_SHARED_RESOURCES.resolve(config.resources || [], sharedResourceRecords, year, resourceSource)
+    return window.ASME_SHARED_RESOURCES.resolve(config.resources || [], sharedResourceRecords, year, resourceSource, config.sharedResources?.descriptions)
       .map((item) => {
         if (!["attendanceFormUrl", "pointsMasterUrl", "budgetTrackerUrl"].includes(item.settingKey)) return item;
         // Shared labels remain descriptive; the selected year is always explicit.
@@ -3032,7 +3099,9 @@
     );
   }
 
-  async function loadDashboard(year) {
+  // A quiet load keeps the current numbers on screen until new ones arrive,
+  // and leaves them alone if the refresh fails.
+  async function loadDashboard(year, { quiet = false } = {}) {
     dashboardLoadController?.abort();
     const controller = new AbortController();
     dashboardLoadController = controller;
@@ -3048,22 +3117,25 @@
     }
 
     const sourceLabel = source.label || year;
-    updateYearLabel();
-    clearDashboardState(`Loading ${sourceLabel}…`, source);
-    const presets = selectedYearPeriods(year);
-    populatePeriodFilter(presets.semesters, presets.months);
-    elements.periodFilter.disabled = true;
+    dashboardLoadedAt = Date.now();
+    if (!quiet) {
+      updateYearLabel();
+      clearDashboardState(`Loading ${sourceLabel}…`, source);
+      const presets = selectedYearPeriods(year);
+      populatePeriodFilter(presets.semesters, presets.months);
+      elements.periodFilter.disabled = true;
 
-    const resources = [...resolveYearResources(source), ...loadCustomLinks()];
-    renderResources(resources);
-    renderQuickActions(resources);
-    configureHubSearch(resources);
-    populatePriorityResources();
-    renderEventReadiness();
-    updateResourceActions(resources);
-    const calendarLink = document.querySelector(".upcoming-panel .text-link");
-    if (calendarLink) calendarLink.hidden = !setSafeHref(calendarLink, source.calendarUrl);
-    showLoading(true);
+      const resources = [...resolveYearResources(source), ...loadCustomLinks()];
+      renderResources(resources);
+      renderQuickActions(resources);
+      configureHubSearch(resources);
+      populatePriorityResources();
+      renderEventReadiness();
+      updateResourceActions(resources);
+      const calendarLink = document.querySelector(".upcoming-panel .text-link");
+      if (calendarLink) calendarLink.hidden = !setSafeHref(calendarLink, source.calendarUrl);
+      showLoading(true);
+    }
 
     try {
       const attendanceTask = source.invalidAttendanceSheetUrl
@@ -3084,6 +3156,10 @@
         loadSocialSnapshot({ signal: controller.signal }),
       ]);
       if (!isCurrent()) return;
+      if (quiet && attendanceResult.status !== "fulfilled") {
+        console.warn("The background refresh failed; the last loaded numbers stay on screen.", attendanceResult.reason);
+        return;
+      }
       const calendar = calendarOutcome.status === "fulfilled"
         ? calendarOutcome.value
         : calendarResult([], "ACTION", "Calendar request unavailable");
@@ -3124,7 +3200,7 @@
         return;
       }
       const data = attendanceResult.value;
-      data.rolePriorities = social.priorities || [];
+      data.rolePriorities = [...checkInSetupNotes(calendar.events, data, source), ...(social.priorities || [])];
       data.upcomingEvents = calendar.events;
       data.budget = budget;
       data.health = [
@@ -3158,11 +3234,12 @@
           actionUrl: publicSheetLink(source.budgetTrackerUrl) || "#resources",
         });
       }
-      renderDashboard(data, source);
+      renderDashboard(data, source, { period: quiet ? selectedPeriod : "ytd" });
       updateYearLabel();
     } catch (error) {
       if (!isCurrent()) return;
       console.error(error);
+      if (quiet) return;
       showDataError(`Attendance data unavailable for ${sourceLabel}.`);
     } finally {
       if (isCurrent()) {
@@ -3194,7 +3271,7 @@
     setReportControlsDisabled(true);
   }
 
-  function renderDashboard(data, source = {}) {
+  function renderDashboard(data, source = {}, { period = "ytd" } = {}) {
     data.monthlyMetrics = (data.monthlyMetrics || []).map((item) => ({
       ...item,
       periodKey: item.periodKey || item.monthKey,
@@ -3211,7 +3288,8 @@
     activeHealth = data.health || [];
     elements.periodFilter.disabled = false;
     setReportControlsDisabled(false);
-    selectedPeriod = "ytd";
+    selectedPeriod = [...data.monthlyMetrics, ...data.semesterMetrics]
+      .some((item) => item.periodKey === period && !item.unavailable) ? period : "ytd";
     populatePeriodFilter(
       data.semesterMetrics || [],
       data.monthlyMetrics || [],
@@ -3319,6 +3397,16 @@
     return date >= start && date < end;
   }
 
+  function periodTiming(period, kind) {
+    const start = new Date(period?.start ?? NaN);
+    if (Number.isNaN(start.getTime())) return "complete";
+    const end = new Date(start);
+    // Fall runs August–December and spring runs January–May.
+    end.setMonth(end.getMonth() + (kind === "semester" ? 5 : 1));
+    const now = new Date();
+    return now < start ? "upcoming" : now < end ? "current" : "complete";
+  }
+
   function periodView(data) {
     const months = data.monthlyMetrics || [];
     const semesters = data.semesterMetrics || [];
@@ -3394,11 +3482,11 @@
       highlyEngagedAttendees: period.highlyEngagedAttendees,
       engagementGoal: data.kpis?.engagementGoal,
     };
-    renderAttendanceEmptyState(periodKpis);
+    renderAttendanceEmptyState(data.kpis || {});
     const periodMeta = {
       ...(data.meta || {}),
       lastUpdated: period.updated
-        ? sheetTimestamp(period.updated)?.toISOString() ||
+        ? sheetUpdatedAt(period.updated)?.toISOString() ||
           data.meta?.lastUpdated
         : data.meta?.lastUpdated,
       isPartial: data.meta?.eventMetricsAvailable === false,
@@ -3428,7 +3516,9 @@
           )} check-in${
             period.topEventAttendance === 1 ? "" : "s"
           } · Leading type: ${period.topEventType}`
-        : `No recorded attendance for this ${kind} yet.`,
+        : periodTiming(period, kind) === "upcoming"
+          ? `This ${kind} hasn’t started yet.`
+          : `No recorded attendance for this ${kind} yet.`,
     );
   }
 
@@ -3479,7 +3569,7 @@
     }).format(updated);
 
     const ageHours = (Date.now() - updated.getTime()) / 3600000;
-    const isFuture = ageHours < 0;
+    const isFuture = ageHours * 3600000 < -clockSlackMs;
     const isStale = ageHours > 24 || isFuture;
     if (label) {
       label.textContent = isFuture ? "Source timestamp needs attention" : isStale ? "Data may be stale" : "Data refreshed";
@@ -3575,6 +3665,11 @@
           ? "Attended two or more events"
           : `Needs ${minimumReliableSample} participants for a stable rate`,
       );
+    }
+    if (period?.period && Number(kpis.totalCheckIns) === 0 && periodTiming(period.period, period.unit) === "upcoming") {
+      ["unique-attendees", "total-checkins", "events-held", "average-turnout", "repeat-rate"]
+        .forEach((id) => setText(`kpi-${id}-context`, "Hasn’t started yet"));
+      return;
     }
     if (hasMetric(kpis.eventsHeld) && Number(kpis.eventsHeld) === 0) {
       setText("kpi-average-turnout-context", "Average turnout is available after an event records attendance.");
@@ -4235,18 +4330,31 @@
     const comparison = previousCheckIns
       ? Math.round(((checkIns - previousCheckIns) / previousCheckIns) * 100)
       : null;
+    const timing = periodTiming(period, kind);
+    const events = metricNumber(period.eventsHeld);
+    const previousEvents = metricNumber(previous?.eventsHeld);
+    const turnout = metricNumber(period.averageTurnout);
+    const previousTurnout = metricNumber(previous?.averageTurnout);
+    // Fewer events with the same or better turnout is a scheduling change, not a turnout problem.
+    const fewerEvents = events !== null && previousEvents !== null && events < previousEvents &&
+      turnout !== null && previousTurnout !== null && turnout >= previousTurnout;
     let tone = "is-neutral";
     let label = "Chapter pulse";
 
     if (checkIns === 0) {
-      tone = "is-watch";
-      label = "No activity yet";
+      tone = timing === "upcoming" ? "is-neutral" : "is-watch";
+      label = timing === "upcoming" ? "Not started yet" : "No activity yet";
     } else if (comparison === null) {
       tone = "is-positive";
       label = "Baseline established";
-    } else if (comparison >= 0 && repeatRate >= previousRepeat) {
+    } else if (timing === "current" && comparison < 0) {
+      label = kind === "month" ? "Month in progress" : "Semester in progress";
+    } else if (comparison >= 0 && (timing === "current" || repeatRate >= previousRepeat)) {
       tone = "is-positive";
       label = "Momentum building";
+    } else if (comparison <= -20 && fewerEvents) {
+      tone = "is-watch";
+      label = "Fewer events";
     } else if (comparison <= -20) {
       tone = "is-alert";
       label = "Turnout needs attention";
@@ -4258,13 +4366,23 @@
     status.textContent = label;
 
     if (!checkIns) {
-      copy.textContent = `No check-ins are recorded for this ${kind} yet. Confirm upcoming events and attendance forms are ready.`;
+      copy.textContent = timing === "upcoming"
+        ? `${period.label || `This ${kind}`} hasn’t started. Numbers appear after its first event.`
+        : `No check-ins are recorded for this ${kind} yet. Confirm upcoming events and attendance forms are ready.`;
+      return;
+    }
+
+    // Comparing part of a month with a whole one would always look like a drop.
+    if (timing === "current" && comparison !== null) {
+      const total = (count, held) => `${countLabel(count, "check-in")}${held === null ? "" : ` at ${countLabel(held, "event")}`}`;
+      copy.textContent = `${period.label || `This ${kind}`} so far: ${total(checkIns, events)}. ${previous.label || `The prior ${kind}`} had ${total(previousCheckIns, previousEvents)}.`;
       return;
     }
 
     const turnoutText = comparison === null
-      ? `This is the first ${kind} with recorded activity.`
-      : `Check-ins are ${comparison >= 0 ? "up" : "down"} ${Math.abs(comparison)}% from the prior ${kind}.`;
+      ? `${period.label || `This ${kind}`} is the first ${kind} with recorded activity.`
+      : `${period.label ? `${period.label} check-ins` : "Check-ins"} were ${comparison === 0 ? "level with" : `${comparison > 0 ? "up" : "down"} ${Math.abs(comparison)}% from`} ${previous.label || `the prior ${kind}`}${
+        fewerEvents ? `, with ${countLabel(events, "event")} instead of ${formatNumber(previousEvents)}. Average turnout was ${turnout.toFixed(1)} per event` : ""}.`;
     const repeatText = participants >= minimumReliableSample && previous
       ? repeatRate === previousRepeat ? " The return rate held steady."
         : repeatRate > previousRepeat ? " More attendees came back." : " Fewer attendees came back."
@@ -4305,7 +4423,12 @@
       group.events += 1;
       groups.set(type, group);
     }
-    setText("performance-summary", `${sorted.length ? countLabel(sorted.length, "event") : "No events"} · ${periodLabel}`);
+    const withoutCheckIns = sorted.filter((event) => metricNumber(event.attendance) === 0).length;
+    setText("performance-summary", [
+      sorted.length ? countLabel(sorted.length, "event") : "No events",
+      withoutCheckIns ? `${formatNumber(withoutCheckIns)} with no check-ins` : "",
+      periodLabel,
+    ].filter(Boolean).join(" · "));
     const previewSize = 8;
     if (toggle) {
       toggle.hidden = sorted.length <= previewSize;
@@ -5694,7 +5817,8 @@
 
     sharedSettingsReady = loadSharedYearSources();
     await sharedSettingsReady;
-    await refreshSharedResources();
+    // Links refresh in place; a slow links sheet must not hold up the dashboard.
+    void refreshSharedResources();
     document.dispatchEvent(new Event("transition:year-updated"));
 
     const sharedSettingsUrl =
@@ -5716,7 +5840,7 @@
       await loadDashboard(elements.academicYear.value);
       await new Promise((resolve) => window.requestAnimationFrame(resolve));
       const hashTarget = window.location.hash
-        ? document.querySelector(window.location.hash)
+        ? document.getElementById(window.location.hash.slice(1))
         : null;
       if (hashTarget) {
         setActiveMobileSection(hashTarget.id);
@@ -5729,6 +5853,22 @@
   }
 
   document.getElementById("shared-resources-refresh")?.addEventListener("click", refreshSharedResources);
+
+  // Runs when an officer comes back to an open tab: end an expired session, or
+  // refresh old numbers. An open dialog may hold unsaved work, so leave it alone.
+  function resumeDashboard() {
+    if (document.visibilityState !== "visible" || elements.appShell.hidden) return;
+    if (document.querySelector("dialog[open]")) return;
+    if (!isUnlocked()) {
+      showGate();
+      return;
+    }
+    if (dashboardLoadController || Date.now() - dashboardLoadedAt < dashboardRefreshAfterMs) return;
+    void refreshSharedResources();
+    void loadDashboard(elements.academicYear.value, { quiet: true });
+  }
+  document.addEventListener("visibilitychange", resumeDashboard);
+  window.addEventListener("focus", resumeDashboard);
 
   initialize();
 })();

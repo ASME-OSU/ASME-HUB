@@ -38,7 +38,7 @@
     if (!Array.isArray(table?.rows) || table.cols?.length !== headers.length || headers.some((header, index) => table.cols[index]?.label !== header)) throw new Error("Expected exact resource headers A:H.");
     return validate(table.rows.filter(row => row.c?.some(cell => text(cell?.v))).map(row => Object.fromEntries(headers.map((header, index) => [header, row.c?.[index]?.v ?? ""]))));
   }
-  function resolve(defaults, records, year, source) {
+  function resolve(defaults, records, year, source, descriptions = {}) {
     const effective = new Map();
     // A global disabled record is an explicit tombstone for every year.
     for (const row of records.filter(row => !row.academic_year)) effective.set(row.resource_id, row);
@@ -52,7 +52,7 @@
       const fallback = merged.get(id) || {};
       merged.set(id, { ...fallback, id, title: row.label, label: `Open ${row.label}`, url: row.url,
         category: row.category, roles: row.roles.split(","), order: row.sort_order,
-        description: fallback.description || "Shared chapter resource", quickAction: fallback.quickAction ? { ...fallback.quickAction, label: row.label } : undefined });
+        description: fallback.description || descriptions[id] || "Shared chapter resource", quickAction: fallback.quickAction ? { ...fallback.quickAction, label: row.label } : undefined });
     }
     return [...merged.values()].map(item => {
       if (!item.settingKey) return item;
