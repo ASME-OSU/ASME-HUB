@@ -167,7 +167,7 @@ export const TRANSITION_STEPS = [
     "title": "Close and review your practice run",
     "productionTitle": "Approve and start the year",
     "quickStart": "Close intake and events, keep Points TESTING and settings inactive/noncurrent, record cleanup or private retention and your practice results, then choose Finish practice.",
-    "productionQuickStart": "After required reviews, incoming acceptance and recorded launch approval, the authorized settings owner sets Points LIVE, activates the verified new year, sets the previous year’s is_current to FALSE, and rechecks the Hub, website, Form and newsletter.",
+    "productionQuickStart": "After required reviews, incoming acceptance and recorded launch approval, the authorized settings owner activates the verified new year, sets the previous year’s is_current to FALSE, checks the Hub, sets Points LIVE, rechecks the website, Form and newsletter, then opens check-in.",
     "instructions": [
       "Before cleanup, close Form intake and set every Events form_open checkbox FALSE. For optional Practice cleanup, the copied ASME Tools → Clear Test Data action can request its own Google consent and previews and backs up MOCK attendance before removal; it does not remove event definitions, adjustments or budget entries. Review those separately. If the menu is absent, reload once; older copies may not support this cleanup action. Keep their data and record that limitation. Never clear formula tabs.",
       "Keep copied Points Master Config!B5 TESTING and the copied year is_active=FALSE and is_current=FALSE. Open the private cleanup checklist. Its owner inventories submissions, events, adjustments and budget inputs, records approved retain/remove decisions, and lists checks to repeat. Missing owner or approval stays Blocked; retain isolated evidence.",
@@ -178,7 +178,7 @@ export const TRANSITION_STEPS = [
     "productionInstructions": [
       "Ask the President to review access, annual settings, attendance, finances and communications. Record unresolved items as Blocked. Preserve prior-year records and approved access; inventory any inherited test data and record its retain/remove decision before launch. If any item is missing, assign its owner and deadline in the shared checklist.",
       "Obtain the coordinator’s dated launch approval and rollback plan, including who restores the previous settings if a consumer fails. The checklist records review; it does not change Google or activate the year.",
-      "At the approved time, the authorized settings owner sets the verified real Points Master Config!B5 to LIVE, sets the new year’s actual Control Center row is_active=TRUE and is_current=TRUE, and sets the previous year’s is_current to FALSE. Preserve prior-year records. Check the approved Form intake state. Reopen the Hub, website, Form and newsletter and confirm each uses the correct year and approved public data; follow the recorded rollback plan if a consumer fails.",
+      "At the approved time, the authorized settings owner follows Switch on the new year in order: set the new year’s actual Control Center row is_active=TRUE and is_current=TRUE, set the previous year’s is_current to FALSE, and check the Hub. Then set the verified real Points Master Config!B5 to LIVE. Preserve prior-year records. Reopen the Hub, website, Form and newsletter and confirm each uses the correct year and approved public data. Check the approved Form intake state last, opening check-in only when approved; follow the recorded rollback plan if a consumer fails.",
       "Record incoming officer acceptance separately from activation. The team may accept custody with named open tasks and deadlines; that decision does not authorize launch while required reviews remain unfinished. Keep outgoing access until acceptance is recorded, then have the President arrange the approved access changes."
     ],
     "check": "Record each actual observation and approval separately below. Missing evidence stays unverified; assign its owner in the private checklist.",
@@ -227,11 +227,11 @@ export const TRANSITION_CHECKS = [
   {
     "id": "V05",
     "step": "T03",
-    "title": "Are public fields approved and member output suppressed while non-live?",
+    "title": "Does the Points Export hide member names until Points is LIVE?",
     "modes": [
       "production"
     ],
-    "productionTitle": "Does non-live Points output contain no member rows, with the exact public fields approved separately?"
+    "productionTitle": "Is the Points Export still empty of member names?"
   },
   {
     "id": "V06",
@@ -259,7 +259,7 @@ export const TRANSITION_CHECKS = [
     "modes": [
       "production"
     ],
-    "productionTitle": "Do this year’s events appear in the Hub, website and newsletter calendar views?"
+    "productionTitle": "Do event names, dates, times and locations match in the Hub, website and newsletter?"
   },
   {
     "id": "V09",
@@ -304,9 +304,12 @@ export const TRANSITION_CHECKS = [
     ]
   },
   {
+    // Earlier guides used V14 for a second calendar question, now part of V08.
+    // Google backups accept V01–V26 only, so this reuses the number; guide 15
+    // migration keeps the old answer from counting here.
     "id": "V14",
-    "step": "T04",
-    "title": "Are live calendar title, date, time, time zone, location and refresh observations recorded across every consumer?",
+    "step": "T05",
+    "title": "Can the new officers sign in to every chapter account?",
     "modes": [
       "production"
     ]
@@ -495,7 +498,7 @@ export const TRANSITION_OFFICER_COPY = {
     ]
   },
   "T05": {
-    "intro": "Make sure everything is finished, then plan when to switch on the new year.",
+    "intro": "Answer the last questions, then switch on the new year when the agreed time comes.",
     "practiceIntro": "Confirm cleanup and recorded practice results, then finish your practice.",
     "actions": [],
     "practice": []
@@ -503,7 +506,7 @@ export const TRANSITION_OFFICER_COPY = {
 };
 export const TRANSITION_OFFICER_QUESTIONS = {
   "V01": {
-    "production": "Are the copied inputs accounted for and both exports free of import errors?",
+    "production": "Are the new files free of old entries and errors?",
     "rehearsal": "Are the Practice copies free of unexplained records and import errors?"
   },
   "V02": "Does the attendance form save to this year\u2019s Points Master?",
@@ -512,22 +515,22 @@ export const TRANSITION_OFFICER_QUESTIONS = {
     "production": "Did the sample check-ins earn the expected points?",
     "rehearsal": "Did the sample check-ins earn the expected points and flag the two exceptions?"
   },
-  "V05": "Does non-live Points output contain no member rows, with public fields approved separately?",
+  "V05": "Is the Points Export still empty of member names?",
   "V06": "Do the budget totals match the Treasurer\u2019s records?",
   "V07": "Have you checked this year\u2019s saved settings?",
-  "V08": "Do the events appear in all three calendars?",
+  "V08": "Do event details match in the Hub, website and newsletter?",
   "V09": "Do the public pages and links work on a phone and computer?",
   "V10": {
-    "production": "Can you open the required tools after chapter sign-in?",
+    "production": "Does every file on this step open with the chapter account?",
     "rehearsal": "Can you open this checklist’s Practice files with the chapter Google account?"
   },
-  "V11": "Has the owner approved what can be shown publicly?",
-  "V12": "Has the authorized person approved the funding?",
-  "V13": "Do the balances match the bank records?",
-  "V14": "Do the event titles, descriptions, dates, times and locations match after a refresh?",
-  "V15": "Has the owner approved the newsletter details and sending account?",
+  "V11": "Has the President approved what the public can see?",
+  "V12": "Is this year’s funding approved?",
+  "V13": "Does the Budget Tracker match the bank statement?",
+  "V14": "Can the new officers sign in to every chapter account?",
+  "V15": "Has the President approved the newsletter’s sender, footer and links?",
   "V16": {
-    "production": "Are last year\u2019s records, test data and access changes accounted for?",
+    "production": "Are last year’s files safe and leftover test entries dealt with?",
     "rehearsal": "Have you checked the test cleanup and safe settings?"
   },
   "V17": {
@@ -536,7 +539,7 @@ export const TRANSITION_OFFICER_QUESTIONS = {
   },
   "V18": "Have you written down when you\u2019ll switch on the new year and how to undo it?",
   "V19": {
-    "production": "Are automatic event updates connected and the Form choices correct?",
+    "production": "Does the check-in form’s event list update on its own?",
     "rehearsal": "Did editing a MOCK event in your Practice Points Master update the check-in form automatically?"
   },
   "V20": {
@@ -545,7 +548,7 @@ export const TRANSITION_OFFICER_QUESTIONS = {
   },
   "V21": "Do the new files and dates match this year?",
   "V22": {
-    "production": "Did you restore and compare all three backups in a separate profile?",
+    "production": "Did you restore all three backups and check they match?",
     "rehearsal": "Did you restore and compare all three backups?"
   },
   "V23": {
@@ -556,7 +559,7 @@ export const TRANSITION_OFFICER_QUESTIONS = {
     "production": "Do the sample budget totals match the expected amounts?",
     "rehearsal": "Does the Budget Tracker show the expected totals for the sample entries?"
   },
-  "V25": "Did the Newsletter fictional preview work and return to Upcoming, and did you check the live public calendar?",
+  "V25": "Did the sample newsletter events work, and does the public calendar still show the real ones?",
   "V26": "Did all five sample check-ins arrive?"
 };
 
@@ -595,8 +598,8 @@ export const TRANSITION_HOW_TO_CHECK = {
     production: "Set Config B5 to TESTING, then PAUSED. In both modes the Points Export’s Leaderboard_Public tab should show headers but no member names.",
     rehearsal: "Use your Practice copies after entering the sample check-ins. Open Leaderboard_Public in the Points Export and choose Allow access if Google asks. With Config B5 in the Points Master set to TESTING, confirm the export shows headers and no member rows. Repeat in PAUSED, then restore TESTING."
   },
-  V05: "With Points not yet LIVE, the Points Export should show no member rows. Which columns are public is a separate decision for the President.",
-  V11: "Confirm which Points Export columns are allowed to be public, and write down who approved them.",
+  V05: "Open the Points Export. You should see headings but no member names. Names appear only after Points is set to LIVE.",
+  V11: "Look at the column headings in the Points Export. Ask the President which ones the public may see, and note who approved it and when.",
   V24: {
     production: "Enter the three sample transactions. The Budget Tracker should show 80 approved, 70 projected and 10 pending.",
     rehearsal: "The automatic check answers this for the Tracker. To check by hand, follow Practice budget check in the walkthrough. The Tracker should show $80 approved cash, $70 projected and $10 pending. Separately, in your own Practice Budget Export, choose Allow access if prompted and confirm Budget_Public shows the approved totals."
@@ -604,9 +607,9 @@ export const TRANSITION_HOW_TO_CHECK = {
   V06: "Compare the Budget Tracker totals with the Treasurer’s figures for this year’s approved budget.",
   V12: "Ask the Treasurer for this year’s approved funding and note who approved it and when.",
   V13: "Compare the Budget Tracker’s balance with the latest bank statement. Note any difference.",
-  V25: "In Newsletter Builder → Calendar, load the fictional events, preview on phone and computer, then choose “Remove fictional events”. The real upcoming events should come back.",
-  V08: "Pick one upcoming event and find it in the Hub, on the public website calendar and in the newsletter. Details should match in all three.",
-  V14: "Refresh the calendar and check each upcoming event’s title, date, time and location are correct.",
+  V25: "In Newsletter Builder → Calendar, load the fictional events, preview on phone and computer, then choose “Remove fictional events”. The real upcoming events should come back. Then open the public calendar and check it shows real chapter events.",
+  V08: "Pick two or three upcoming events. Refresh the Hub, the public website calendar and the newsletter, then compare each event’s name, description, date, time and location.",
+  V14: "Have a new officer sign in to each account below on their own device. Don’t write passwords or codes in the Hub.",
   V09: "Open the public website pages and their links on a phone and a computer. Everything should load and look right.",
   V15: "Check the newsletter’s subject, sender, footer address and links are approved before anything is sent.",
   V22: {
@@ -614,12 +617,46 @@ export const TRANSITION_HOW_TO_CHECK = {
     rehearsal: "Save the three backups, restore them in a separate browser profile, and check they match. Downloading alone doesn’t count."
   },
   V16: {
-    production: "Check last year’s files are kept, any test data is removed or labelled, and old officers’ access is changed on the agreed date.",
+    production: "Check last year’s files are still in the chapter folder, and any test entries are removed or labelled.",
     rehearsal: "Check the practice form is closed, Points is still TESTING, and the practice settings row is still inactive."
   },
   V17: {
-    production: "Ask the incoming officers to confirm they have access and accept the handoff, and record their reply.",
+    production: "Ask the new officers to confirm they accept the handoff, and note who replied and when.",
     rehearsal: "Write a short note of what worked and what didn’t in this practice run."
   },
   V18: "Before switching the new year on, write down when you’ll do it and how to switch back to last year if something goes wrong."
 };
+
+// Real handoff only: who usually has the answer. The President can record it for them.
+export const TRANSITION_CHECK_OWNERS = {
+  V05: "secretary", V19: "secretary",
+  V06: "treasurer", V12: "treasurer", V13: "treasurer",
+  V08: "webmaster", V09: "webmaster",
+  V10: "president", V11: "president", V14: "president", V15: "president",
+  V16: "president", V17: "president", V18: "president", V22: "president"
+};
+
+export const TRANSITION_ACCOUNTS = [
+  "Chapter Google account: password, recovery phone and recovery email. Sign-in codes must not go to a graduating officer’s phone.",
+  "SharePoint, including the Master Password Document",
+  "GitHub: at least two current officers are owners of ASME-OSU",
+  "WordPress, for the chapter website",
+  "Brevo, for sending the newsletter",
+  "Social media accounts",
+  "Huntington and Zeffy, with the Treasurer",
+  "OSU student organization management",
+  "Set a date to remove outgoing officers’ access, after the new officers are in"
+];
+
+// Order follows the launch plan in maintainers/finance-settings-launch.md:
+// settings first, points next, check-in last.
+// {year} and {previous} are filled in from the checklist’s own year.
+export const TRANSITION_SWITCH_STEPS = [
+  { id: "new-year", text: "Make {year} current. In the Control Center’s Hub_Settings_Public tab, find the {year} row and set is_active and is_current to TRUE.", link: "controlCenterUrl", label: "Open Control Center" },
+  { id: "old-year", text: "In the same tab, set is_current to FALSE on the {previous} row. Keep the row and leave its is_active alone." },
+  { id: "hub", text: "Reload the Hub in a new window and check it opens on {year}." },
+  { id: "points", text: "In the Points Master’s Config tab, set cell B5 to LIVE.", link: "pointsMaster", label: "Open Points Master" },
+  { id: "check", text: "Check that the website, check-in form and newsletter show {year}." },
+  { id: "check-in", text: "Last, turn on Accepting responses in the attendance form, then open the check-in link to confirm it works.", link: "attendanceFormEditor", label: "Open attendance form editor" }
+];
+export const TRANSITION_SWITCH_UNDO = "To undo: turn off Accepting responses and set Points Config B5 back to TESTING. Then set {year} is_active and is_current to FALSE, and {previous} is_current to TRUE. Don’t delete any files, rows or responses.";

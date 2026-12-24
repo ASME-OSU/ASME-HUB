@@ -146,19 +146,31 @@ test('event sync review belongs to attendance work and guide12 migration preserv
  for(const mode of ['production','rehearsal'])for(const eventStatus of ['passed','not_checked']){
   const old={...ready(),run:run(mode).run,guideVersion:'officer-transition-guide-12',checks:{...ready().checks,V19:eventStatus},notes:{V19:'Earlier event method evidence'},steps:{T01:'complete',T02:eventStatus==='passed'?'complete':'in_progress',T03:'complete',T04:'complete',T05:mode==='rehearsal'?'skipped':'in_progress'},reasons:mode==='rehearsal'?{T05:'Practice only'}:{}};
   const before=structuredClone(old),next=migrateProgress(old,year,steps,checks);
-  assert.deepEqual(old,before);assert.equal(next.guideVersion,'officer-transition-guide-14');assert.equal(next.steps.T01,'in_progress');assert.equal(next.steps.T02,'in_progress');assert.equal(next.checks.V02,'passed');assert.equal(next.steps.T03,'in_progress');assert.equal(next.checks.V19,eventStatus==='passed'?'needs_recheck':undefined);assert.equal(next.notes.V19,old.notes.V19);assert.deepEqual(read(next),next);assert.equal(progressSummary(next,steps,checks).finished,false);
+  assert.deepEqual(old,before);assert.equal(next.guideVersion,'officer-transition-guide-15');assert.equal(next.steps.T01,'in_progress');assert.equal(next.steps.T02,'in_progress');assert.equal(next.checks.V02,'passed');assert.equal(next.steps.T03,'in_progress');assert.equal(next.checks.V19,eventStatus==='passed'?'needs_recheck':undefined);assert.equal(next.notes.V19,old.notes.V19);assert.deepEqual(read(next),next);assert.equal(progressSummary(next,steps,checks).finished,false);
  }
 });
 
 for(const mode of ['production','rehearsal'])test(`guide13 self-service migration preserves unrelated ${mode} observations and every note`,()=>{
  const original={...ready(),run:run(mode).run,guideVersion:'officer-transition-guide-13',steps:{...ready().steps,T05:mode==='rehearsal'?'skipped':'complete'},reasons:{T05:'Preserved disposition'},notes:Object.fromEntries([...steps,...checks].map(x=>[x.id,'Original '+x.id]))};
  const before=structuredClone(original),next=migrateProgress(original,year,steps,checks);
- assert.deepEqual(original,before);assert.deepEqual(next.notes,original.notes);assert.deepEqual(next.reasons,original.reasons);assert.equal(next.run.id,original.run.id);assert.equal(next.savedAt,original.savedAt);
+ const {V14:calendar,...notes}=original.notes;
+ assert.deepEqual(original,before);assert.deepEqual(next.notes,{...notes,V08:`Original V08\nEarlier calendar check: ${calendar}`});assert.deepEqual(next.reasons,original.reasons);assert.equal(next.run.id,original.run.id);assert.equal(next.savedAt,original.savedAt);
  const changed=new Set(['V01','V10','V19','V20','V22',...(mode==='rehearsal'?['V17']:[])]);
- for(const c of checks)assert.equal(next.checks[c.id],changed.has(c.id)?'needs_recheck':'passed',c.id);
+ for(const c of checks)assert.equal(next.checks[c.id],c.id==='V14'?undefined:changed.has(c.id)?'needs_recheck':'passed',c.id);
  assert.equal(next.steps.T01,'in_progress');for(const id of ['T02','T03','T04','T05'])assert.equal(next.steps[id],'in_progress',id);assert.deepEqual(read(next),next);assert.equal(progressSummary(next,steps,checks).finished,false);
 });
 test('changed expert-era failures and skips reopen for officer observations without erasing reasons',()=>{
  const old={...run(),guideVersion:'officer-transition-guide-13',checks:{V01:'unable',V10:'failed',V19:'skipped',V22:'checking',V17:'passed',V02:'failed'},reasons:{V19:'Earlier approved manual method'},notes:{V01:'No technical person assigned',V02:'Actual destination mismatch'}};
  const before=structuredClone(old),next=migrateProgress(old,year,steps,checks);assert.deepEqual(old,before);for(const id of ['V01','V10','V19','V22','V17'])assert.equal(next.checks[id],'needs_recheck',id);assert.equal(next.checks.V02,'failed');assert.deepEqual(next.notes,old.notes);assert.deepEqual(next.reasons,old.reasons);
+});
+test('guide14 migration combines the calendar answers and never counts one as an account handover',()=>{
+ const base={...ready(),guideVersion:'officer-transition-guide-14',steps:{...ready().steps,T05:'complete'},notes:{V14:'Spring dates checked'}};
+ const before=structuredClone(base),next=migrateProgress(base,year,steps,checks);
+ assert.deepEqual(base,before);assert.equal(next.checks.V08,'passed');assert.equal(next.checks.V14,undefined);
+ assert.equal(next.notes.V08,'Earlier calendar check: Spring dates checked');assert.equal(next.notes.V14,undefined);
+ assert.equal(next.steps.T04,'complete');assert.equal(next.steps.T05,'in_progress');assert.equal(launchEligibility(next,steps,checks).eligible,false);
+ const partial=migrateProgress({...base,steps:{T04:'in_progress'},checks:{V08:'passed',V14:'skipped'},reasons:{V14:'No spring events'}},year,steps,checks);
+ assert.equal(partial.checks.V08,'needs_recheck');assert.match(partial.notes.V08,/No spring events Spring dates checked/);assert.deepEqual(partial.reasons,{});
+ const older=migrateProgress({...base,guideVersion:'officer-transition-guide-8',steps:{}},year,steps,checks);
+ assert.equal(older.checks.V14,undefined);assert.match(older.notes.V08,/Spring dates checked/);
 });

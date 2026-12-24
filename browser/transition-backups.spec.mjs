@@ -6,7 +6,7 @@ const year = "2027-2028";
 const mode = "rehearsal";
 const localPrefix = "asmeHubTransitionProgressV2:";
 const checklist = (id, name, savedAt, complete = false) => ({
-  version: 2, guideVersion: "officer-transition-guide-14", year, run: {id, name, mode},
+  version: 2, guideVersion: "officer-transition-guide-15", year, run: {id, name, mode},
   savedAt, steps: complete ? {T01: "complete"} : {}, checks: complete ? {V20: "passed"} : {},
   notes: complete ? {V20: "Fictional review of chapter access."} : {}, reasons: {}
 });

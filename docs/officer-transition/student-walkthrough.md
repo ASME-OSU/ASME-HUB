@@ -2,11 +2,11 @@
 
 Presidents can start with the [President’s quick start](president-quick-start.md).
 
-Open the [Officer Hub](https://asme-osu.github.io/ASME-HUB/) → **Transition to New Year → Open transition guide**. Work through the five steps in order. You can read later steps without marking them complete. Real handoff has **20 applicable reviews** (1/4/7/5/3 by step); Practice has **16** (1/4/7/2/2). Reviews are manual observations: saved links, examples and downloads do not pass them.
+Open the [Officer Hub](https://asme-osu.github.io/ASME-HUB/) → **Transition to New Year → Open transition guide**. Work through the five steps in order. You can read later steps without marking them complete. Real handoff has **20 applicable reviews** (1/4/7/4/4 by step); Practice has **16** (1/4/7/2/2). Reviews are manual observations: saved links, examples and downloads do not pass them.
 
 ## 1. Choose your year
 
-Enter the first year, such as **2027** for 2027–2028, choose **Real handoff** or **Practice**, then **Continue to access check**. Confirm the chapter account and correct officer or Practice folder using the checkbox, then **Continue to file setup**. A completed saved checklist can be reopened with **Resume saved progress**. Other attempts, notes and troubleshooting are under **Help, notes and saved progress**. Your progress and the private **Officer checklist document** are separate records.
+Enter the first year, such as **2027** for 2027–2028, choose **Practice** or **Real handoff** (neither is preselected), then **Continue to access check**. Confirm the chapter account and correct officer or Practice folder using the checkbox, then **Continue to file setup**. A completed saved checklist can be reopened with **Resume saved progress**. Other attempts, notes and troubleshooting are under **Help, notes and saved progress**. Your progress and the private **Officer checklist document** are separate records.
 
 No standard tool links need to be pasted in Step 1. Annual Setup saves the new Points Master, check-in form and budget connections; the Hub uses that year's settings automatically when the approved year becomes current. Shared tools such as Newsletter Builder, Social Hub and the officer workspace keep their existing links. Additional resources are optional and managed separately in Resources.
 
@@ -137,7 +137,9 @@ Keep three distinct backups: Hub **Export progress**, Hub **Download private lin
 
 Real activation requires incoming acceptance, required reviews, actual funding/reconciliation and coordinator launch approval. Keep a separate launch rollback plan identifying previous year/settings, before-change snapshot, named restore operator, exact restore actions, failure/stop criteria and decision/contact route.
 
-At the approved time, only the authorized settings owner sets the verified new row **is_active = TRUE**, **is_current = TRUE** and Points **Config!B5 = LIVE**. Set the previous year’s **is_current = FALSE**, preserving its records. Do not clear its active flag unless the approved plan requires that. Check the intended intake state and recheck **Hub, website, Form and newsletter**. An unresolved review means no launch; record the missing item, owner and next action.
+Before switching, have the new officers sign in to every account listed in Step 5, including the chapter Google account’s recovery phone and email. Keep passwords and codes out of the Hub.
+
+At the approved time, the authorized settings owner follows **Switch on the new year** in Step 5, in order. Set the verified new row **is_active = TRUE**, **is_current = TRUE**. Set the previous year’s **is_current = FALSE**, preserving its records. Check the Hub, then set Points **Config!B5 = LIVE**. Open check-in last. Do not clear its active flag unless the approved plan requires that. Check the intended intake state and recheck **Hub, website, Form and newsletter**. An unresolved review means no launch; record the missing item, owner and next action.
 
 ### Practice only — Close and review your practice run
 
@@ -147,10 +149,10 @@ For MOCK attendance cleanup, use **ASME Tools → Clear Test Data** only after t
 
 ## Progress and starting again
 
-The progress bar counts passed reviews and completed steps. Select **Yes — checked** only for actual observations. When tasks and applicable reviews are done, **Save and continue** saves the step and opens the next one. **Preview without saving** only reads ahead; it does not complete work. Failed saves stay on the current step.
+The progress bar counts passed reviews and completed steps. Select **Yes — checked** only for actual observations. When tasks and applicable reviews are done, **Save and continue** saves the step and opens the next one. **Read ahead** opens the next step without completing work. Failed saves stay on the current step.
 
 Step 4 groups **Check events**, **Preview newsletter** and **Save backups**. **Open backup tools** expands progress and private-link backups; the editable newsletter draft is backed up separately in Newsletter Builder.
 
-Step 5 starts with a readiness summary. **See remaining items** expands the applicable reviews; **Go to next unfinished step** returns to earlier work. **Finish handoff** requires production approvals and records the handoff; the authorized owner follows the approved launch plan. **Finish practice** requires all Practice steps, cleanup and recorded results, and never launches a real year.
+Step 5 starts with a readiness summary. **See remaining items** expands the applicable reviews; **Go to next unfinished step** returns to earlier work. **Finish handoff** requires every review and every **Switch on the new year** tick. The ticks stay on that laptop; the finished handoff is included in Google backups. **Finish practice** requires all Practice steps, cleanup and recorded results, and never launches a real year.
 
 To start again, open **Step 1 → More options → Checklist options → Reset checklist progress**, review the year and attempt, then **Start fresh checklist**. This carries saved links but starts without results or notes. Previous progress remains under **More options → Other saved progress**. Unsaved edits do not carry over. No Google files are created by resetting progress.

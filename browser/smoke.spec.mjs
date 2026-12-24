@@ -369,7 +369,7 @@ test("a role switch reveals its own metric and the links status keeps diagnostic
   await expect(page.locator("#shared-resources-status")).toHaveText(/^Links updated /);
   await expect(page.locator("#shared-resources-technical")).toBeHidden();
   await expect(page.locator("#transition-launch-progress")).toBeVisible();
-  await expect(page.locator("#transition-launch-summary")).toHaveText(/Real handoff for \d{4}–\d{2} · \d+ of \d+ tasks done/);
+  await expect(page.locator("#transition-launch-summary")).toHaveText(/^\d{4}–\d{2} · Not started yet$/);
 });
 
 test("charts show the whole-period average, real goal progress, and same-type comparisons", async ({ page }) => {
@@ -586,4 +586,32 @@ test("the dark login box rings the whole field, with no clipped bar inside it", 
   await input.click();
   await expect(input).toHaveCSS("outline-style", "none");
   await expect(page.locator(".password-field")).toHaveCSS("outline-style", "solid");
+});
+
+test("the transition guide waits for a purpose, then walks through switching on the year", async ({ page }) => {
+  await page.route("https://accounts.google.com/gsi/client", route => route.fulfill({ contentType: "text/javascript", body: "" }));
+  await page.goto("/");
+  const defs = await import("../assets/js/transition-steps.js");
+  await page.evaluate(() => sessionStorage.setItem("asmeHubUnlockedUntil", String(Date.now() + 3600000)));
+  await page.goto("/#transition");
+  await page.reload();
+  await page.locator("#transition-open").click();
+  await expect(page.locator("#transition-run-mode")).toHaveValue("");
+  await page.locator(".transition-stepper-button").nth(2).click();
+  await expect(page.locator("#transition-status")).toHaveText("Choose Practice or Real handoff first.");
+  await expect(page.locator("#transition-run-mode")).toBeFocused();
+
+  const checks = Object.fromEntries(defs.TRANSITION_CHECKS.filter(check => check.modes.includes("production")).map(check => [check.id, "passed"]));
+  await page.evaluate(checks => localStorage.setItem("asmeHubTransitionProgressV2:2027-2028:switch-test", JSON.stringify({
+    version: 2, guideVersion: "officer-transition-guide-15", year: "2027-2028", run: { id: "switch-test", name: "Real handoff test", mode: "production" },
+    savedAt: "2027-05-01T12:00:00.000Z", steps: { T01: "complete", T02: "complete", T03: "complete", T04: "complete" }, checks, reasons: {}, notes: {}
+  })), checks);
+  await page.reload();
+  await page.locator("#transition-open").click();
+  const finish = page.getByRole("button", { name: "Finish handoff" });
+  await expect(finish).toBeDisabled();
+  for (const { id } of defs.TRANSITION_SWITCH_STEPS) await page.locator(`[data-switch-step="${id}"]`).check();
+  await finish.click();
+  await expect(page.getByRole("button", { name: "Handoff recorded" })).toBeDisabled();
+  await expect(page.locator("[data-switch-step]").first()).toBeDisabled();
 });

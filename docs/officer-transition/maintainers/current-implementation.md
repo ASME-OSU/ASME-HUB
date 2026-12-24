@@ -32,7 +32,7 @@ A successful report is a connection/structure result. It does not certify all so
 
 ## Current review requirements
 
-The current guide retains **20 Real handoff reviews** and **16 Practice reviews**. These instruction changes preserve existing run IDs, mode applicability, progress formats and manual approvals. The six fictional exercise checks V03, V04, V23, V24, V25 and V26 apply only to Practice. Real officers inspect actual data and connection results; no fictional member/financial exercise or expert certificate is required.
+The current guide (version 15) has **20 Real handoff reviews** and **16 Practice reviews**. V08 now covers both earlier calendar reviews, and V14 is the new account-handover review. IDs stay within V01–V26 because the installed Google backup script accepts no others. Migration moves earlier V14 calendar evidence into V08’s note and leaves V14 unanswered. The Switch on the new year ticks are saved only on the device, under the run’s `:switch-on` key. These instruction changes preserve existing run IDs, mode applicability, progress formats and manual approvals. The six fictional exercise checks V03, V04, V23, V24, V25 and V26 apply only to Practice. Real officers inspect actual data and connection results; no fictional member/financial exercise or expert certificate is required.
 
 Read later steps without completing earlier ones. Record Blocked or a failed result honestly. Practice completion requires its 16 reviews, completed Steps 1–4, safe settings, a recorded practice result and its limits and Step 5 skipped with a recorded reason. Practice completion never approves a real launch. The incoming team can accept custody with named open work while launch remains blocked.
 
