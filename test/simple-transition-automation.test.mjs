@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import vm from 'node:vm';
 import fs from 'node:fs';
 import { randomUUID } from 'node:crypto';
-const scripts=['AnnualProvisioner','AnnualReadiness','EventSync','SanityCheck','ProvisionerWeb','TestCleanup','TransitionBackups','NightlyTidyUp','PracticeSelfTest'].map(n=>fs.readFileSync(new URL(`../integrations/apps-script/transition-simple/${n}.gs`,import.meta.url),'utf8')).join('\n');
+const scripts=['AnnualProvisioner','AnnualReadiness','EventSync','SanityCheck','ProvisionerWeb','TestCleanup','TransitionBackups','NightlyTidyUp','PracticeSelfTest','PracticeRemoval'].map(n=>fs.readFileSync(new URL(`../integrations/apps-script/transition-simple/${n}.gs`,import.meta.url),'utf8')).join('\n');
 const clone=x=>JSON.parse(JSON.stringify(x));
 const workspaceKey = mode => `ANNUAL_PROVISIONER_CONFIG_${mode}`;
 function harness(){
@@ -1296,4 +1296,91 @@ test('the reserved year cannot be opened as an ordinary annual run or checklist 
   assert.throws(() => h.ctx.getAnnualSetupConfig('2098-2099','production'), /reserved/i);
   assert.throws(() => h.ctx.listTransitionBackups('2098-2099','rehearsal'), /reserved/i);
   assert.deepEqual(h.writes, []);
+});
+
+// Remove this practice run
+const REMOVE_YEAR='2027-2028';
+function practiceRunHarness({connect=true}={}){
+  const h=harness(),state=h.run().receipt,config=h.ctx.getAnnualSetupConfig(REMOVE_YEAR,'rehearsal');
+  const input={year:REMOVE_YEAR,mode:'rehearsal',expectedRunKey:config.runKey,expectedConfigRevision:config.configRevision,confirmRemove:true};
+  const updatesKey='ASME_ANNUAL_EVENT_UPDATES_'+config.runKey,nightlyKey='ASME_NIGHTLY_TIDY_UP_RESULT_'+config.runKey;
+  if(connect){
+    h.ctx.asmeInstallAnnualEventUpdates_({properties:h.ctx.PropertiesService.getScriptProperties(),runKey:config.runKey,state:h.state(),master:h.books.get(state.ids.pointsMaster),registryKey:updatesKey});
+    h.props.set(nightlyKey,JSON.stringify({status:'ran'}));
+    h.props.set('ASME_ANNUAL_EVENT_PENDING_'+h.triggers[0].getUniqueId(),'now');
+  }
+  h.props.set('UNRELATED','keep');
+  h.writes.length=0;
+  // Trashing a folder trashes what is inside it.
+  h.trashFolder=()=>{for(const id of Object.values(state.ids))h.files.get(id).trashed=true;};
+  h.deleteFiles=()=>{
+    for(const id of Object.values(state.ids))h.files.delete(id);
+    for(const name of ['getFolderById','getFileById']){const open=h.ctx.DriveApp[name];h.ctx.DriveApp[name]=id=>{if(!h.files.has(id))throw Error('Exception: No item with the given ID could be found. Possibly because you have not edited this item or you do not have permission to access it.');return open(id);};}
+  };
+  const snapshot=()=>JSON.stringify([[...h.props],h.settings.values,h.triggers.map(t=>t.getUniqueId()),[...h.files.values()].map(f=>[f.id,f.trashed])]);
+  const refuses=(message,patch={})=>{const before=snapshot();h.writes.length=0;assert.throws(()=>h.ctx.removePracticeRun({...input,...patch}),message);assert.equal(snapshot(),before);assert.deepEqual(h.writes,[]);};
+  const gone=()=>{
+    assert.equal(h.settings.values.filter(row=>row[0]===REMOVE_YEAR).length,0);assert.equal(h.triggers.length,0);
+    for(const key of [config.runKey,updatesKey,nightlyKey])assert.equal(h.props.has(key),false);
+    assert.equal([...h.props.keys()].some(key=>key.startsWith('ASME_ANNUAL_EVENT_PENDING_')),false);
+    assert.equal(h.props.get('UNRELATED'),'keep');
+  };
+  return Object.assign(h,{saved:state,input,refuses,gone,remove:()=>clone(h.ctx.removePracticeRun(input))});
+}
+test('removing a practice run clears its trigger, row, folder and records, and the year can be set up again',()=>{
+  const h=practiceRunHarness(),form=h.forms.get(h.saved.ids.attendanceForm);form.accepting=true;
+  assert.equal(h.triggers.length,1);
+  assert.deepEqual(h.remove(),{version:1,year:REMOVE_YEAR,runKey:h.input.expectedRunKey,removed:true,folder:'trashed'});
+  h.gone();assert.equal(form.accepting,false);
+  assert.deepEqual(h.writes.filter(write=>write.startsWith('trash:')),['trash:'+h.saved.ids.annualFolder]);
+  assert.throws(h.remove,/may already be removed/);
+  // The trashed folder keeps its name, and Drive can still return it by name.
+  const again=h.run().receipt;assert.notEqual(again.ids.pointsMaster,h.saved.ids.pointsMaster);assert.equal(h.settings.values.length,2);
+});
+test('a hand-trashed or permanently deleted practice folder can still be cleared',()=>{
+  for(const [prepare,folder] of [['trashFolder','already_trashed'],['deleteFiles','missing']]){
+    const h=practiceRunHarness();h[prepare]();
+    if(prepare==='trashFolder')assert.throws(h.run,/Google Drive Trash.*Remove this practice run/s);
+    assert.equal(h.remove().folder,folder);h.gone();assert.equal(h.writes.some(write=>write.startsWith('trash:')),false);
+  }
+});
+test('an interrupted removal can be repeated',()=>{
+  const h=practiceRunHarness(),folder=h.files.get(h.saved.ids.annualFolder),setTrashed=folder.setTrashed;
+  folder.setTrashed=()=>{throw Error('Service error: Drive');};
+  assert.throws(h.remove,/Service error/);assert.ok(h.props.has(h.input.expectedRunKey));
+  folder.setTrashed=setTrashed;assert.equal(h.remove().folder,'trashed');h.gone();
+});
+test('removal refuses Real handoff, unconfirmed, stale and other-account requests without changes',()=>{
+  const h=practiceRunHarness();
+  h.refuses(/Only a Practice run/,{mode:'production'});h.refuses(/Confirm/,{confirmRemove:'true'});
+  h.refuses(/workspace changed/,{expectedConfigRevision:'old'});h.refuses(/does not match/,{expectedRunKey:'other'});
+  h.refuses(/reserved/,{year:'2098-2099'});h.refuses(/no saved|does not match/,{year:'2028-2029'});
+  h.setActiveActor('officer@example.test');h.refuses(/chapter Google account/);h.setActiveActor('asmeohiostate@gmail.com');
+  h.setLocked(true);h.refuses(/busy/);h.setLocked(false);
+  h.props.set(h.input.expectedRunKey,JSON.stringify({...h.state(),workspaceMode:'production'}));h.refuses(/completed Practice setup/);
+});
+test('removal stops on unexpected, moved, foreign-owned or unreadable files and changed rows',()=>{
+  const cases={
+    extra:[h=>new h.File('mine','My real notes',h.saved.ids.notesFolder),/My real notes.*not created/],
+    extraFolder:[h=>new h.File('mine','Photos',h.saved.ids.annualFolder,true),/Photos.*not created/],
+    moved:[h=>{h.files.get(h.saved.ids.budgetTracker).parent='root';},/moved outside/],
+    movedFromTrash:[h=>{h.trashFolder();const file=h.files.get(h.saved.ids.budgetTracker);file.trashed=false;file.parent='root';},/moved outside/],
+    owner:[h=>{h.files.get(h.saved.ids.pointsMaster).owner='someone@example.test';},/chapter-owned/],
+    service:[h=>{h.ctx.DriveApp.getFileById=()=>{throw Error('We are sorry, a server error occurred.');};},/server error/],
+    row:[h=>{h.settings.values[1][7]='https://other.example';},/does not match this practice run/],
+    duplicate:[h=>{h.settings.values.push([...h.settings.values[1]]);},/does not match this practice run/],
+    note:[h=>{h.settings.values[1][21]='my note';},/does not match this practice run/],
+  };
+  for(const [name,[change,message]] of Object.entries(cases)){const h=practiceRunHarness();change(h);assert.doesNotThrow(()=>h.refuses(message),name);}
+});
+test('removal protects live chapter files, templates and other saved years, and a year-only legacy copy goes too',()=>{
+  const live='156HoZkWmqjUghT3dXHRhepi7QahsqDvDgcQVs705oRM';
+  for(const value of [live,'other-year-master']){
+    const h=practiceRunHarness();
+    h.props.set('ASME_SIMPLE_ANNUAL_["2030-2031","x","y"]',JSON.stringify({year:'2030-2031',workspaceMode:'rehearsal',ids:{pointsMaster:'other-year-master'}}));
+    h.props.set(h.input.expectedRunKey,JSON.stringify({...h.state(),ids:{...h.state().ids,pointsMaster:value}}));
+    h.refuses(/also used by the chapter or another year/);
+  }
+  const h=practiceRunHarness(),legacy='ASME_SIMPLE_ANNUAL_'+REMOVE_YEAR;h.props.set(legacy,h.props.get(h.input.expectedRunKey));
+  h.remove();h.gone();assert.equal(h.props.has(legacy),false);
 });

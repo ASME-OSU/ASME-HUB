@@ -4,7 +4,7 @@ import { ANNUAL_HANDOFF_TYPE, PRIVATE_RECORD_FIELDS, ANNUAL_LINK_FIELDS, MOCK_AN
 
 import { validateAnnualReadiness, validAnnualRunKey, annualEventControlsUrl } from "./annual-readiness.js?v=20261202a1";
 
-import { runEmbeddedAnnualAction, openPracticeSelfTest } from "./annual-controls-bridge.js?v=20261204b";
+import { runEmbeddedAnnualAction, openPracticeSelfTest, validatePracticeRemoval } from "./annual-controls-bridge.js?v=20261224remove";
 
 import { createAnnualSetupClient } from "./annual-setup-api.js?v=20261224share";
 
@@ -390,26 +390,29 @@ if (section) {
     } catch (error) { annualSay(`Cannot review saved links: ${error.message}`, true); }
   }
   annualSettings.addEventListener("click", prepareAnnualSettings);
+  function clearAnnualLinks() {
+    if (corruptAnnualRaw !== null) localStorage.setItem(`${annualRunKey()}:corrupt-backup-${Date.now()}`, corruptAnnualRaw);
+    if (selectedRunId === "legacy") {
+      const clearedRaw = JSON.stringify({ schema: 1, type: ANNUAL_HANDOFF_TYPE, year: selectedYear, links: {} });
+      localStorage.setItem(annualRunKey(), clearedRaw);
+      observedAnnualRaw = clearedRaw;
+    } else { localStorage.removeItem(annualRunKey()); observedAnnualRaw = null; }
+    observedLegacyAnnualRaw = null;
+    corruptAnnualRaw = null;
+    fillAnnualLinks(null);
+    savedAnnualLinks = {};
+    unreadableAnnualLinks = false;
+    observedAnnualFields = setupFieldsSnapshot();
+    annualDrafts.delete(annualRunKey());
+    updateAnnualDraftHint();
+  }
   annualClear.addEventListener("click", () => {
     try {
       assertAnnualDraftUnchanged();
       const previousReferences = annualReviewBaseline();
       const removedKeys = Object.keys(previousReferences).filter((key) => previousReferences[key]);
       if (removedKeys.length && !save(reconcileProgress(reopenAnnualChecks(progress, removedKeys, previousReferences), TRANSITION_STEPS, TRANSITION_CHECKS, progress))) throw new Error("Could not save required recheck status.");
-      if (corruptAnnualRaw !== null) localStorage.setItem(`${annualRunKey()}:corrupt-backup-${Date.now()}`, corruptAnnualRaw);
-      if (selectedRunId === "legacy") {
-        const clearedRaw = JSON.stringify({ schema: 1, type: ANNUAL_HANDOFF_TYPE, year: selectedYear, links: {} });
-        localStorage.setItem(annualRunKey(), clearedRaw);
-        observedAnnualRaw = clearedRaw;
-      } else { localStorage.removeItem(annualRunKey()); observedAnnualRaw = null; }
-      observedLegacyAnnualRaw = null;
-      corruptAnnualRaw = null;
-      fillAnnualLinks(null);
-      savedAnnualLinks = {};
-      unreadableAnnualLinks = false;
-      observedAnnualFields = setupFieldsSnapshot();
-      annualDrafts.delete(annualRunKey());
-      updateAnnualDraftHint();
+      clearAnnualLinks();
       render();
       annualSay("Annual links cleared for this run. Any legacy original draft was preserved. Google files and settings were not changed.");
     } catch (error) { annualSay(`Could not remove local links: ${error.message}. Check browser storage, then retry or reload the saved checklist.`, true); }
@@ -1335,7 +1338,8 @@ if (section) {
           ? "Practice files ready — all seven links are saved. Open the files below; Help and recovery holds the full link list. These private copies stay inactive. The main dashboard still shows the chapter’s active year."
           : "Files ready — all seven links are saved. Open the files below; Help and recovery holds the full link list. The year stays inactive until approved.";
         say(session.message);
-      } catch (error) { session.error = true; session.message = `${error.message || "Setup could not finish."} Setup may have created files: keep the same year and workspace when retrying. Sign in again if Google authorization expired.`; say(session.message, true); }
+      } catch (error) { session.error = true; const deleted = progress.run.mode === "rehearsal" && /No item with the given ID could be found/i.test(error.message || "");
+        session.message = deleted ? "Some of this year’s earlier practice files were permanently deleted. To start this practice year over, open Finish practice and choose Remove this practice run. Then set up the files again." : `${error.message || "Setup could not finish."} Setup may have created files: keep the same year and workspace when retrying. Sign in again if Google authorization expired.`; say(session.message, true); }
       finally { finish(); }
     });
     card.append(panel);
@@ -1561,6 +1565,73 @@ if (section) {
       const connections = disclosure("Annual connections and event updates", "transition-tools", "annual-connections");
       connections.append(panel);
       card.append(connections);
+    }
+  }
+  // Practice only: one confirmed action undoes a practice run in Google. The
+  // checklist and its answers stay as the record of the practice.
+  const practiceRemovals = new Map();
+  function appendPracticeRemoval(card) {
+    const client = googleClient(), key = annualRunKey(), year = selectedYear.replace("-", "–");
+    if (!practiceRemovals.has(key)) practiceRemovals.set(key, { message: "", error: false, working: false });
+    const removal = practiceRemovals.get(key);
+    const section = disclosure("Remove this practice run", "transition-tools transition-practice-removal", "remove-practice");
+    section.append(node("p", "", `When you no longer need the ${year} practice files, remove them here. Trashing the folder by hand leaves saved records behind, and a new ${year} practice run would then stop with an error. You can also use this if the folder is already in Trash.`));
+    const effects = node("ul");
+    for (const effect of [
+      "Moves the practice folder and its files to Google Drive’s Trash, where Google keeps them for about 30 days.",
+      "Turns off this run’s automatic event updates and closes its check-in form.",
+      "Deletes its row from the Practice settings sheet and its saved setup records. Restoring the folder does not bring these back.",
+      "Clears this checklist’s saved links. Your answers and notes stay.",
+    ]) effects.append(node("li", "", effect));
+    section.append(effects, node("p", "", "Real handoff files, other practice years and the live Hub are not changed."));
+    const label = node("label", "transition-review-confirmation"), confirmation = node("input"); confirmation.type = "checkbox"; confirmation.disabled = annualSetupPending;
+    label.append(confirmation, node("span", "", `I confirm removing the ${year} practice run and its files.`));
+    const remove = node("button", "secondary-button", "Remove this practice run"); remove.type = "button"; remove.disabled = true;
+    confirmation.addEventListener("change", () => { remove.disabled = !confirmation.checked || annualSetupPending || !client?.ready; });
+    remove.addEventListener("click", () => { if (confirmation.checked) return removePractice(); });
+    const status = node("p", "transition-status", client?.ready ? removal.message : "Google sign-in is not available here. Reload the Hub and try again.");
+    status.dataset.working = String(removal.working);
+    status.setAttribute("role", "status"); status.setAttribute("aria-live", "polite"); status.classList.toggle("is-error", removal.error);
+    section.append(label, remove, status);
+    card.append(section);
+    function show(message, working = false, error = false) {
+      Object.assign(removal, { message, working, error });
+      renderAnnualConnections();
+    }
+    async function removePractice() {
+      if (annualSetupPending || !client?.ready || progress.run.mode !== "rehearsal") return;
+      let removed = false;
+      try {
+        if (annualDrafts.has(annualRunKey())) throw Error("Save or discard your unsaved link edits before removing this practice run.");
+        const context = captureSetupContext(), links = { ...savedAnnualLinks }, assertCurrent = () => assertSetupContext(context);
+        annualSetupPending = true;
+        if (!client.signedIn()) {
+          show("Complete Google sign-in in the popup with asmeohiostate@gmail.com.", true);
+          await client.connect(); assertCurrent();
+        }
+        show("Finding this practice run in Google…", true);
+        const config = await client.call("getAnnualSetupConfig", [context.year, context.mode]); assertCurrent();
+        if (!config || config.workspaceMode !== "rehearsal") throw Error("Google did not return the Practice workspace. Nothing was removed.");
+        if (!config.runKey) throw Error(`Google has no saved ${year} practice run. It may already be removed.`);
+        if (!validAnnualRunKey(config.runKey, context.year, config.controlCenterId, config.rootFolderId) || !config.fileIds) throw Error("Google returned an incomplete practice run. Nothing was removed.");
+        // An older checklist for this year must not remove a newer practice run.
+        if (links.pointsMaster && !links.pointsMaster.includes(`/spreadsheets/d/${config.fileIds.pointsMaster}/`)) throw Error(`This checklist’s links belong to different ${year} practice files. Open the checklist for the run you want to remove. Nothing was removed.`);
+        show("Removing this practice run. Keep the Hub open; this can take a minute.", true);
+        const binding = { year: context.year, mode: context.mode, runKey: config.runKey, configRevision: config.configRevision, controlCenterId: config.controlCenterId, rootFolderId: config.rootFolderId };
+        const result = validatePracticeRemoval(await runEmbeddedAnnualAction({ url: window.ASME_HUB_CONFIG?.annualProvisioner?.url, context: binding, action: "remove", confirmRemove: true, assertContext: assertCurrent, assertBeforeSend: assertCurrent }), binding);
+        removed = true;
+        annualSetupSessions.delete(`${context.year}:${context.runId}:${context.mode}`);
+        clearAnnualLinks();
+        const files = { trashed: "Its folder is in Google Drive’s Trash.", already_trashed: "Its folder was already in Trash.", missing: "Its folder was already permanently deleted." }[result.folder];
+        Object.assign(removal, { error: false, message: `Practice run removed. ${files} To practice ${year} again, choose Start fresh checklist under Checklist options.` });
+      } catch (error) {
+        const reason = error.message || "Google could not confirm the removal.";
+        Object.assign(removal, { error: true, message: removed ? `The practice run was removed in Google, but this checklist’s saved links could not be cleared: ${reason}` : reason });
+      } finally {
+        annualSetupPending = false; removal.working = false;
+        say(removal.message, removal.error);
+        renderAnnualConnections();
+      }
     }
   }
   // Practice Step 3: run the one-click self-test inside the Hub through a
@@ -2148,6 +2219,7 @@ if (section) {
       const allFiles = disclosure("All saved files and reference links", "transition-tools transition-files", "files");
       allFiles.append(resources); step2Help.append(allFiles);
     } else if (["T03", "T04", "T05"].includes(step.id)) {
+      if (step.id === "T05" && progress.run.mode === "rehearsal") appendPracticeRemoval(card);
       const extra = disclosure(step.id === "T05" ? "Supporting records and help" : "More links and help", "transition-tools", "extra-links"); extra.append(resources); card.append(extra);
     } else if (step.id === "T01") detail.append(resources);
     else card.append(resources);

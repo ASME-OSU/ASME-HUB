@@ -36,6 +36,8 @@ Choose **Open calendar** and **Open Newsletter Builder**. Match dates to the Hub
 
 In Practice, check the practice check-in form is closed (you turned off **Accepting responses** in Step 3) and write a short note of what worked. For Real handoff, check the new officers can sign in to every chapter account, then record their acceptance and the switch plan. When the agreed day comes, tick off **Switch on the new year**. Choose **Finish practice** or **Finish handoff**. Look for **Practice complete** or **Handoff recorded**. If the button is gray, open **See remaining items**.
 
+When you no longer need the practice files, open **Remove this practice run** in Step 5. It moves them to Google Drive’s Trash and clears the records behind them, so you can practice the same year again. Do not just trash the folder in Drive.
+
 ![Step 5 shows Finish practice after the checks are done.](screenshots/president-quick-start/step-5.png)
 
 ## Before your first real handoff (once)

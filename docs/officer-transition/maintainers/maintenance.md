@@ -150,7 +150,7 @@ Private-link field drafts follow the same in-memory isolation by year and attemp
 
 If Step 2 reports that the workspace purpose does not match, Google sign-in has succeeded. Continue a separate Practice checklist for a Practice workspace. A Real handoff requires a separately approved Real handoff workspace; signing in again does not change the saved workspace purpose.
 
-If an existing run stops at a chapter-ownership or private-file check, inspect the configured Control Center and annual workspace folder in Drive. A file in Trash can produce these older errors even when the chapter owns it. Restore the same approved Practice resources, then reopen the same year. Preserve the existing receipt and file IDs; do not replace the workspace merely to clear an error. Keep ownership and privacy checks enabled.
+If an existing run stops at a chapter-ownership or private-file check, inspect the configured Control Center and annual workspace folder in Drive. A file in Trash can produce these older errors even when the chapter owns it. Restore the same approved Practice resources, then reopen the same year. Preserve the existing receipt and file IDs; do not replace the workspace merely to clear an error. If only one practice year’s own files were trashed or permanently deleted and nobody needs them, open **Remove this practice run** in Step 5 of that Practice checklist instead, then set up the year again. Keep ownership and privacy checks enabled.
 
 The browser recovery fixes and the clearer Apps Script Trash errors have separate release steps: publish the Hub assets, and install/version the reviewed provisioner source in the chapter-owned API deployment. A repository merge alone does not update Apps Script.
 

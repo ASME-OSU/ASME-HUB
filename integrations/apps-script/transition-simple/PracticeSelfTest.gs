@@ -80,13 +80,10 @@ function getPracticeSelfTestStatus(mode) {
   if (mode !== 'rehearsal') throw new Error('Choose Practice to view the self-test.');
   return asmePracticeTestStatus_(PropertiesService.getScriptProperties());
 }
-function asmePracticeTestWorkspace_(properties, job) {
-  var cfg = asmeAnnualWorkspaceConfig_(properties, 'rehearsal');
+// Files a Practice cleanup must never touch: the chapter's live files, the
+// templates, the Real handoff workspace and every other saved annual run.
+function asmePracticeProtectedIds_(properties, ownKeys) {
   var real = asmeAnnualWorkspaceConfig_(properties, 'production');
-  if (cfg.workspaceMode !== 'rehearsal' || !cfg.rootFolderId || !cfg.controlCenterId ||
-      !Number.isInteger(cfg.engagementGoal) || cfg.engagementGoal <= 0) {
-    throw new Error('Save the separate Practice workspace before running the self-test.');
-  }
   // Keep the Hub's shared Control Center and 2026–27 Drive resources from
   // assets/js/config.js protected even without a saved Real handoff workspace.
   var protectedIds = [real.rootFolderId, real.controlCenterId,
@@ -100,15 +97,27 @@ function asmePracticeTestWorkspace_(properties, job) {
   ];
   Object.keys(ASME_ANNUAL_TEMPLATES).forEach(function(key) { protectedIds.push(ASME_ANNUAL_TEMPLATES[key]); });
   var saved = properties.getProperties();
-  Object.keys(saved).filter(function(key) { return key.indexOf('ASME_SIMPLE_ANNUAL_') === 0; }).forEach(function(key) {
-    if (job && key === job.runKey) return;
+  Object.keys(saved).filter(function(key) { return key.indexOf('ASME_SIMPLE_ANNUAL_') === 0 && ownKeys.indexOf(key) < 0; }).forEach(function(key) {
     var run = JSON.parse(saved[key]);
-    if (run.year === ASME_PRACTICE_SELF_TEST_YEAR || key === 'ASME_SIMPLE_ANNUAL_' + ASME_PRACTICE_SELF_TEST_YEAR) {
-      throw new Error('The reserved self-test year already has an unverified saved run.');
-    }
     if (run.plan && run.workspaceMode !== 'rehearsal') protectedIds.push(run.plan.rootFolderId, run.plan.controlCenterId);
     Object.keys(run.ids || {}).forEach(function(name) { protectedIds.push(run.ids[name]); });
   });
+  return protectedIds;
+}
+function asmePracticeTestWorkspace_(properties, job) {
+  var cfg = asmeAnnualWorkspaceConfig_(properties, 'rehearsal');
+  if (cfg.workspaceMode !== 'rehearsal' || !cfg.rootFolderId || !cfg.controlCenterId ||
+      !Number.isInteger(cfg.engagementGoal) || cfg.engagementGoal <= 0) {
+    throw new Error('Save the separate Practice workspace before running the self-test.');
+  }
+  var saved = properties.getProperties();
+  Object.keys(saved).filter(function(key) { return key.indexOf('ASME_SIMPLE_ANNUAL_') === 0; }).forEach(function(key) {
+    if (job && key === job.runKey) return;
+    if (JSON.parse(saved[key]).year === ASME_PRACTICE_SELF_TEST_YEAR || key === 'ASME_SIMPLE_ANNUAL_' + ASME_PRACTICE_SELF_TEST_YEAR) {
+      throw new Error('The reserved self-test year already has an unverified saved run.');
+    }
+  });
+  var protectedIds = asmePracticeProtectedIds_(properties, job ? [job.runKey] : []);
   if (cfg.rootFolderId === cfg.controlCenterId || [cfg.rootFolderId, cfg.controlCenterId].some(function(id) {
     return protectedIds.indexOf(id) >= 0;
   })) throw new Error('Practice and Real handoff must have separate folders and settings sheets.');

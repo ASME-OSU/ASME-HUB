@@ -272,7 +272,7 @@ function asmeProvisionAnnualYear_(targetYear,fallTerm,annualAnswers,workspaceMod
     if(selfTest)state.selfTest=selfTest.token;
     function save(){properties.setProperty(key,JSON.stringify(state));}
     function privateOwned(file){
-      if(file.isTrashed())throw new Error('File/folder is in Google Drive Trash: '+file.getName()+'. Restore that same file/folder, then reopen the same year to resume.');
+      if(file.isTrashed())throw new Error('File/folder is in Google Drive Trash: '+file.getName()+'. Restore that same file/folder, then reopen the same year to resume.'+(cfg.workspaceMode==='rehearsal'&&!selfTest&&Object.keys(state.ids).some(function(k){return state.ids[k]===file.getId();})?' Or, to start this practice year over, open Finish practice in the Hub and choose Remove this practice run.':''));
       if(file.getOwner().getEmail().toLowerCase()!==owner||file.getSharingAccess()!==DriveApp.Access.PRIVATE||file.getEditors().concat(file.getViewers()).some(function(user){return user.getEmail().toLowerCase()!==owner;}))throw new Error('Expected private chapter-owned file/folder: '+file.getName());
     }
     var centerFile=DriveApp.getFileById(cfg.controlCenterId);
@@ -303,8 +303,11 @@ function asmeProvisionAnnualYear_(targetYear,fallTerm,annualAnswers,workspaceMod
       }
       if(selfTest&&state.ids[k]&&selfTest.protectedIds.indexOf(state.ids[k])>=0)throw new Error('The self-test artifact matches a protected file.');
       if(state.ids[k])return validate(isFolder?DriveApp.getFolderById(state.ids[k]):DriveApp.getFileById(state.ids[k]));
-      var matches=isFolder?parent.getFoldersByName(name):parent.getFilesByName(name),found=[];while(matches.hasNext())found.push(matches.next());
+      var matches=isFolder?parent.getFoldersByName(name):parent.getFilesByName(name),found=[];
       var pending=JSON.stringify(state.pending)===JSON.stringify(intent);
+      // Drive can return trashed items by name. A removed practice run's folder
+      // must not block a new one; an interrupted copy still reports its Trash.
+      while(matches.hasNext()){var match=matches.next();if(pending||!match.isTrashed())found.push(match);}
       if(found.length>1||found.length&&!pending)throw new Error('Existing artifact is not owned by this run: '+name);
       state.pending=intent;save();
       var f=validate(found[0]||(isFolder?parent.createFolder(name):source.makeCopy(name,parent)));
