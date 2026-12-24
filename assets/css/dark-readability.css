@@ -93,7 +93,6 @@ body[data-theme="dark"] .transition-dialog :is(button, a, input, select, textare
     line-height: 1.5;
     color: var(--muted);
   }
-  body[data-theme="dark"] .performance-table td::before { font-size: 13px; line-height: 1.5; color: var(--muted); }
   body[data-theme="dark"] .performance-table :is(th, td) { font-variant-numeric: tabular-nums; }
   body[data-theme="dark"] .hub-search-result-copy strong { white-space: normal; overflow-wrap: anywhere; }
   body[data-theme="dark"] :is(.hub-search-field, .resource-search-field) { border-color: var(--control-border); }

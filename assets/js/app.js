@@ -4464,6 +4464,7 @@
       attendance.dataset.label = "Check-ins";
       attendance.className = "performance-number";
       attendance.textContent = formatNumber(event.attendance);
+      attendance.dataset.unit = metricNumber(event.attendance) === 1 ? "check-in" : "check-ins";
       const statusCell = document.createElement("td");
       statusCell.dataset.label = "Rating";
       const chip = document.createElement("span");
@@ -4853,7 +4854,7 @@
               : resource.category;
         copy.append(title, detail);
         action.append(icon, copy);
-        if (action.tagName === "A") action.append(createLinkChainIcon());
+        if (action.tagName === "A") action.append(createHubIcon(action.target === "_blank" ? "external" : "arrow-right", "link-chain-icon"));
         return action;
       }),
     );
@@ -5123,6 +5124,19 @@
           link.removeAttribute("aria-current");
         }
       });
+      showActiveTab(current);
+    };
+
+    // The phone tab strip scrolls sideways; bring a newly selected tab into it.
+    let shownTab = "";
+    const showActiveTab = (sectionId) => {
+      const strip = document.querySelector(".mobile-section-tabs");
+      if (!strip?.clientWidth || shownTab === sectionId) return;
+      const tab = strip.querySelector(".is-active");
+      if (!tab) return;
+      shownTab = sectionId;
+      const tabBox = tab.getBoundingClientRect(), stripBox = strip.getBoundingClientRect();
+      strip.scrollLeft += tabBox.left + tabBox.width / 2 - (stripBox.left + stripBox.width / 2);
     };
 
     const applyMobileSection = (sectionId = "overview") => {
@@ -5304,10 +5318,6 @@
     const use = svgElement("use", { href: `#icon-${name}` });
     icon.append(use);
     return icon;
-  }
-
-  function createLinkChainIcon() {
-    return createHubIcon("link", "link-chain-icon");
   }
 
   [elements.sidebarSettings].filter(Boolean).forEach((button) => {

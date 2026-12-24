@@ -1,13 +1,13 @@
-const SHELL_CACHE = "asme-hub-shell-v207";
+const SHELL_CACHE = "asme-hub-shell-v208";
 const SHELL_ASSETS = [
-  "./assets/css/dark-readability.css?v=20261224audit",
-  "./assets/css/transition.css?v=20261224share",
+  "./assets/css/dark-readability.css?v=20261224visual",
+  "./assets/css/transition.css?v=20261224visual",
   "./",
   "./index.html",
   "./manifest.webmanifest?v=20260919b",
   "./assets/hub-mark.svg?v=20260801b",
-  "./assets/css/styles.css?v=20261224audit",
-  "./assets/css/meeting.css?v=20261213tile",
+  "./assets/css/styles.css?v=20261224visual",
+  "./assets/css/meeting.css?v=20261224visual",
   "./assets/fonts/dm-serif-display-latin.woff2",
   "./assets/fonts/inter-latin.woff2",
   "./assets/icons/select-chevron.svg",
@@ -17,7 +17,7 @@ const SHELL_ASSETS = [
   "./assets/js/settings-readback.js?v=20261002a",
   "./assets/js/social-health.js?v=20261205windows",
   "./assets/js/website-stats.js?v=20261224audit",
-  "./assets/js/app.js?v=20261224share",
+  "./assets/js/app.js?v=20261224visual",
   "./assets/js/transition.js?v=20261224remove2",
   "./assets/js/annual-setup-api.js?v=20261224share",
   "./assets/js/annual-readiness.js?v=20261202a1",

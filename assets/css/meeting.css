@@ -18,7 +18,6 @@
   body.meeting-mode .dashboard-band-analytics > .dashboard-band-heading,
   body.meeting-mode .dashboard-band-index,
   body.meeting-mode .dashboard-band-heading > p,
-  body.meeting-mode .dashboard-band::before,
   body.meeting-mode .dashboard-band::after { display: none !important; }
   body.meeting-mode .dashboard-band-overview,
   body.meeting-mode .dashboard-band-analytics,
