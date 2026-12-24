@@ -548,3 +548,42 @@ test("every drop-down shares one arrow, and meeting view tiles evenly, fills the
   expect(order[0]).toBeLessThan(order[1]);
   expect(order[1]).toBeLessThan(order[2]);
 });
+
+test("coming back to an old tab refreshes in place, and an expired session asks for the password", async ({ page }) => {
+  await unlockTab(page);
+  await page.goto("/");
+  await expect(page.getByRole("main")).toHaveAttribute("aria-busy", "false");
+  await page.locator("#period-filter").selectOption("fall");
+  let reads = 0;
+  page.on("request", (request) => { if (request.url().includes("/data/demo-dashboard.json")) reads += 1; });
+  const comeBack = () => page.evaluate(() => window.dispatchEvent(new Event("focus")));
+
+  await comeBack();
+  expect(reads, "A recent load is not repeated").toBe(0);
+
+  await page.clock.setFixedTime(new Date(fixtureTime.getTime() + 40 * 60 * 1000));
+  await comeBack();
+  await expect.poll(() => reads).toBe(1);
+  await expect(page.locator("#period-filter")).toHaveValue("fall");
+  await expect(page.locator("#kpi-unique-attendees")).toHaveText("131");
+
+  // An open dialog may hold unsaved work, so the session ends only after it closes.
+  await page.clock.setFixedTime(new Date(fixtureTime.getTime() + 2 * 60 * 60 * 1000));
+  await page.keyboard.press("ControlOrMeta+k");
+  await expect(page.locator("#hub-search-dialog")).toBeVisible();
+  await comeBack();
+  await expect(page.locator("#access-gate")).toBeHidden();
+  await page.keyboard.press("Escape");
+  await comeBack();
+  await expect(page.locator("#access-gate")).toBeVisible();
+  await expect(page.locator("#main-content")).toBeHidden();
+});
+
+test("the dark login box rings the whole field, with no clipped bar inside it", async ({ page }) => {
+  await page.emulateMedia({ colorScheme: "dark" });
+  await page.goto("/");
+  const input = page.locator("#hub-password");
+  await input.click();
+  await expect(input).toHaveCSS("outline-style", "none");
+  await expect(page.locator(".password-field")).toHaveCSS("outline-style", "solid");
+});

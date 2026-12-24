@@ -37,9 +37,13 @@ window.ASME_HUB_CONFIG = {
     "Enrollment census": ["Enrollment Census Date (semester, first-session)", "Enrollment Census Date (second-session)"],
   },
   access: {
-    // Legacy SHA-256 verifier. See README.md to rotate to PBKDF2-SHA256.
-    passwordSha256:
-      "d65fec5d48028b790a9bb8b1210179cba85fc1416076f9a11cb816cca6da0a20",
+    // Salted PBKDF2 over the phrase's SHA-256 digest, so the existing phrase kept
+    // working. A phrase set with scripts/hash-access-phrase.mjs has no prehash.
+    kdf: "PBKDF2-SHA256",
+    prehash: "SHA-256",
+    salt: "4MELO2ahQn4evvEYINRdqQ==",
+    iterations: 600000,
+    hash: "x8mNNvf9VLpsF0Ms7+Ln5Ian+UUb+j5ewg7xp7pLz84=",
     sessionHours: 12,
   },
   // Daily GA4 summary from the chapter account's Apps Script web app.
@@ -101,6 +105,13 @@ window.ASME_HUB_CONFIG = {
     spreadsheetUrl: "https://docs.google.com/spreadsheets/d/156HoZkWmqjUghT3dXHRhepi7QahsqDvDgcQVs705oRM/edit",
     sheetTab: "Shared_Resources_Public",
     editUrl: "https://docs.google.com/spreadsheets/d/156HoZkWmqjUghT3dXHRhepi7QahsqDvDgcQVs705oRM/edit#gid=1454334940",
+    // The sheet has no description column; these cover links that exist only there.
+    descriptions: {
+      "officer-handoff": "Private Drive folder with the files outgoing officers pass on.",
+      "handoff-checklist": "The checklist to follow during the officer handoff.",
+      "website-editor": "Sign in to edit the pages on the chapter website.",
+      "calendar-editor": "Add or change events on the chapter’s Google Calendar.",
+    },
   },
   resources: [
     {
@@ -135,7 +146,7 @@ window.ASME_HUB_CONFIG = {
       title: "Student Organization Management System",
       description: "Sign in to Ohio State's Student Organization Management System.",
       label: "Log in to student org management",
-      url: "http://activities.osu.edu/secure/studentorgs",
+      url: "https://activities.osu.edu/secure/studentorgs",
       category: "Operations",
       icon: "settings",
     },

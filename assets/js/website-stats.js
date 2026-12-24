@@ -15,6 +15,13 @@
     chapter_read: "Chapters read to the end",
     download_resource: "Files downloaded",
   };
+  const singularEventLabels = {
+    sign_up: "Sign-up click",
+    join_groupme: "GroupMe join click",
+    view_chapter: "Chapter opened",
+    chapter_read: "Chapter read to the end",
+    download_resource: "File downloaded",
+  };
   const siteNames = { website: "the chapter website", careerPacket: "the Career Packet" };
   // Plain names for what GA reports as paths, "source / medium" pairs and file names.
   const siteRoots = /^\/(?:asme|ASME-Career-Packet)(?=\/|$)/;
@@ -47,6 +54,8 @@
     const [source = "", medium = ""] = String(sourceMedium || "").split(" / ").map(part => part.trim());
     if (!source || source === "(not set)") return "Unknown";
     if (sourceNames[source]) return sourceNames[source];
+    // Brevo sends the newsletter; its link-tracking hosts look like "n9zki.r.sp1-brevo.net".
+    if (/(?:^|[.-])(?:brevo|sendinblue)(?:\.|$)/i.test(source)) return "Newsletter email";
     const name = source.replace(/^(?:www|m|l|lm)\./, "").replace(/\.(?:com|org|net|edu|io|gov|co)$/, "");
     const label = name.includes(".") ? name : sentence(name);
     return medium === "organic" ? `${label} search` : label;
@@ -130,7 +139,7 @@
     const actions = [];
     const events = site.events?.current;
     if (events && typeof events === "object") {
-      for (const [key, value] of Object.entries(events)) actions.push(stat(eventLabels[key] || key, value, site.events.previous?.[key]));
+      for (const [key, value] of Object.entries(events)) actions.push(stat((count(value) === 1 && singularEventLabels[key]) || eventLabels[key] || key, value, site.events.previous?.[key]));
     }
     const charts = [];
     if (Array.isArray(site.chapters)) {

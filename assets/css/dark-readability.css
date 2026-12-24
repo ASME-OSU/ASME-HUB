@@ -47,6 +47,14 @@ body[data-theme="dark"] :is(button, a, input, select, textarea, summary):focus-v
   outline: 3px solid var(--readability-focus);
   outline-offset: 3px;
 }
+/* The field clips its contents, so ring the whole field instead of the input. */
+body[data-theme="dark"] .password-field:has(input:focus-visible) {
+  outline: 3px solid var(--readability-focus);
+  outline-offset: 3px;
+  box-shadow: none;
+}
+body[data-theme="dark"] .password-field input:focus-visible { outline: 0; }
+body[data-theme="dark"] .password-toggle:focus-visible { outline-offset: -5px; border-radius: 12px; }
 body[data-theme="dark"] .transition-dialog {
   --flow-page: var(--canvas);
   --flow-surface: var(--surface);

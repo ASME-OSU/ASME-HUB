@@ -898,9 +898,9 @@ body.sidebar-collapsed .sidebar-footer button {
 
 .role-picker {
   display: flex;
-  width: 180px;
+  width: 198px;
   min-width: 0;
-  flex: 0 1 180px;
+  flex: 0 1 198px;
   margin-left: auto;
   padding: 5px 6px 5px 11px;
   align-items: center;
@@ -1929,6 +1929,19 @@ a.quick-action:hover {
 .quick-action small {
   color: var(--muted-light);
   font-size: var(--text-sm);
+}
+
+@media screen and (max-width: 1024px) {
+  .quick-action strong,
+  .quick-action small {
+    white-space: normal;
+  }
+
+  .command-card-heading a {
+    display: inline-flex;
+    min-height: 32px;
+    align-items: center;
+  }
 }
 
 .kpi-grid {
@@ -3243,7 +3256,8 @@ body[data-theme="dark"] .website-stats-bar-value {
 }
 
 .website-stats-more > summary {
-  margin-bottom: 12px;
+  margin-bottom: 4px;
+  padding: 8px 0;
   cursor: pointer;
   color: var(--muted);
   font-size: var(--text-xs);
@@ -3357,6 +3371,7 @@ body[data-theme="dark"] .website-stats-bar-value {
 }
 
 .website-stats-table summary {
+  padding: 8px 0;
   cursor: pointer;
   color: var(--muted);
   font-weight: 700;

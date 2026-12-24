@@ -97,7 +97,7 @@ function runtime(feeds = {}, socialFeed = null, Clock = Date, { dashboardFeed, c
   window.ASME_SOCIAL_HEALTH = sandbox.ASME_SOCIAL_HEALTH;
   vm.runInNewContext(sharedSource, sandbox);
   window.ASME_SHARED_RESOURCES = sandbox.ASME_SHARED_RESOURCES;
-  const source = appSource.replace(/\n  initialize\(\);\n\}\)\(\);\s*$/, `\n  globalThis.testApi = { setActionItems(operations, rolePriorities = [], role = "president") { activeOperations = operations; activeRolePriorities = rolePriorities; selectedOfficerRole = role; activeDashboardData = { kpis: {} }; renderOperations(operations); renderRoleExperience(); }, normalizedCalendarEvents, parseIcalEvents, calendarResult, renderUpcomingEvents, setRole(role) { selectedOfficerRole = role; renderOfficerCommandCenter(); }, setUpcomingEvents(events, role = "vice_president") { activeUpcomingEvents = events; selectedOfficerRole = role; renderOfficerCommandCenter(); renderRoleBriefing(); }, renderAttendanceChart, renderEventTypes, renderParticipationFunnel, renderEventPerformance, renderGoal, renderEventMetricsUnavailable, configureHubSearch, renderHubSearchResults, loadDashboard, loadLeaderboardDashboard, loadSharedYearSources, getYearSource, loadSocialSnapshot, selectedYearPeriods, populatePeriodFilter, renderSelectedPeriod, renderBudget, loadBudgetSummary, resolveYearResources, renderResources, renderQuickActions, isUsableUrl, sheetTimestamp, reviewedAnnualSettingsInput, setAnnualBuilders(builder, transfer) { buildAnnualSettingsInput = builder; buildAnnualTransferUrl = transfer; }, queryPublicSheet, setPeriod(value) { selectedPeriod = value; }, setResources(records) { sharedResourceRecords = records; }, state() { return { activeDashboardData, attendanceChartItems, activeBudget }; } };\n})();`);
+  const source = appSource.replace(/\n  initialize\(\);\n\}\)\(\);\s*$/, `\n  globalThis.testApi = { setActionItems(operations, rolePriorities = [], role = "president") { activeOperations = operations; activeRolePriorities = rolePriorities; selectedOfficerRole = role; activeDashboardData = { kpis: {} }; renderOperations(operations); renderRoleExperience(); }, normalizedCalendarEvents, parseIcalEvents, calendarResult, renderUpcomingEvents, setRole(role) { selectedOfficerRole = role; renderOfficerCommandCenter(); }, setUpcomingEvents(events, role = "vice_president") { activeUpcomingEvents = events; selectedOfficerRole = role; renderOfficerCommandCenter(); renderRoleBriefing(); }, renderAttendanceChart, renderEventTypes, renderParticipationFunnel, renderEventPerformance, renderGoal, renderHealthInsight, renderFreshness, sheetUpdatedAt, checkInSetupNotes, renderEventMetricsUnavailable, configureHubSearch, renderHubSearchResults, loadDashboard, loadLeaderboardDashboard, loadSharedYearSources, getYearSource, loadSocialSnapshot, selectedYearPeriods, populatePeriodFilter, renderSelectedPeriod, renderBudget, loadBudgetSummary, resolveYearResources, renderResources, renderQuickActions, isUsableUrl, sheetTimestamp, reviewedAnnualSettingsInput, setAnnualBuilders(builder, transfer) { buildAnnualSettingsInput = builder; buildAnnualTransferUrl = transfer; }, queryPublicSheet, setPeriod(value) { selectedPeriod = value; }, setResources(records) { sharedResourceRecords = records; }, state() { return { activeDashboardData, attendanceChartItems, activeBudget }; } };\n})();`);
   vm.runInNewContext(source, sandbox, { filename: 'app.js' });
   return { api: sandbox.testApi, node, nodes, fetches, requests, feeds, failures, config, listeners, window, document, dispatched };
 }
@@ -398,7 +398,7 @@ test('production Sheet dates reject Gregorian rollovers and retain valid leap-da
   const data = await run.api.loadLeaderboardDashboard({ ...sourceFor('2027-2028'), academicYearKey: '2027-2028' });
   assert.equal(data.meta.eventMetricsAvailable, true);
   assert.equal(data.allEvents[0].date.getDate(), 29);
-  assert.equal(data.allEvents[1].date.getHours(), 18);
+  assert.equal(new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', hour: 'numeric', hourCycle: 'h23' }).format(data.allEvents[1].date), '18');
   assert.equal(data.monthlyMetrics.length, 12);
   assert.equal(data.semesterMetrics.length, 2);
   assert.equal([...data.monthlyMetrics, ...data.semesterMetrics].some(period => period.unavailable), false);
@@ -1070,3 +1070,88 @@ for (const [hours, stale, expectedStatus, expectedDetail] of [
     }
   });
 }
+
+const clockAt = (iso) => class extends Date {
+  constructor(...args) { if (args.length) super(...args); else super(iso); }
+  static now() { return Date.parse(iso); }
+};
+
+test('sheet update times are Eastern wall time whatever zone the device is in', () => {
+  const { api } = runtime();
+  assert.equal(api.sheetUpdatedAt('2026-12-24 01:25').toISOString(), '2026-12-24T06:25:00.000Z');
+  assert.equal(api.sheetUpdatedAt('Date(2026,6,4,9,30,0)').toISOString(), '2026-07-04T13:30:00.000Z');
+  assert.equal(api.sheetUpdatedAt('2026-12-24T06:25:00Z').toISOString(), '2026-12-24T06:25:00.000Z');
+  assert.equal(api.sheetUpdatedAt('2026-12-24').toISOString(), '2026-12-24T05:00:00.000Z');
+  assert.equal(api.sheetUpdatedAt(''), null);
+});
+
+test('a slightly slow device clock does not call fresh data a future timestamp', () => {
+  const run = runtime({}, null, clockAt('2026-12-24T06:20:00Z'));
+  run.api.renderFreshness({ lastUpdated: '2026-12-24T06:25:00Z' });
+  assert.equal(run.node('freshness-label').textContent, 'Data refreshed');
+  run.api.renderFreshness({ lastUpdated: '2026-12-24T08:25:00Z' });
+  assert.equal(run.node('freshness-label').textContent, 'Source timestamp needs attention');
+});
+
+test('people on the roster with no events are not counted as attendees', async () => {
+  const feeds = pointFeeds('2026-2027', [{ id: 'e1', name: 'Workshop', date: 'Date(2026,8,10)', attendance: 3 }]);
+  feeds.Leaderboard_Public = table(Array(9).fill(''), [2, 1, 0].map(events => row([events, '2026-12-24 01:25', 0, 0, events, 0, 0, 0, 0])));
+  const data = await runtime({ '2026-2027': feeds }).api.loadLeaderboardDashboard({ ...sourceFor('2026-2027'), academicYearKey: '2026-2027' });
+  assert.equal(data.kpis.uniqueAttendees, 2);
+  assert.equal(data.kpis.repeatAttendanceRate, 50);
+});
+
+test('the turnout alert separates an unfinished month, fewer events and a real drop', () => {
+  const month = (label, start, totalCheckIns, eventsHeld) => ({ label, start, totalCheckIns, eventsHeld, uniqueAttendees: totalCheckIns, averageTurnout: totalCheckIns / eventsHeld, repeatAttendanceRate: 0 });
+  const november = month('November 2026', '2026-11-01T05:00:00Z', 13, 2);
+  const december = month('December 2026', '2026-12-01T05:00:00Z', 8, 1);
+  const during = runtime({}, null, clockAt('2026-12-24T12:00:00Z'));
+  during.api.renderHealthInsight(december, november, 'month');
+  assert.equal(during.node('health-insight-status').textContent, 'Month in progress');
+  assert.equal(during.node('health-insight-copy').textContent, 'December 2026 so far: 8 check-ins at 1 event. November 2026 had 13 check-ins at 2 events.');
+  during.api.renderHealthInsight({ ...month('January 2027', '2027-01-01T05:00:00Z', 0, 0), averageTurnout: 0 }, december, 'month');
+  assert.equal(during.node('health-insight-status').textContent, 'Not started yet');
+  const after = runtime({}, null, clockAt('2027-01-10T12:00:00Z'));
+  after.api.renderHealthInsight(december, november, 'month');
+  assert.equal(after.node('health-insight-status').textContent, 'Fewer events');
+  assert.match(after.node('health-insight-copy').textContent, /down 38% from November 2026, with 1 event instead of 2\. Average turnout was 8\.0 per event\./);
+  after.api.renderHealthInsight(month('December 2026', '2026-12-01T05:00:00Z', 8, 2), november, 'month');
+  assert.equal(after.node('health-insight-status').textContent, 'Turnout needs attention');
+});
+
+test('events missing locations are counted in full, not called the next events', () => {
+  const { api } = runtime();
+  const events = Array.from({ length: 8 }, (_, index) => ({ title: `Event ${index + 1}`, allDay: false, location: '', date: `2027-03-${10 + index}T22:00:00Z` }));
+  const [item] = api.calendarResult(events, 'LIVE', '').operations;
+  assert.equal(item.title, '8 upcoming events need locations');
+  assert.match(item.detail, /Event 6; and 2 more\. Add their locations/);
+});
+
+test('an event within a week that is missing from the Points Master gets a note', () => {
+  const { api } = runtime({}, null, clockAt('2027-01-15T12:00:00Z'));
+  const event = (title, startAt) => ({ title, allDay: false, startAt, date: startAt, location: 'E141' });
+  const calendar = [event('Ice skating', '2027-01-20T22:30:00Z'), event('Poker night', '2027-02-17T22:30:00Z')];
+  const source = sourceFor('2026-2027');
+  const data = (allEvents) => ({ meta: { eventMetricsAvailable: true }, allEvents });
+  const [note, ...rest] = api.checkInSetupNotes(calendar, data([]), source);
+  assert.equal(rest.length, 0);
+  assert.equal(note.severity, 'info');
+  assert.equal(note.title, 'Ice skating has no check-in yet');
+  assert.equal(api.checkInSetupNotes(calendar, data([{ date: '2027-01-20T17:00:00Z' }]), source).length, 0);
+  assert.equal(api.checkInSetupNotes(calendar, { meta: { eventMetricsAvailable: false } }, source).length, 0);
+});
+
+test('a quiet refresh keeps the review period, and a failed one keeps the numbers on screen', async () => {
+  const feeds = pointFeeds('2026-2027');
+  const run = runtime({ '2026-2027': feeds });
+  run.node('academic-year').value = '2026-2027';
+  await run.api.loadDashboard('2026-2027');
+  run.api.setPeriod('2026-10');
+  await run.api.loadDashboard('2026-2027', { quiet: true });
+  assert.equal(run.node('period-filter').value, '2026-10');
+  assert.equal(run.node('period-summary').textContent, 'October 2026');
+  feeds.System_Status = new Error('offline');
+  await run.api.loadDashboard('2026-2027', { quiet: true });
+  assert.equal(run.node('period-summary').textContent, 'October 2026');
+  assert.ok(run.api.state().activeDashboardData);
+});
