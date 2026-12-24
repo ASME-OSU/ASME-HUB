@@ -100,3 +100,14 @@ test('nightly mutation waits for an updated preflight bound to this workbook',()
   assert.equal(p.messages.at(-1).data.type,'error');
  }
 });
+
+test('removing a practice run needs an explicit confirmation, a Practice frame and a matching receipt',()=>{
+ const removed={version:1,year:binding.year,runKey:binding.runKey,removed:true,folder:'trashed'};
+ const p=page({removePracticeRun:()=>removed});assert.equal(p.messages[0].data.removalAvailable,true);
+ p.send({action:'remove'});p.send({action:'remove',confirmRemove:'true'});p.send({action:'remove',confirmStop:true});assert.equal(p.calls.length,1);
+ p.send({action:'remove',confirmRemove:true});p.send({action:'remove',confirmRemove:true});
+ assert.deepEqual(p.calls.map(c=>c.name),['getAnnualSetupConfig','removePracticeRun']);
+ assert.deepEqual(p.calls[1].args[0],{year:binding.year,mode:binding.mode,expectedRunKey:binding.runKey,expectedConfigRevision:binding.configRevision,confirmRemove:true});
+ assert.deepEqual(p.messages.at(-1).data.report,removed);
+ for(const broken of [null,{...removed,year:'2030-2031'},{...removed,removed:false},{...removed,folder:'other'}]){const q=page({removePracticeRun:()=>broken});q.send({action:'remove',confirmRemove:true});assert.equal(q.messages.at(-1).data.type,'error');}
+});

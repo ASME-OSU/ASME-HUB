@@ -32,12 +32,22 @@
       window.addEventListener('message', event => {
         const data = event.data;
         const action = data?.action, nightly = ['nightly_enable','nightly_stop'].includes(action);
-        const confirmStop = ['stop','nightly_stop'].includes(action);
+        const confirmStop = ['stop','nightly_stop'].includes(action), removal = action === 'remove';
         if (nightly && !nightlyAvailable) return;
-        if (event.source !== window.top || event.origin !== origin || !data || typeof data !== 'object' || data.channel !== channel || data.nonce !== nonce || data.type !== 'run' || !Object.keys(binding).every(key => data[key] === binding[key]) || !['connect','stop','nightly_enable','nightly_stop'].includes(action) || (confirmStop && data.confirmStop !== true) || !ready || used) return;
+        if (event.source !== window.top || event.origin !== origin || !data || typeof data !== 'object' || data.channel !== channel || data.nonce !== nonce || data.type !== 'run' || !Object.keys(binding).every(key => data[key] === binding[key]) || !['connect','stop','nightly_enable','nightly_stop','remove'].includes(action) || (confirmStop && data.confirmStop !== true) || (removal && (binding.mode !== 'rehearsal' || data.confirmRemove !== true)) || !ready || used) return;
         used = true;
         const retirement = action === 'stop';
         const input = {year:binding.year, mode:binding.mode, expectedRunKey:binding.runKey, expectedConfigRevision:binding.configRevision};
+        if (removal) {
+          // The server checks every file, row and trigger before its first
+          // change. Readiness checks would refuse a folder already in Trash.
+          status.textContent = 'Removing this practice run…';
+          google.script.run.withSuccessHandler(result => {
+            if (!result || result.version !== 1 || result.removed !== true || result.year !== binding.year || result.runKey !== binding.runKey || !['trashed','already_trashed','missing'].includes(result.folder)) { fail(new Error('Google did not confirm the removal. Try removing this practice run again.')); return; }
+            status.textContent = 'This practice run was removed.'; send('result', {report:result});
+          }).withFailureHandler(fail).removePracticeRun({...input, confirmRemove:true});
+          return;
+        }
         status.textContent = nightly ? 'Checking this year before changing auto-close past events…' : retirement ? 'Checking this closed year before stopping updates…' : 'Checking this year before connecting updates…';
         google.script.run.withSuccessHandler(report => {
           try {
@@ -62,7 +72,7 @@
       if (!/^[a-f0-9]{64}$/.test(nonce)) { status.textContent = 'Open these controls from the Hub.'; return; }
       google.script.run.withSuccessHandler(result => {
         if (!result || result.workspaceMode !== binding.mode || result.runKey !== binding.runKey || result.configRevision !== binding.configRevision || !validFileIds(result.fileIds)) { fail(new Error('The chapter setup changed. Check the selected year again before connecting updates.')); return; }
-        config = result; ready = true; status.textContent = 'Chapter Google controls ready.'; send('ready', {nightlyAvailable});
+        config = result; ready = true; status.textContent = 'Chapter Google controls ready.'; send('ready', {nightlyAvailable, removalAvailable:true});
       }).withFailureHandler(fail).getAnnualSetupConfig(binding.year, binding.mode);
     })();
   </script>

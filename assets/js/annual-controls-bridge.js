@@ -31,8 +31,9 @@ export function runEmbeddedAnnualAction(options, environment = {}) {
       settled = true; cancel(timer); win.removeEventListener('message', receive); frame?.remove();
       if (error) reject(error); else resolve(value);
     };
-    const expired = () => finish(Error(started ? 'Google has not confirmed the action. Check connections before retrying; keep the same year and files.' : 'Google could not open the in-Hub controls. Use Chrome’s ASME profile with only the chapter account, or choose Open event update controls under Google sign-in or connection help. No connection action was sent.'));
+    const expired = () => finish(Error(started && removal ? 'Google has not confirmed the removal. Wait a few minutes, then choose Remove this practice run again.' : started ? 'Google has not confirmed the action. Check connections before retrying; keep the same year and files.' : 'Google could not open the in-Hub controls. Use Chrome’s ASME profile with only the chapter account, or choose Open event update controls under Google sign-in or connection help. No connection action was sent.'));
     const nightly = ['nightly_enable', 'nightly_stop'].includes(options.action);
+    const removal = options.action === 'remove';
     const context = Object.fromEntries(fields.map(key => [key, options.context?.[key]]));
     function receive(event) {
       const data = event.data;
@@ -42,9 +43,10 @@ export function runEmbeddedAnnualAction(options, environment = {}) {
         options.assertContext();
         if (data.type === 'ready' && !started) {
           if (nightly && data.nightlyAvailable !== true) throw Error('Ask the President to update the chapter’s Google setup before changing auto-close past events.');
+          if (removal && data.removalAvailable !== true) throw Error('Ask the President to update the chapter’s Google setup before removing a practice run. Nothing was removed.');
           options.assertBeforeSend?.();
           target = event.source; started = true; cancel(timer); timer = schedule(expired, 390000);
-          target.postMessage({channel: CHANNEL, nonce, ...context, type: 'run', action: options.action, ...(['stop', 'nightly_stop'].includes(options.action) ? {confirmStop: true} : {})}, event.origin);
+          target.postMessage({channel: CHANNEL, nonce, ...context, type: 'run', action: options.action, ...(['stop', 'nightly_stop'].includes(options.action) ? {confirmStop: true} : {}), ...(removal ? {confirmRemove: true} : {})}, event.origin);
         } else if (started && data.type === 'result') finish(null, data.report);
         else if (data.type === 'error') finish(Error(typeof data.message === 'string' ? data.message.slice(0, 2000) : 'Google could not complete this action. Check connections before retrying.'));
       } catch (error) { finish(error); }
@@ -52,7 +54,7 @@ export function runEmbeddedAnnualAction(options, environment = {}) {
     let nonce;
     try {
       if (win.location.origin !== HUB_ORIGIN) throw Error('In-Hub Google controls are available on the live Officer Hub. Use the manual fallback for a local preview.');
-      if (!['connect', 'stop', 'nightly_enable', 'nightly_stop'].includes(options.action) || (['stop', 'nightly_stop'].includes(options.action) && options.confirmStop !== true)) throw Error('Confirm the selected action before continuing.');
+      if (!['connect', 'stop', 'nightly_enable', 'nightly_stop', 'remove'].includes(options.action) || (removal && (options.confirmRemove !== true || options.context?.mode !== 'rehearsal')) || (['stop', 'nightly_stop'].includes(options.action) && options.confirmStop !== true)) throw Error('Confirm the selected action before continuing.');
       options.assertContext();
       nonce = Array.from(random.getRandomValues(new Uint8Array(32)), byte => byte.toString(16).padStart(2, '0')).join('');
       const url = new URL(annualEventControlsUrl(options.url, options.context));
@@ -64,6 +66,12 @@ export function runEmbeddedAnnualAction(options, environment = {}) {
       win.addEventListener('message', receive); timer = schedule(expired, 30000); doc.body.append(frame);
     } catch (error) { finish(error); }
   });
+}
+
+export function validatePracticeRemoval(value, context) {
+  const folders = ['trashed', 'already_trashed', 'missing'];
+  if (!plainObject(value) || value.version !== 1 || value.removed !== true || value.year !== context.year || value.runKey !== context.runKey || !folders.includes(value.folder)) throw Error('Google did not confirm the removal. Try removing this practice run again.');
+  return {folder: value.folder};
 }
 
 // Practice self-test: a hidden, message-gated Google frame that reads status

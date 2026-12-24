@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {webcrypto} from 'node:crypto';
-import {runEmbeddedAnnualAction, annualControlsSourceMatches} from '../assets/js/annual-controls-bridge.js';
+import {runEmbeddedAnnualAction, annualControlsSourceMatches, validatePracticeRemoval} from '../assets/js/annual-controls-bridge.js';
 const context={year:'2029-2030',mode:'rehearsal',runKey:'ASME_SIMPLE_ANNUAL_'+JSON.stringify(['2029-2030','practice_root_123456789012345','practice_center_123456789012345']),rootFolderId:'practice_root_123456789012345',controlCenterId:'practice_center_123456789012345',configRevision:'revision-1'};
 function harness(extra={}){
  const listeners=new Map(),timers=new Map(),sent=[];let seq=0,removed=0,guard=0;
@@ -45,4 +45,16 @@ test('nightly changes require a Google frame that advertises the updated control
  assert.equal(new URL(next.frame.src).searchParams.get('nightly'),'1');
  assert.equal(next.sent[0].data.action,'nightly_stop');assert.equal(next.sent[0].data.confirmStop,true);
  next.emit('result',{report:true});assert.equal(await next.promise,true);
+});
+
+test('removal is Practice only, confirmed, and waits for an updated Google frame',async()=>{
+ const real={...context,mode:'production'};
+ for(const options of [{action:'remove'},{action:'remove',confirmRemove:true,context:real}]){const no=harness({options});await assert.rejects(no.promise,/Confirm/);assert.equal(no.sent.length,0);}
+ const old=harness({options:{action:'remove',confirmRemove:true}});old.emit('ready',{nightlyAvailable:true});await assert.rejects(old.promise,/Nothing was removed/);assert.equal(old.sent.length,0);
+ const next=harness({options:{action:'remove',confirmRemove:true}});next.emit('ready',{removalAvailable:true});assert.equal(next.sent[0].data.confirmRemove,true);assert.equal(next.sent[0].data.confirmStop,undefined);
+ const rejected=assert.rejects(next.promise,/choose Remove this practice run again/);[...next.timers.values()][0].fn();await rejected;
+});
+test('a removal receipt must match the requested run',()=>{
+ const good={version:1,removed:true,year:context.year,runKey:context.runKey,folder:'missing'};assert.deepEqual(validatePracticeRemoval(good,context),{folder:'missing'});
+ for(const bad of [null,{...good,runKey:'other'},{...good,removed:'true'},{...good,folder:'gone'}])assert.throws(()=>validatePracticeRemoval(bad,context),/did not confirm/);
 });
