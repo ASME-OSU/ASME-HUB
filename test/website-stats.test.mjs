@@ -23,13 +23,20 @@ function fakeAnalytics({ fail = () => false } = {}) {
     if (fail(propertyId, dims)) throw new Error("Field customEvent:chapter_name is not a valid dimension.");
     if (!dims) return { rows: [row([], current ? [412, 268, 1385] : [367, 241, 1290])] };
     if (dims === "eventName") {
-      return { rows: current ? [row(["sign_up"], [19]), row(["join_groupme"], [11]), row(["page_view"], [999])] : [row(["sign_up"], [14])] };
+      const gearly = [row(["gearly_answered"], [46]), row(["gearly_unsure"], [5]), row(["gearly_missed"], [7]), row(["gearly_opened"], [80])];
+      return { rows: current ? [row(["sign_up"], [19]), row(["join_groupme"], [11]), row(["page_view"], [999]), ...gearly] : [row(["sign_up"], [14])] };
     }
     if (dims === "date") return { rows: [row(["20261018"], [5]), row(["20261212"], [9]), row(["20261213"], [99]), row(["bad"], [1])] };
     if (dims === "pagePath") return { rows: [row(["/asme/"], [402]), row(["/asme/calendar/"], [233])] };
     if (dims === "sessionSourceMedium") return { rows: [row(["google / organic"], [196])] };
     if (dims === "customEvent:chapter_name,eventName") {
       return { rows: [row(["Resume", "view_chapter"], [92]), row(["Resume", "chapter_read"], [38]), row(["Interviews", "view_chapter"], [120]), row(["", "chapter_read"], [2])] };
+    }
+    if (dims === "customEvent:gearly_topic,eventName") {
+      return { rows: [
+        row(["events", "gearly_answered"], [12]), row(["events", "gearly_unsure"], [2]), row(["events", "gearly_missed"], [2]), row(["none", "gearly_missed"], [4]),
+        row(["(not set)", "gearly_answered"], [30]), row(["Typed Text?", "gearly_missed"], [9]), row(["constructor", "gearly_answered"], [1]), row(["events", "page_view"], [99]),
+      ] };
     }
     if (dims === "customEvent:file_name") return { rows: [row(["resume-template.docx"], [24])] };
     return {};
@@ -69,7 +76,7 @@ test("every GA request reads only the live chapter sites and leaves out China an
     assert.ok(parts.includes(JSON.stringify(exclusion)), JSON.stringify(request.dimensionFilter));
     assert.ok(parts.includes(JSON.stringify({ filter: { fieldName: "hostName", stringFilter: { matchType: "EXACT", value: hosts[propertyId] } } })), "only the live site's traffic counts");
     for (const dimension of request.dimensions || []) {
-      assert.match(dimension.name, /^(?:eventName|date|pagePath|sessionSourceMedium|customEvent:chapter_name|customEvent:file_name)$/, "no visitor-level dimensions");
+      assert.match(dimension.name, /^(?:eventName|date|pagePath|sessionSourceMedium|customEvent:chapter_name|customEvent:file_name|customEvent:gearly_topic)$/, "no visitor-level dimensions");
     }
   }
 });
@@ -89,6 +96,14 @@ test("the summary has plain totals, event counts, top lists and Career Packet ch
   assert.equal(website.dailyVisitors.reduce((a, b) => a + b, 0), 14);
   assert.deepEqual(website.topSources, [{ sourceMedium: "google / organic", sessions: 196 }]);
   assert.equal(website.chapters, undefined);
+  assert.deepEqual(website.gearly, { answered: 46, unsure: 5, missed: 7 });
+  // Only fixed topic IDs are kept, and each question lands in one of the two lists.
+  assert.deepEqual(website.gearlyTopics, {
+    asked: [{ topic: "events", count: 14 }, { topic: "constructor", count: 1 }],
+    missed: [{ topic: "none", count: 4 }, { topic: "events", count: 2 }],
+  });
+  assert.equal(packet.gearly, undefined, "Gearly is only on the chapter website");
+  assert.equal(packet.gearlyTopics, undefined);
   assert.deepEqual(packet.chapters, [
     { name: "Interviews", views: 120, reads: 0 },
     { name: "Resume", views: 92, reads: 38 },
@@ -106,9 +121,78 @@ test("a failing section is listed as unavailable without hiding the rest or leak
   assert.deepEqual(packet.unavailable, ["chapters", "downloads"]);
   assert.equal(packet.chapters, null);
   assert.equal(packet.totals.current.activeUsers, 412);
-  assert.equal(logged.length, 2);
+  assert.deepEqual(summary.sites[0].unavailable, ["gearlyTopics"]);
+  assert.equal(logged.length, 3);
   assert.doesNotMatch(JSON.stringify(summary), /not a valid dimension/);
   assert.equal(script.saveWebsiteStats_(summary, null).status, "saved");
+});
+
+test("Gearly topics that aren't registered in Analytics yet don't hide the answer counts", () => {
+  const summary = build(fakeAnalytics({ fail: (_, dims) => dims.startsWith("customEvent:gearly_topic") }));
+  const [website, packet] = summary.sites;
+  assert.deepEqual(website.unavailable, ["gearlyTopics"]);
+  assert.deepEqual([website.gearly, website.gearlyTopics], [{ answered: 46, unsure: 5, missed: 7 }, null]);
+  assert.deepEqual(packet.unavailable, []);
+  const view = plain(describe(summary)).sites[0];
+  assert.match(view.gearly.headline, /^Gearly answered 46 of 58 questions \(79%\)/);
+  assert.deepEqual(view.gearly.charts, []);
+  assert.equal(view.note, "Not available right now: Gearly topics.");
+});
+
+test("a summary with the longest realistic values still fits in one Script Property", () => {
+  const summary = build(fakeAnalytics());
+  const long = (text, length) => text.padEnd(length, "x");
+  const fill = (size, make) => Array.from({ length: size }, (_, index) => make(index));
+  for (const site of summary.sites) {
+    site.dailyVisitors = fill(56, () => 1234);
+    site.topPages = fill(5, index => ({ path: long(`/asme/page-${index}/`, 80), views: 12345 }));
+    site.topSources = fill(5, index => ({ sourceMedium: long(`source-${index} / `, 60), sessions: 12345 }));
+  }
+  summary.sites[1].chapters = fill(10, index => ({ name: long(`Chapter ${index} `, 60), views: 12345, reads: 12345 }));
+  summary.sites[1].downloads = fill(5, index => ({ file: long(`file-${index}-`, 80), count: 12345 }));
+  const topics = () => fill(40, index => ({ topic: long(`student-topic-${index}-`, 32), count: 12345 }));
+  summary.sites[0].gearlyTopics = { asked: topics(), missed: topics() };
+  const saved = script.saveWebsiteStats_(summary, null);
+  assert.equal(saved.status, "saved");
+  const [website, packet] = JSON.parse(saved.text).sites;
+  assert.equal(packet.chapters.length, 10, "every chapter is kept");
+  assert.ok(website.gearlyTopics.asked.length >= 10 && website.gearlyTopics.missed.length >= 10, "only the least-asked topics can go");
+});
+
+test("a summary with every list at its limit is shortened and still saved", () => {
+  const summary = build(fakeAnalytics());
+  const long = (text, length) => text.padEnd(length, "x");
+  const fill = (size, make) => Array.from({ length: size }, (_, index) => make(index));
+  for (const site of summary.sites) {
+    site.dailyVisitors = fill(56, () => 1234);
+    site.topPages = fill(5, index => ({ path: long(`/asme/page-${index}/`, 120), views: 12345 }));
+    site.topSources = fill(5, index => ({ sourceMedium: long(`source-${index} / `, 120), sessions: 12345 }));
+  }
+  summary.sites[1].chapters = fill(10, index => ({ name: long(`Chapter ${index} `, 120), views: 12345, reads: 12345 }));
+  summary.sites[1].downloads = fill(5, index => ({ file: long(`file-${index}-`, 120), count: 12345 }));
+  const topics = () => fill(40, index => ({ topic: long(`topic-${index}-`, 60), count: 12345 - index }));
+  summary.sites[0].gearlyTopics = { asked: topics(), missed: topics() };
+  assert.ok(JSON.stringify(summary).length > 8500, "the test summary really is too long");
+  const saved = script.saveWebsiteStats_(summary, null);
+  assert.equal(saved.status, "saved");
+  assert.ok(saved.text.length <= 8500);
+  const [website, packet] = JSON.parse(saved.text).sites;
+  assert.deepEqual(website.gearlyTopics, { asked: topics().slice(0, 10), missed: topics().slice(0, 10) }, "the most-asked topics stay");
+  assert.equal(packet.chapters.length, 5);
+});
+
+test("two IDs for one Gearly topic are added up before the top five is picked", () => {
+  const summary = build(fakeAnalytics());
+  const others = ["events", "trips", "sponsors", "attire", "rsvp", "interview", "size", "office"].map(topic => [topic, 11]);
+  for (const [event, list] of [["gearly_answered", "asked"], ["gearly_missed", "missed"]]) {
+    const rows = [...others, ["join", 6], ["student-join", 6]].map(([topic, count]) => row([topic, event], [count]));
+    summary.sites[0].gearlyTopics = plain(script.readGearlyTopics_({ rows }));
+    const saved = script.saveWebsiteStats_(summary, null);
+    const charts = plain(describe(JSON.parse(saved.text))).sites[0].gearly.charts;
+    const { items } = charts[list === "asked" ? 0 : 1];
+    assert.equal(items.length, 5, list);
+    assert.deepEqual([items[0].label, items[0].value], ["Joining", 12], list);
+  }
 });
 
 test("a run where every section fails keeps the last good summary", () => {
@@ -207,6 +291,49 @@ test("a period that crosses New Year keeps its months in order", () => {
   copy.window = { days: 28, previous: { startDate: "2026-12-06", endDate: "2027-01-02" }, current: { startDate: "2027-01-03", endDate: "2027-01-30" } };
   const { months } = plain(describe(copy)).sites[1].daily;
   assert.deepEqual(months.map(month => [month.label, month.weeks.length]), [["December 2026", 5], ["January 2027", 6]]);
+});
+
+test("Gearly's two stats show a plain answer rate and topics in plain names", () => {
+  const { gearly } = plain(describe(sample)).sites[0];
+  assert.equal(gearly.headline, "Gearly answered 46 of 58 questions (79%) in the last 28 days.");
+  assert.deepEqual(gearly.counts.map(item => `${item.value} ${item.label}`), ["46 answered", "5 offered choices", "7 not answered"]);
+  assert.deepEqual(gearly.charts.map(chart => chart.title), ["What people ask Gearly about", "Closest topic when Gearly had no answer"]);
+  // "join" and "student-join" are one topic to a reader.
+  assert.deepEqual(gearly.charts[0].items.map(item => [item.label, item.display]), [["Upcoming events", "14"], ["Joining", "12"], ["Member points", "8"], ["Sponsor cost", "4"], ["Goals and career tools", "4"]]);
+  assert.deepEqual(gearly.charts[1].items.map(item => [item.label, item.display]), [["No matching topic", "4"], ["Upcoming events", "2"], ["Parking", "1"]]);
+  assert.equal(plain(describe(sample)).sites[1].gearly, null);
+});
+
+test("Gearly's rate is never rounded to perfect or zero, and no questions is not 0%", () => {
+  const show = (gearly, extra = {}) => {
+    const copy = structuredClone(sample);
+    Object.assign(copy.sites[0], { gearly }, extra);
+    return plain(describe(copy)).sites[0].gearly;
+  };
+  assert.match(show({ answered: 999, unsure: 0, missed: 1 }).headline, /999 of 1,000 questions \(99%\)/);
+  assert.match(show({ answered: 1, unsure: 0, missed: 999 }).headline, /\(1%\)/);
+  assert.match(show({ answered: 0, unsure: 1, missed: 1 }).headline, /0 of 2 questions \(0%\)/);
+  assert.match(show({ answered: 1, unsure: 0, missed: 0 }).headline, /1 of 1 question \(100%\)/);
+  const none = show({ answered: 0, unsure: 0, missed: 0 });
+  assert.deepEqual([none.headline, none.counts, none.charts], ["No one has asked Gearly a question in the last 28 days.", [], []]);
+  assert.doesNotMatch(JSON.stringify(none), /%/);
+  // Questions exist, but the topic was only registered afterwards.
+  assert.equal(show({ answered: 2, unsure: 0, missed: 0 }, { gearlyTopics: { asked: [], missed: [] } }).charts.length, 1);
+  // A summary from before the script collected Gearly has no such block and no complaint.
+  const old = structuredClone(sample);
+  delete old.sites[0].gearly;
+  delete old.sites[0].gearlyTopics;
+  assert.deepEqual([describe(old).sites[0].gearly, describe(old).sites[0].note], [null, ""]);
+});
+
+test("Gearly says when counting began only while the period reaches back before it", () => {
+  const note = (startDate, endDate) => {
+    const copy = structuredClone(sample);
+    copy.window.current = { startDate, endDate };
+    return describe(copy).sites[0].gearly.note;
+  };
+  assert.equal(note("2026-11-29", "2026-12-26"), "Counting began Dec 26, 2026.");
+  assert.equal(note("2026-12-26", "2027-01-22"), "");
 });
 
 test("pages, sources and files get plain names", () => {

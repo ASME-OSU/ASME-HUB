@@ -45,10 +45,12 @@ test("without a web app address the panel says so and can preview the sample", a
   await expect(panel).toContainText("412 people visited the chapter website in the last 28 days — up 12% from the 28 days before.");
   await expect(panel.getByRole("region", { name: "Career Packet" })).toContainText("284 chapters opened");
   const packet = panel.getByRole("region", { name: "Career Packet" });
-  await expect(packet.getByText("Resume template (Word)")).toBeHidden();
-  await packet.getByText("More details (3 more charts)").click();
+  // Gearly's charts lengthen the website card, so the Career Packet shows three charts and tucks one away.
   await expect(packet.getByText("Resume template (Word)")).toBeVisible();
-  await expect(panel.getByRole("region", { name: "Chapter website" }).locator(".website-stats-actions")).toHaveText("19 sign-up clicks ▲36%11 GroupMe join clicks No change");
+  await expect(packet.getByText("Most-viewed pages")).toBeHidden();
+  await packet.getByText("More details (1 more chart)").click();
+  await expect(packet.getByText("Most-viewed pages")).toBeVisible();
+  await expect(panel.getByRole("region", { name: "Chapter website" }).locator(".website-stats-actions").first()).toHaveText("19 sign-up clicks ▲36%11 GroupMe join clicks No change");
   await expect(panel.getByRole("region", { name: "Chapter website" }).locator(".website-stats-tile").first()).toHaveText("People who visited412▲12%");
 
   // The daily chart reads out each day by keyboard, and the calendar puts the same numbers on their dates.
@@ -128,6 +130,47 @@ test("the calendar moves between the covered months by keyboard, keeps its heigh
   await expect(page.locator("#website-stats-careerPacket-calendar").getByRole("table")).toHaveAccessibleName("Visitors by date February 2027");
 });
 
+test("Gearly's answer rate and topics sit under the chapter website, and older or partial summaries still work", async ({ page, context }) => {
+  let site = {};
+  await useServiceUrl(context, serviceUrl);
+  await context.route(serviceUrl, route => route.fulfill({ headers: { "access-control-allow-origin": "*" }, json: { ...sample, sample: false, sites: [{ ...sample.sites[0], ...site }, sample.sites[1]] } }));
+  await page.goto("/#operations");
+  const panel = page.locator("#website-stats");
+  const website = panel.getByRole("region", { name: "Chapter website" });
+  const packet = panel.getByRole("region", { name: "Career Packet" });
+  const gearly = website.getByRole("group", { name: "Gearly, the chat guide" });
+  await expect(gearly).toContainText("Gearly answered 46 of 58 questions (79%) in the last 28 days.");
+  await expect(gearly.locator(".website-stats-actions")).toHaveText("46 answered5 offered choices7 not answered");
+  await expect(gearly.getByRole("figure", { name: "What people ask Gearly about" }).getByRole("listitem").nth(1)).toContainText("Joining");
+  await expect(gearly.getByRole("figure", { name: "Closest topic when Gearly had no answer" }).getByRole("listitem").first()).toContainText("No matching topic");
+  await expect(packet.getByText("Gearly")).toHaveCount(0);
+  // The paper report leaves Gearly out and keeps one Career Packet chart, so it stays the same length.
+  await page.emulateMedia({ media: "print" });
+  await expect(website.locator(".website-stats-gearly")).toBeHidden();
+  await expect(packet.locator(".website-stats-expand > .website-stats-bars:visible")).toHaveCount(1);
+  await page.emulateMedia({ media: null });
+  await expectAccessible(page);
+
+  site = { gearlyTopics: null, unavailable: ["gearlyTopics"] };
+  await page.reload();
+  await expect(gearly).toContainText("(79%)");
+  await expect(gearly.getByRole("figure")).toHaveCount(0);
+  await expect(website).toContainText("Not available right now: Gearly topics.");
+
+  site = { gearly: { answered: 0, unsure: 0, missed: 0 }, gearlyTopics: { asked: [], missed: [] } };
+  await page.reload();
+  await expect(gearly).toContainText("No one has asked Gearly a question in the last 28 days.");
+  await expect(gearly).not.toContainText("%");
+
+  // The live script's summary from before this change has neither field.
+  site = { gearly: undefined, gearlyTopics: undefined };
+  await page.reload();
+  await expect(website).toContainText("412 people visited the chapter website");
+  await expect(gearly).toHaveCount(0);
+  await expect(website).not.toContainText("Not available right now");
+  await expect(packet.getByText("More details (3 more charts)")).toBeVisible();
+});
+
 test("on a phone each card shows the highlights and opens its charts with one tap", async ({ page, context }) => {
   await useServiceUrl(context, "");
   await page.setViewportSize({ width: 390, height: 844 });
@@ -142,6 +185,8 @@ test("on a phone each card shows the highlights and opens its charts with one ta
   await expect(website.getByText("Daily visitors")).toBeVisible();
   await expect(website.getByText("Calendar page")).toBeVisible();
   await expect(website.getByText("Hide charts")).toBeVisible();
+  await expect(website.getByRole("group", { name: "Gearly, the chat guide" })).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
   await expectAccessible(page);
 });
 

@@ -152,6 +152,57 @@
           "sessions": 9
         }
       ],
+      "gearly": {
+        "answered": 46,
+        "unsure": 5,
+        "missed": 7
+      },
+      "gearlyTopics": {
+        "asked": [
+          {
+            "topic": "events",
+            "count": 14
+          },
+          {
+            "topic": "student-join",
+            "count": 9
+          },
+          {
+            "topic": "member-points",
+            "count": 8
+          },
+          {
+            "topic": "student-sponsor-cost",
+            "count": 4
+          },
+          {
+            "topic": "goals",
+            "count": 4
+          },
+          {
+            "topic": "join",
+            "count": 3
+          },
+          {
+            "topic": "student-company-visit",
+            "count": 2
+          }
+        ],
+        "missed": [
+          {
+            "topic": "none",
+            "count": 4
+          },
+          {
+            "topic": "events",
+            "count": 2
+          },
+          {
+            "topic": "student-parking",
+            "count": 1
+          }
+        ]
+      },
       "unavailable": []
     },
     {
