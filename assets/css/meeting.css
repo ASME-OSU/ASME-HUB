@@ -150,7 +150,7 @@
   .meeting-jump-links a:hover { border-color: var(--scarlet); color: var(--scarlet); }
   /* Website stats: the headline numbers and daily visitors only; the detail charts stay on the main page. */
   body.meeting-mode .website-stats-panel { grid-column: 1 / -1; order: 6; }
-  body.meeting-mode .website-stats-panel :is(.website-stats-bars, .website-stats-calendar, .website-stats-more, .website-stats-report-link) { display: none !important; }
+  body.meeting-mode .website-stats-panel :is(.website-stats-bars, .website-stats-calendar, .website-stats-gearly, .website-stats-more, .website-stats-report-link) { display: none !important; }
   body.meeting-mode .website-stats-tile-value { font-size: clamp(1.6rem, 2.2vw, 2.4rem); }
   body.meeting-mode .website-stats-headline { font-size: var(--text-base); }
   body.meeting-mode .budget-panel {

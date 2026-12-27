@@ -3464,6 +3464,26 @@ body[data-theme="dark"] .website-stats-bar-value {
   line-height: 1.5;
 }
 
+.website-stats-gearly {
+  margin-top: 4px;
+  padding-top: 18px;
+  border-top: 1px solid var(--border);
+}
+
+.website-stats-gearly h4 {
+  margin: 0 0 6px;
+  color: var(--ink);
+  font: 1.05rem/1.2 var(--serif);
+}
+
+.website-stats-gearly .website-stats-headline {
+  margin-bottom: 10px;
+}
+
+.website-stats-gearly > :last-child {
+  margin-bottom: 0;
+}
+
 .website-stats-legend {
   display: flex;
   flex-wrap: wrap;
@@ -6749,8 +6769,11 @@ body[data-theme="dark"] .command-center-actions > span {
     gap: 6px;
   }
 
+  /* On-screen detail that would push the paper report onto more pages. */
   .website-stats-panel details:not([open]),
-  .website-stats-calendar {
+  .website-stats-calendar,
+  .website-stats-gearly,
+  .website-stats-bars.is-extra {
     display: none;
   }
 

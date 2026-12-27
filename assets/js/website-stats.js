@@ -39,6 +39,27 @@
     "chatgpt.com": "ChatGPT",
     "duckduckgo": "DuckDuckGo",
   };
+  // Gearly's topic IDs come from assets/gearly/ in the website repository. "student-" is dropped
+  // first, so "student-join" and "join" count as one topic. IDs that already read well as words
+  // ("sponsor-cost", "point-values") aren't listed; a new ID works here without a change.
+  const gearlyCountsBegan = "2026-12-26";
+  const gearlyTopicNames = {
+    none: "No matching topic",
+    join: "Joining", "join-anytime": "Joining any time", "new-here": "New to ASME", newcomer: "First event", "next-steps": "What to do after joining",
+    dues: "Cost to join", fees: "Cost to join", eligibility: "Who can join", everyone: "Who can join", volunteer: "Getting involved",
+    about: "What ASME does", size: "Chapter size", comparison: "ASME or another club", office: "Chapter office",
+    events: "Upcoming events", "event-clarification": "Which event they meant", "event-cost": "Event costs", "social-events": "Socials",
+    attendance: "Attending meetings", commitment: "Time commitment", "bring-friend": "Bringing a friend", attire: "What to wear", rsvp: "RSVPs",
+    study: "Study help", trips: "Trips and conferences", "company-visit": "Company visits", "calendar-subscribe": "Adding the calendar", "mae-events": "MAE events",
+    "member-points": "Member points", "my-points": "Member points", "check-points": "Member points", "point-value": "Point values",
+    "point-help": "Earning points", "points-purpose": "What points are for", "points-contact": "Help with points", "check-in": "Checking in", "missed-check-in": "Missed check-in",
+    goals: "Goals and career tools", careers: "Career help", career: "Career help", interview: "Interviews", "wage-data": "Internship pay", guarantee: "Job guarantees",
+    "career-packet": "Career Packet", resources: "Member Resources", "resource-overview": "Member Resources",
+    sponsors: "Current sponsors", sponsorship: "Sponsoring ASME", "sponsor-start": "Sponsoring ASME", "sponsor-tier": "Sponsor tiers",
+    contact: "Contacting ASME", officer: "Officers", "officer-role": "Officer roles", "vice-president": "Vice President", "social-chair": "Social Chair", ecouncil: "E-Council Representative",
+    groupme: "GroupMe", linkedin: "LinkedIn", gallery: "Photos", "other-chat": "Other chat apps", unsubscribe: "Leaving the newsletter", "scott-lab": "Scott Lab",
+    faq: "Other common questions", identity: "Who Gearly is", tour: "Website tour",
+  };
   const fileTypes = { pdf: "PDF", docx: "Word", doc: "Word", xlsx: "Excel", pptx: "PowerPoint" };
   const sentence = text => (text ? text[0].toUpperCase() + text.slice(1) : text);
   const words = text => text.replace(/[-_]+/g, " ").replace(/\s+/g, " ").trim().toLowerCase();
@@ -70,6 +91,12 @@
     if (!match) return value || "(not set)";
     const type = fileTypes[match[2].toLowerCase()] || match[2].toUpperCase();
     return `${sentence(words(match[1]))} (${type})`;
+  }
+
+  function gearlyTopicName(id) {
+    const value = String(id || "").replace(/^student-/, "");
+    if (Object.hasOwn(gearlyTopicNames, value)) return gearlyTopicNames[value];
+    return value.startsWith("contact-") ? "Contacting officers" : sentence(words(value)) || "Unknown";
   }
 
   const count = value => (Number.isFinite(value) && value >= 0 ? Math.round(value) : null);
@@ -146,6 +173,38 @@
     };
   }
 
+  // Adds up items that share a plain name, biggest first.
+  function mergeByName(items, name, value) {
+    const merged = new Map();
+    for (const item of items) merged.set(name(item), (merged.get(name(item)) || 0) + (count(value(item)) || 0));
+    return [...merged].sort((a, b) => b[1] - a[1]).map(([label, total]) => ({ label, value: total, display: formatCount(total) }));
+  }
+
+  // Null when the summary has no Gearly numbers, such as one from before the script collected them.
+  function gearly(site, window) {
+    const totals = site.gearly;
+    if (!totals || typeof totals !== "object") return null;
+    const [answered, unsure, missed] = [totals.answered, totals.unsure, totals.missed].map(value => count(value) ?? 0);
+    const asked = answered + unsure + missed;
+    const { startDate, endDate } = window?.current || {};
+    const partial = validDay(startDate) && startDate < gearlyCountsBegan && (!asked || endDate >= gearlyCountsBegan);
+    const note = partial ? `Counting began ${formatDay(gearlyCountsBegan)}.` : "";
+    if (!asked) return { headline: "No one has asked Gearly a question in the last 28 days.", counts: [], charts: [], note };
+    // Rounding never claims a perfect or a zero rate that isn't one.
+    const rate = answered === asked ? 100 : answered === 0 ? 0 : Math.min(99, Math.max(1, Math.round((answered / asked) * 100)));
+    const topics = site.gearlyTopics && typeof site.gearlyTopics === "object" ? site.gearlyTopics : null;
+    const list = items => mergeByName(Array.isArray(items) ? items : [], item => gearlyTopicName(item?.topic), item => item?.count).slice(0, 5);
+    const charts = topics ? [bars("What people ask Gearly about", list(topics.asked), "No topics recorded yet.", { unit: "questions" })] : [];
+    const misses = topics ? list(topics.missed) : [];
+    if (misses.length) charts.push(bars("Closest topic when Gearly had no answer", misses, "", { unit: "questions" }));
+    return {
+      headline: `Gearly answered ${formatCount(answered)} of ${plural(asked, "question", "questions")} (${rate}%) in the last 28 days.`,
+      counts: [["answered", answered], ["offered choices", unsure], ["not answered", missed]].map(([label, value]) => ({ label, value: formatCount(value), change: { short: "" } })),
+      charts,
+      note,
+    };
+  }
+
   function describeSite(site, window) {
     const unavailable = new Set(Array.isArray(site.unavailable) ? site.unavailable : []);
     const totals = site.totals && typeof site.totals === "object" ? site.totals : null;
@@ -186,21 +245,14 @@
       })), "No downloads recorded yet."));
     }
     if (Array.isArray(site.topSources)) {
-      const merged = new Map();
-      for (const item of site.topSources) {
-        const label = sourceName(item.sourceMedium);
-        merged.set(label, (merged.get(label) || 0) + (count(item.sessions) || 0));
-      }
-      charts.push(bars("Where visits came from", [...merged].sort((a, b) => b[1] - a[1]).map(([label, value]) => ({
-        label, value, display: formatCount(value),
-      })), "No visits recorded.", { unit: "visits" }));
+      charts.push(bars("Where visits came from", mergeByName(site.topSources, item => sourceName(item.sourceMedium), item => item.sessions), "No visits recorded.", { unit: "visits" }));
     }
     if (Array.isArray(site.topPages)) {
       charts.push(bars("Most-viewed pages", site.topPages.map(item => ({
         label: pageName(item.path), value: count(item.views) || 0, display: formatCount(item.views),
       })), "No page views recorded.", { unit: "views" }));
     }
-    const missingNames = { totals: "visitor totals", events: "button clicks", dailyVisitors: "daily visitors", topPages: "top pages", topSources: "visit sources", chapters: "chapters", downloads: "downloads" };
+    const missingNames = { totals: "visitor totals", events: "button clicks", dailyVisitors: "daily visitors", topPages: "top pages", topSources: "visit sources", chapters: "chapters", downloads: "downloads", gearly: "Gearly answers", gearlyTopics: "Gearly topics" };
     const missing = [...unavailable].map(key => missingNames[key] || key);
     return {
       id: String(site.id || ""),
@@ -210,6 +262,7 @@
       actions,
       daily: daily(site, window),
       charts,
+      gearly: gearly(site, window),
       note: missing.length ? `Not available right now: ${missing.join(", ")}.` : "",
     };
   }
@@ -502,6 +555,19 @@
     return group;
   }
 
+  function renderGearly(doc, gearly, id) {
+    const block = element(doc, "div", "website-stats-gearly");
+    const title = element(doc, "h4", "", "Gearly, the chat guide");
+    title.id = `${id}-gearly-title`;
+    block.setAttribute("role", "group");
+    block.setAttribute("aria-labelledby", title.id);
+    block.append(title, element(doc, "p", "website-stats-headline", gearly.headline));
+    if (gearly.counts.length) block.append(renderActions(doc, gearly.counts));
+    for (const chart of gearly.charts) block.append(renderBars(doc, chart));
+    if (gearly.note) block.append(element(doc, "p", "website-stats-note", gearly.note));
+    return block;
+  }
+
   function render(container, view, { reportUrl = "", onSample = null } = {}) {
     const doc = container.ownerDocument;
     container.replaceChildren();
@@ -548,15 +614,21 @@
         }
         // The Career Packet's chapter chart is tall, so it shows one chart up front and the
         // website shows two; the rest wait behind "More details" and the cards stay level.
-        const shown = site.charts.some(chart => chart.legend) ? 1 : 2;
+        // Gearly's charts make the website card longer, so the Career Packet then shows two more.
+        const shown = !site.charts.some(chart => chart.legend) ? 2 : view.sites.some(other => other.gearly?.charts.length) ? 3 : 1;
         const more = site.charts.slice(shown);
-        for (const chart of site.charts.slice(0, shown)) expand.append(renderBars(doc, chart));
+        site.charts.slice(0, shown).forEach((chart, index) => {
+          const figure = renderBars(doc, chart);
+          if (shown === 3 && index > 0) figure.classList.add("is-extra");
+          expand.append(figure);
+        });
         if (more.length) {
           const details = element(doc, "details", "website-stats-more");
           details.append(element(doc, "summary", "", `More details (${more.length} more ${more.length === 1 ? "chart" : "charts"})`));
           for (const chart of more) details.append(renderBars(doc, chart));
           expand.append(details);
         }
+        if (site.gearly) expand.append(renderGearly(doc, site.gearly, `website-stats-${site.id || "site"}`));
         card.append(expand);
         if (site.note) card.append(element(doc, "p", "website-stats-note", site.note));
         grid.append(card);

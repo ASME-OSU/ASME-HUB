@@ -26,7 +26,8 @@ var WEBSITE_STATS = {
       propertyId: '555461601',
       // Only the live site counts; local test copies (localhost, 127.0.0.1) are left out.
       hostName: 'org.osu.edu',
-      events: ['sign_up', 'join_groupme']
+      events: ['sign_up', 'join_groupme'],
+      gearly: true
     },
     {
       id: 'careerPacket',
@@ -38,6 +39,8 @@ var WEBSITE_STATS = {
       downloads: true
     }
   ],
+  // Each question typed to Gearly, the website's chat guide, sends exactly one of these.
+  gearlyEvents: ['gearly_answered', 'gearly_unsure', 'gearly_missed'],
   // Script Properties hold at most 9 KB per value.
   maxStoredLength: 8500
 };
@@ -158,6 +161,16 @@ function siteSummary_(site, range, runReport, log) {
       return readTop_(report(downloadsRequest_(range.current)), 'file', 'count');
     }, null);
   }
+  if (site.gearly) {
+    // Two separate reports: the topic one fails until gearly_topic is registered in Analytics.
+    summary.gearly = section('gearly', function () {
+      var counts = readEventCounts_(report(eventsRequest_(range.current, WEBSITE_STATS.gearlyEvents)), WEBSITE_STATS.gearlyEvents);
+      return { answered: counts.gearly_answered, unsure: counts.gearly_unsure, missed: counts.gearly_missed };
+    }, null);
+    summary.gearlyTopics = section('gearlyTopics', function () {
+      return readGearlyTopics_(report(gearlyTopicsRequest_(range.current)));
+    }, null);
+  }
   summary.unavailable = unavailable;
   return summary;
 }
@@ -260,6 +273,17 @@ function downloadsRequest_(range) {
   };
 }
 
+function gearlyTopicsRequest_(range) {
+  return {
+    dateRanges: [range],
+    dimensions: [{ name: 'customEvent:gearly_topic' }, { name: 'eventName' }],
+    metrics: [{ name: 'eventCount' }],
+    dimensionFilter: withCountryExclusion_(eventFilter_(WEBSITE_STATS.gearlyEvents)),
+    orderBys: [{ metric: { metricName: 'eventCount' }, desc: true }],
+    limit: 500
+  };
+}
+
 function metricNumber_(value) {
   var number = Number(value && typeof value === 'object' ? value.value : value);
   return isFinite(number) && number >= 0 ? Math.round(number) : 0;
@@ -335,13 +359,37 @@ function readChapters_(response) {
 }
 
 /**
+ * asked = topics Gearly matched (it answered or offered choices); missed = the nearest topic
+ * when it had no answer. Only fixed topic IDs are kept, so "(not set)" (questions from before
+ * gearly_topic was registered) and anything that isn't an ID never reach the public summary.
+ */
+function readGearlyTopics_(response) {
+  var asked = Object.create(null);
+  var missed = Object.create(null);
+  rows_(response).forEach(function (row) {
+    var dims = row.dimensionValues || [];
+    var topic = dimensionText_(dims[0]);
+    var event = dimensionText_(dims[1]);
+    if (!/^[a-z0-9-]{1,60}$/.test(topic) || WEBSITE_STATS.gearlyEvents.indexOf(event) === -1) return;
+    var list = event === 'gearly_missed' ? missed : asked;
+    list[topic] = (list[topic] || 0) + metricNumber_((row.metricValues || [])[0]);
+  });
+  function top(list) {
+    return Object.keys(list).map(function (topic) { return { topic: topic, count: list[topic] }; })
+      .sort(function (a, b) { return b.count - a.count || (a.topic < b.topic ? -1 : 1); })
+      .slice(0, 8);
+  }
+  return { asked: top(asked), missed: top(missed) };
+}
+
+/**
  * Decides what to store. A run where every section failed (for example lost
  * Analytics access) keeps the last good summary instead of saving zeros.
  */
 function saveWebsiteStats_(summary, previousText) {
   var anyData = summary.sites.some(function (site) {
     return site.unavailable.length < Object.keys(site).filter(function (key) {
-      return ['totals', 'events', 'dailyVisitors', 'topPages', 'topSources', 'chapters', 'downloads'].indexOf(key) !== -1;
+      return ['totals', 'events', 'dailyVisitors', 'topPages', 'topSources', 'chapters', 'downloads', 'gearly', 'gearlyTopics'].indexOf(key) !== -1;
     }).length;
   });
   if (!anyData) return { status: previousText ? 'kept-previous' : 'failed', store: false };
