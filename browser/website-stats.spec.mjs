@@ -65,7 +65,12 @@ test("without a web app address the panel says so and can preview the sample", a
   await expect(chart.locator(".website-stats-tooltip")).toBeVisible();
   await expect(panel.getByText("Show daily numbers")).toHaveCount(0);
   for (const [index, name] of ["Chapter website", "Career Packet"].entries()) {
-    const calendar = panel.getByRole("region", { name }).getByRole("group", { name: "Visitors by date" });
+    const region = panel.getByRole("region", { name });
+    const calendar = region.getByRole("group", { name: "Visitors by date" });
+    // The calendar is a drop-down that starts closed.
+    await expect(region.locator(".website-stats-calendar > summary")).toBeVisible();
+    await expect(calendar).toBeHidden();
+    await region.getByText("Visitors by date", { exact: true }).click();
     const count = sample.sites[index].dailyVisitors.at(-1);
     await expect(calendar.getByRole("table", { name: "Visitors by date December 2026" })).toBeVisible();
     await expect(calendar.getByRole("cell", { name: `December 6: ${count} visitor${count === 1 ? "" : "s"}` })).toBeVisible();
@@ -92,7 +97,12 @@ test("the calendar moves between the covered months by keyboard, keeps its heigh
   await page.goto("/#operations");
   const website = page.locator("#website-stats").getByRole("region", { name: "Chapter website" });
   await website.getByText("Show charts").click();
+  const dropdown = website.locator(".website-stats-calendar > summary");
   const calendar = website.getByRole("group", { name: "Visitors by date" });
+  await expect(calendar).toBeHidden();
+  await dropdown.focus();
+  await page.keyboard.press("Enter");
+  await expect(calendar).toBeVisible();
   const previous = calendar.getByRole("button", { name: "Previous month" });
   const next = calendar.getByRole("button", { name: "Next month" });
   const height = async () => (await calendar.boundingBox()).height;
@@ -102,6 +112,9 @@ test("the calendar moves between the covered months by keyboard, keeps its heigh
   await expect(calendar.getByRole("cell", { name: "February 25: 56 visitors" })).toBeVisible();
   await expect(calendar.getByRole("cell", { name: "February 26: no number" })).toBeVisible();
   const before = await height();
+  // The back arrow keeps clear of the drop-down above it.
+  const dropdownBox = await dropdown.boundingBox();
+  expect((await previous.boundingBox()).y - (dropdownBox.y + dropdownBox.height)).toBeGreaterThanOrEqual(16);
 
   await previous.focus();
   await page.keyboard.press("Enter");
@@ -125,8 +138,12 @@ test("the calendar moves between the covered months by keyboard, keeps its heigh
   expect(spill).toEqual([]);
   await expectAccessible(page);
 
-  // The Career Packet's calendar has its own month.
-  await page.locator("#website-stats").getByRole("region", { name: "Career Packet" }).getByText("Show charts").click();
+  // The drop-down closes again, and the Career Packet's calendar has its own month.
+  await dropdown.click();
+  await expect(calendar).toBeHidden();
+  const packet = page.locator("#website-stats").getByRole("region", { name: "Career Packet" });
+  await packet.getByText("Show charts").click();
+  await packet.getByText("Visitors by date", { exact: true }).click();
   await expect(page.locator("#website-stats-careerPacket-calendar").getByRole("table")).toHaveAccessibleName("Visitors by date February 2027");
 });
 
