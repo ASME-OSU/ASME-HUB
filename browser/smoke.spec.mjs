@@ -543,6 +543,7 @@ test("every drop-down shares one arrow, and meeting view tiles evenly, fills the
   await expect(stats.locator(".website-stats-tile").first()).toBeVisible();
   await expect(stats.locator(".website-stats-daily").first()).toBeVisible();
   await expect(stats.locator(".website-stats-bars").first()).toBeHidden();
+  await expect(stats.locator(".website-stats-calendar").first()).toBeHidden();
   const order = await page.evaluate(() => ["performance-panel", "website-stats-panel", "budget-panel"]
     .map((name) => document.querySelector(`.${name}`).getBoundingClientRect().top));
   expect(order[0]).toBeLessThan(order[1]);

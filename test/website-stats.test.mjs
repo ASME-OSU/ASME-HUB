@@ -181,6 +181,34 @@ test("the Hub describes the numbers in plain words", () => {
   assert.equal(website.note, "");
 });
 
+test("the calendar covers only the months with numbers and never shows a missing day as 0", () => {
+  const copy = structuredClone(sample);
+  copy.sites[0].dailyVisitors[1] = 0;
+  copy.sites[0].dailyVisitors[2] = null;
+  copy.sites[0].dailyVisitors[3] = 1;
+  const { months, covers, points } = plain(describe(copy)).sites[0].daily;
+  assert.equal(covers, "Oct 12 – Dec 6");
+  assert.deepEqual(months.map(month => month.label), ["October 2026", "November 2026", "December 2026"]);
+  for (const month of months) assert.ok(month.weeks.every(week => week.length === 7));
+  const days = months.map(month => month.weeks.flat().filter(Boolean));
+  assert.deepEqual(days.map(list => list.length), [31, 30, 31]);
+  // October 1, 2026 is a Thursday.
+  assert.deepEqual(months[0].weeks[0].map(day => day?.number ?? null), [null, null, null, null, 1, 2, 3]);
+  assert.deepEqual(days[0].slice(10, 15).map(day => day.text), [
+    "October 11: no number", `October 12: ${points[0].value} visitors`, "October 13: 0 visitors", "October 14: no number", "October 15: 1 visitor",
+  ]);
+  assert.deepEqual(days[2].slice(5, 7).map(day => day.count), [copy.sites[0].dailyVisitors[55], null]);
+  // Every covered day lands on the calendar once, in order.
+  assert.deepEqual(days.flat().map(day => day.count).filter(value => value !== null), copy.sites[0].dailyVisitors.filter(value => value !== null));
+});
+
+test("a period that crosses New Year keeps its months in order", () => {
+  const copy = structuredClone(sample);
+  copy.window = { days: 28, previous: { startDate: "2026-12-06", endDate: "2027-01-02" }, current: { startDate: "2027-01-03", endDate: "2027-01-30" } };
+  const { months } = plain(describe(copy)).sites[1].daily;
+  assert.deepEqual(months.map(month => [month.label, month.weeks.length]), [["December 2026", 5], ["January 2027", 6]]);
+});
+
 test("pages, sources and files get plain names", () => {
   const view = plain(describe(sample));
   const chart = (site, title) => view.sites[site].charts.find(c => c.title === title).items.map(i => i.label);
