@@ -51,7 +51,7 @@ test("without a web app address the panel says so and can preview the sample", a
   await expect(panel.getByRole("region", { name: "Chapter website" }).locator(".website-stats-actions")).toHaveText("19 sign-up clicks ▲36%11 GroupMe join clicks No change");
   await expect(panel.getByRole("region", { name: "Chapter website" }).locator(".website-stats-tile").first()).toHaveText("People who visited412▲12%");
 
-  // The daily chart reads out each day by keyboard, and its table view lists the same numbers.
+  // The daily chart reads out each day by keyboard, and the calendar puts the same numbers on their dates.
   const chart = page.locator("#website-stats-website-daily");
   await chart.focus();
   await page.keyboard.press("End");
@@ -61,9 +61,71 @@ test("without a web app address the panel says so and can preview the sample", a
   await expect(chart.locator(".website-stats-tooltip")).toContainText("Mon, Oct 12 · 28 days before");
   await chart.hover({ position: { x: 10, y: 60 } });
   await expect(chart.locator(".website-stats-tooltip")).toBeVisible();
-  await panel.getByRole("region", { name: "Chapter website" }).getByText("Show daily numbers").click();
-  await expect(panel.getByRole("region", { name: "Chapter website" }).locator("table tbody tr")).toHaveCount(56);
+  await expect(panel.getByText("Show daily numbers")).toHaveCount(0);
+  for (const [index, name] of ["Chapter website", "Career Packet"].entries()) {
+    const calendar = panel.getByRole("region", { name }).getByRole("group", { name: "Visitors by date" });
+    const count = sample.sites[index].dailyVisitors.at(-1);
+    await expect(calendar.getByRole("table", { name: "Visitors by date December 2026" })).toBeVisible();
+    await expect(calendar.getByRole("cell", { name: `December 6: ${count} visitor${count === 1 ? "" : "s"}` })).toBeVisible();
+    await expect(calendar.getByRole("cell", { name: "December 7: no number" })).toHaveText("7December 7: no number");
+  }
   await expectAccessible(page);
+});
+
+test("the calendar moves between the covered months by keyboard, keeps its height and tells 0 from no number", async ({ page, context }) => {
+  // January 2027 needs six rows and February five; day 3 had no visitors and day 4 was never counted.
+  const dailyVisitors = Array.from({ length: 56 }, (_, index) => index + 1);
+  dailyVisitors[2] = 0;
+  dailyVisitors[3] = null;
+  dailyVisitors[4] = 1234;
+  const summary = {
+    ...sample,
+    sample: false,
+    window: { days: 28, previous: { startDate: "2027-01-01", endDate: "2027-01-28" }, current: { startDate: "2027-01-29", endDate: "2027-02-25" } },
+    sites: sample.sites.map(site => ({ ...site, dailyVisitors })),
+  };
+  await useServiceUrl(context, serviceUrl);
+  await context.route(serviceUrl, route => route.fulfill({ headers: { "access-control-allow-origin": "*" }, json: summary }));
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.goto("/#operations");
+  const website = page.locator("#website-stats").getByRole("region", { name: "Chapter website" });
+  await website.getByText("Show charts").click();
+  const calendar = website.getByRole("group", { name: "Visitors by date" });
+  const previous = calendar.getByRole("button", { name: "Previous month" });
+  const next = calendar.getByRole("button", { name: "Next month" });
+  const height = async () => (await calendar.boundingBox()).height;
+
+  await expect(calendar.getByRole("table")).toHaveAccessibleName("Visitors by date February 2027");
+  await expect(next).toHaveAttribute("aria-disabled", "true");
+  await expect(calendar.getByRole("cell", { name: "February 25: 56 visitors" })).toBeVisible();
+  await expect(calendar.getByRole("cell", { name: "February 26: no number" })).toBeVisible();
+  const before = await height();
+
+  await previous.focus();
+  await page.keyboard.press("Enter");
+  await expect(calendar.getByRole("table")).toHaveAccessibleName("Visitors by date January 2027");
+  await expect(previous).toBeFocused();
+  await expect(previous).toHaveAttribute("aria-disabled", "true");
+  await page.keyboard.press("Enter");
+  await expect(calendar.getByRole("table")).toHaveAccessibleName("Visitors by date January 2027");
+  expect(await height()).toBe(before);
+
+  const zero = calendar.getByRole("cell", { name: "January 3: 0 visitors" });
+  const missing = calendar.getByRole("cell", { name: "January 4: no number" });
+  await expect(zero.locator("strong")).toHaveText("0");
+  await expect(missing.locator("strong")).toHaveCount(0);
+  const background = cell => cell.evaluate(node => getComputedStyle(node).backgroundColor);
+  expect(await background(zero)).not.toBe(await background(missing));
+
+  // Nothing spills out sideways on a phone, even a four-digit day.
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
+  const spill = await calendar.locator(".website-stats-calendar-day strong").evaluateAll(nodes => nodes.filter(node => node.scrollWidth > node.closest("td").clientWidth).map(node => node.textContent));
+  expect(spill).toEqual([]);
+  await expectAccessible(page);
+
+  // The Career Packet's calendar has its own month.
+  await page.locator("#website-stats").getByRole("region", { name: "Career Packet" }).getByText("Show charts").click();
+  await expect(page.locator("#website-stats-careerPacket-calendar").getByRole("table")).toHaveAccessibleName("Visitors by date February 2027");
 });
 
 test("on a phone each card shows the highlights and opens its charts with one tap", async ({ page, context }) => {

@@ -7,6 +7,9 @@
   const numberFormat = new Intl.NumberFormat("en-US");
   const dateFormat = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" });
   const shortDate = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
+  const longDate = new Intl.DateTimeFormat("en-US", { month: "long", day: "numeric", timeZone: "UTC" });
+  const monthName = new Intl.DateTimeFormat("en-US", { month: "long", year: "numeric", timeZone: "UTC" });
+  const weekdayNames = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
   const weekdayDate = new Intl.DateTimeFormat("en-US", { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" });
   const eventLabels = {
     sign_up: "Sign-up clicks",
@@ -100,6 +103,27 @@
     return { title, empty, ...extra, items: items.map(item => ({ ...item, share: max ? (count(item.value) || 0) / max : 0 })) };
   }
 
+  // Month grids for the visitors calendar, from the first day the numbers cover to the last.
+  // A day's count is null when there is no number for it, which is different from 0 visitors.
+  function calendarMonths(points) {
+    const counts = new Map(points.map(point => [point.date, point.count]));
+    const end = dayValue(points[points.length - 1].date);
+    const months = [];
+    for (let cursor = new Date(`${points[0].date.slice(0, 7)}-01T00:00:00Z`); cursor <= end; cursor = new Date(Date.UTC(cursor.getUTCFullYear(), cursor.getUTCMonth() + 1, 1))) {
+      const year = cursor.getUTCFullYear(), month = cursor.getUTCMonth();
+      const cells = Array(cursor.getUTCDay()).fill(null);
+      const length = new Date(Date.UTC(year, month + 1, 0)).getUTCDate();
+      for (let number = 1; number <= length; number += 1) {
+        const date = new Date(Date.UTC(year, month, number));
+        const value = counts.get(date.toISOString().slice(0, 10)) ?? null;
+        cells.push({ number, count: value, text: `${longDate.format(date)}: ${value === null ? "no number" : plural(value, "visitor", "visitors")}` });
+      }
+      while (cells.length % 7) cells.push(null);
+      months.push({ label: monthName.format(cursor), weeks: Array.from({ length: cells.length / 7 }, (_, week) => cells.slice(week * 7, week * 7 + 7)) });
+    }
+    return months;
+  }
+
   function daily(site, window) {
     const values = site.dailyVisitors;
     const start = window?.previous?.startDate;
@@ -108,7 +132,7 @@
     const first = dayValue(start).getTime();
     const points = values.map((value, index) => {
       const date = new Date(first + index * day);
-      return { date: date.toISOString().slice(0, 10), label: weekdayDate.format(date), value: count(value) ?? 0, current: index >= days };
+      return { date: date.toISOString().slice(0, 10), label: weekdayDate.format(date), value: count(value) ?? 0, count: count(value), current: index >= days };
     });
     const current = points.slice(days);
     const busiest = current.reduce((best, point) => (point.value > best.value ? point : best), current[0]);
@@ -116,6 +140,8 @@
       points,
       split: days,
       max: Math.max(0, ...points.map(point => point.value)),
+      months: calendarMonths(points),
+      covers: `${shortDate.format(dayValue(points[0].date))} – ${shortDate.format(dayValue(points[points.length - 1].date))}`,
       summary: `Daily visitors over the last 56 days. In the last 28 days the busiest day was ${busiest.label} with ${plural(busiest.value, "visitor", "visitors")}.`,
     };
   }
@@ -358,24 +384,82 @@
       }).observe(frame);
     }
     frame.append(plot, tooltip);
-    const table = element(doc, "details", "website-stats-table");
-    table.append(element(doc, "summary", "", "Show daily numbers"));
-    const grid = element(doc, "table");
-    const head = element(doc, "tr");
-    head.append(element(doc, "th", "", "Day"), element(doc, "th", "", "Visitors"));
-    grid.append(element(doc, "thead"));
-    grid.firstChild.append(head);
-    const body = element(doc, "tbody");
-    for (const point of [...chart.points].reverse()) {
-      const row = element(doc, "tr");
-      row.append(element(doc, "td", "", point.label), element(doc, "td", "", formatCount(point.value)));
-      body.append(row);
-    }
-    grid.append(body);
-    table.append(grid);
     frame.id = `${id}-daily`;
-    figure.append(caption, frame, table);
+    figure.append(caption, frame);
     return figure;
+  }
+
+  function renderCalendar(doc, chart, id) {
+    const months = chart.months;
+    // Every month gets as many rows as the longest one, so the card keeps its height.
+    const rows = Math.max(...months.map(month => month.weeks.length));
+    const calendar = element(doc, "div", "website-stats-calendar");
+    calendar.id = `${id}-calendar`;
+    calendar.setAttribute("role", "group");
+    const title = element(doc, "p", "website-stats-chart-title", "Visitors by date");
+    title.id = `${id}-calendar-title`;
+    calendar.setAttribute("aria-labelledby", title.id);
+
+    const nav = element(doc, "div", "website-stats-calendar-nav");
+    const label = element(doc, "strong");
+    label.id = `${id}-calendar-month`;
+    label.setAttribute("aria-live", "polite");
+    const step = (name, path, amount) => {
+      const button = element(doc, "button", "website-stats-calendar-step");
+      button.type = "button";
+      button.setAttribute("aria-label", name);
+      const icon = svg(doc, "svg", { class: "ui-icon", viewBox: "0 0 24 24", "aria-hidden": "true", focusable: "false" });
+      icon.append(svg(doc, "path", { d: path }));
+      button.append(icon);
+      button.addEventListener("click", () => { if (months[shown + amount]) show(shown + amount); });
+      return button;
+    };
+    const previous = step("Previous month", "M15 5l-7 7 7 7", -1);
+    const next = step("Next month", "M9 5l7 7-7 7", 1);
+    nav.append(previous, label, next);
+
+    const table = element(doc, "table");
+    table.setAttribute("aria-labelledby", `${title.id} ${label.id}`);
+    // The whole panel is a live region; only the month name should be read out on a change.
+    table.setAttribute("aria-live", "off");
+    const head = element(doc, "thead"), headRow = element(doc, "tr"), body = element(doc, "tbody");
+    for (const name of weekdayNames) {
+      const cell = element(doc, "th", "", name.slice(0, 3));
+      cell.scope = "col";
+      cell.abbr = name;
+      headRow.append(cell);
+    }
+    head.append(headRow);
+    table.append(head, body);
+
+    const renderDay = day => {
+      if (!day) return element(doc, "td");
+      const cell = element(doc, "td", day.count === null ? "is-missing" : day.count === 0 ? "is-zero" : "has-visitors");
+      const box = element(doc, "span", "website-stats-calendar-day");
+      box.setAttribute("aria-hidden", "true");
+      box.append(element(doc, "span", "", String(day.number)));
+      if (day.count !== null) box.append(element(doc, "strong", day.count > 999 ? "is-long" : "", formatCount(day.count)));
+      cell.append(box, element(doc, "span", "sr-only", day.text));
+      return cell;
+    };
+    let shown = months.length - 1;
+    function show(index) {
+      shown = index;
+      label.textContent = months[index].label;
+      body.replaceChildren(...Array.from({ length: rows }, (_, week) => {
+        const row = element(doc, "tr");
+        const days = months[index].weeks[week];
+        if (!days) row.setAttribute("aria-hidden", "true");
+        row.append(...(days || Array(7).fill(null)).map(renderDay));
+        return row;
+      }));
+      // aria-disabled instead of disabled, so the button keeps keyboard focus at either end.
+      previous.setAttribute("aria-disabled", String(index === 0));
+      next.setAttribute("aria-disabled", String(index === months.length - 1));
+    }
+    show(shown);
+    calendar.append(title, nav, table, element(doc, "p", "website-stats-calendar-note", `Numbers cover ${chart.covers}. Each new day is added the next morning.`));
+    return calendar;
   }
 
   function renderBars(doc, chart) {
@@ -458,7 +542,10 @@
         expand.open = !phone?.matches;
         phone?.addEventListener?.("change", event => { expand.open = !event.matches; });
         expand.addEventListener("toggle", () => { expand.firstChild.textContent = expand.open ? "Hide charts" : "Show charts"; });
-        if (site.daily) expand.append(renderDaily(doc, site.daily, `website-stats-${site.id || "site"}`));
+        if (site.daily) {
+          const dailyId = `website-stats-${site.id || "site"}`;
+          expand.append(renderDaily(doc, site.daily, dailyId), renderCalendar(doc, site.daily, dailyId));
+        }
         // The Career Packet's chapter chart is tall, so it shows one chart up front and the
         // website shows two; the rest wait behind "More details" and the cards stay level.
         const shown = site.charts.some(chart => chart.legend) ? 1 : 2;

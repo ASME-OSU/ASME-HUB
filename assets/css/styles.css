@@ -3370,36 +3370,98 @@ body[data-theme="dark"] .website-stats-bar-value {
   font-size: var(--text-sm);
 }
 
-.website-stats-table {
-  margin-top: 6px;
-  font-size: var(--text-xs);
+.website-stats-calendar {
+  margin: 0 0 20px;
 }
 
-.website-stats-table summary {
-  padding: 8px 0;
-  cursor: pointer;
-  color: var(--muted);
-  font-weight: 700;
-}
-
-.website-stats-table table {
-  width: 100%;
-  margin-top: 6px;
-  border-collapse: collapse;
+.website-stats-calendar-nav {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
   color: var(--ink);
+  font-size: var(--text-base);
+}
+
+.website-stats-calendar-step {
+  display: grid;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  place-items: center;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-round);
+  color: var(--ink);
+  background: var(--surface);
+}
+
+.website-stats-calendar-step[aria-disabled="true"] {
+  border-color: transparent;
+  color: var(--muted);
+  background: transparent;
+  cursor: default;
+  opacity: 0.45;
+}
+
+/* The negative margin cancels the outer cell spacing, so the days line up with the title. */
+.website-stats-calendar table {
+  width: calc(100% + 6px);
+  margin: 4px -3px 0;
+  border-collapse: separate;
+  border-spacing: 3px;
+  table-layout: fixed;
   font-variant-numeric: tabular-nums;
 }
 
-.website-stats-table th,
-.website-stats-table td {
-  padding: 3px 4px;
-  border-bottom: 1px solid var(--border);
-  text-align: left;
+.website-stats-calendar th {
+  padding: 4px 0;
+  color: var(--muted);
+  font-size: var(--text-xs);
+  font-weight: 700;
+  text-align: center;
 }
 
-.website-stats-table th:last-child,
-.website-stats-table td:last-child {
-  text-align: right;
+.website-stats-calendar td {
+  position: relative;
+  height: 46px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  color: var(--muted);
+  text-align: center;
+}
+
+/* A day with a number sits on its own tile; a day without one is only its date. */
+.website-stats-calendar :is(.has-visitors, .is-zero) {
+  border-color: var(--border);
+  background: var(--surface);
+}
+
+.website-stats-calendar-day {
+  display: grid;
+  height: 100%;
+  padding: 4px 0;
+  align-content: start;
+  gap: 2px;
+  font-size: var(--text-xs);
+  line-height: 1.25;
+}
+
+.website-stats-calendar-day strong {
+  font-size: var(--text-lg);
+  font-weight: 400;
+}
+
+.website-stats-calendar .has-visitors strong {
+  color: var(--ink);
+  font-weight: 800;
+}
+
+.website-stats-calendar-note {
+  margin: 6px 0 0;
+  color: var(--muted);
+  font-size: var(--text-xs);
+  line-height: 1.5;
 }
 
 .website-stats-legend {
@@ -3518,6 +3580,11 @@ body[data-theme="dark"] .website-stats-bar-value {
 
   .website-stats-tile-value {
     font-size: 1.15rem;
+  }
+
+  /* A day with 1,000 or more visitors still fits its narrow cell. */
+  .website-stats-calendar-day .is-long {
+    font-size: 0.66rem;
   }
 }
 
@@ -6682,7 +6749,8 @@ body[data-theme="dark"] .command-center-actions > span {
     gap: 6px;
   }
 
-  .website-stats-panel details:not([open]) {
+  .website-stats-panel details:not([open]),
+  .website-stats-calendar {
     display: none;
   }
 

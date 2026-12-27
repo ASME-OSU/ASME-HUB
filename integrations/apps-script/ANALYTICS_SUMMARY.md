@@ -1,6 +1,6 @@
 # Website stats — daily Google Analytics summary
 
-The Hub's **Website stats** panel (Operations section) shows the chapter website and Career Packet numbers in plain words: number tiles for visitors, engaged visits, page views, and sign-up and GroupMe clicks (each with its change), a daily-visitors line chart, and bar charts for where visits came from, top pages, and Career Packet chapters and downloads. It compares the last 28 full days with the 28 days before, and links to the full [Looker Studio report](https://datastudio.google.com/u/1/reporting/96276687-ee30-4774-aeba-727ecb845597).
+The Hub's **Website stats** panel (Operations section) shows the chapter website and Career Packet numbers in plain words: number tiles for visitors, engaged visits, page views, and sign-up and GroupMe clicks (each with its change), a daily-visitors line chart, a month calendar with the visitor count on each date, and bar charts for where visits came from, top pages, and Career Packet chapters and downloads. It compares the last 28 full days with the 28 days before, and links to the full [Looker Studio report](https://datastudio.google.com/u/1/reporting/96276687-ee30-4774-aeba-727ecb845597).
 
 The numbers come from a small Apps Script project owned by the **chapter Google account** (the one that owns Google Analytics), not anyone's personal account:
 
@@ -48,6 +48,7 @@ To check the web app by hand, open the `/exec` URL in a private browser window. 
 | "Website stats aren't connected yet" | `websiteStats.url` in `config.js` is empty. Finish step 7. |
 | "The stats script is connected, but its first daily run hasn't finished yet" | The web app works but nothing has been saved yet. Run `refreshWebsiteStats` in the editor. |
 | "These numbers are more than three days old" | The daily trigger stopped or failed. Open the script's **Executions** page to see the error. Most often the chapter account lost Analytics access or the authorization expired; run `installDailyTrigger` again and re-authorize. |
+| A calendar date with no number under it | There is no data for that date: it is today or later, or it is older than the 56 days in the summary. A real day without visitors shows 0. |
 | "Not available right now: chapters, downloads" | Only those sections failed. The reason is in that run's Executions log, usually a missing custom dimension (step 1). |
 | "Website stats couldn't be loaded right now" | The Hub couldn't reach the web app. Check that the deployment still exists and is set to **Anyone**, and that the URL in `config.js` ends in `/exec`. |
 
