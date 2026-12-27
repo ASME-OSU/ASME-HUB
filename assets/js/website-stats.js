@@ -446,12 +446,13 @@
     const months = chart.months;
     // Every month gets as many rows as the longest one, so the card keeps its height.
     const rows = Math.max(...months.map(month => month.weeks.length));
-    const calendar = element(doc, "div", "website-stats-calendar");
+    const calendar = element(doc, "details", "website-stats-calendar");
     calendar.id = `${id}-calendar`;
-    calendar.setAttribute("role", "group");
-    const title = element(doc, "p", "website-stats-chart-title", "Visitors by date");
+    const title = element(doc, "summary", "", "Visitors by date");
     title.id = `${id}-calendar-title`;
-    calendar.setAttribute("aria-labelledby", title.id);
+    const month = element(doc, "div");
+    month.setAttribute("role", "group");
+    month.setAttribute("aria-labelledby", title.id);
 
     const nav = element(doc, "div", "website-stats-calendar-nav");
     const label = element(doc, "strong");
@@ -511,7 +512,8 @@
       next.setAttribute("aria-disabled", String(index === months.length - 1));
     }
     show(shown);
-    calendar.append(title, nav, table, element(doc, "p", "website-stats-calendar-note", `Numbers cover ${chart.covers}. Each new day is added the next morning.`));
+    month.append(nav, table, element(doc, "p", "website-stats-calendar-note", `Numbers cover ${chart.covers}. Each new day is added the next morning.`));
+    calendar.append(title, month);
     return calendar;
   }
 

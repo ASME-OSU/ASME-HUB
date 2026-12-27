@@ -3374,6 +3374,46 @@ body[data-theme="dark"] .website-stats-bar-value {
   margin: 0 0 20px;
 }
 
+/* Looks like the Hub's other drop-downs and uses the same arrow. */
+.website-stats-calendar > summary {
+  display: flex;
+  min-height: 44px;
+  padding: 0 14px;
+  align-items: center;
+  justify-content: space-between;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  color: var(--ink);
+  background: var(--surface);
+  cursor: pointer;
+  font-size: var(--text-sm);
+  font-weight: 700;
+  list-style: none;
+}
+
+.website-stats-calendar > summary::-webkit-details-marker {
+  display: none;
+}
+
+.website-stats-calendar > summary::after {
+  width: 12px;
+  height: 7px;
+  background: url("../icons/select-chevron.svg") center / contain no-repeat;
+  content: "";
+}
+
+body[data-theme="dark"] .website-stats-calendar > summary::after {
+  background-image: url("../icons/select-chevron-light.svg");
+}
+
+.website-stats-calendar[open] > summary {
+  margin-bottom: 16px;
+}
+
+.website-stats-calendar[open] > summary::after {
+  transform: rotate(180deg);
+}
+
 .website-stats-calendar-nav {
   display: flex;
   align-items: center;
@@ -3403,7 +3443,7 @@ body[data-theme="dark"] .website-stats-bar-value {
   opacity: 0.45;
 }
 
-/* The negative margin cancels the outer cell spacing, so the days line up with the title. */
+/* The negative margin cancels the outer cell spacing, so the days line up with the drop-down. */
 .website-stats-calendar table {
   width: calc(100% + 6px);
   margin: 4px -3px 0;
