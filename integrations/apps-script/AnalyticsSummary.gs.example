@@ -41,6 +41,9 @@ var WEBSITE_STATS = {
   ],
   // Each question typed to Gearly, the website's chat guide, sends exactly one of these.
   gearlyEvents: ['gearly_answered', 'gearly_unsure', 'gearly_missed'],
+  // The Hub adds up IDs that mean the same topic (join and student-join) before it picks a
+  // top five, so it needs many more than five here.
+  gearlyTopicsKept: 40,
   // Script Properties hold at most 9 KB per value.
   maxStoredLength: 8500
 };
@@ -377,14 +380,15 @@ function readGearlyTopics_(response) {
   function top(list) {
     return Object.keys(list).map(function (topic) { return { topic: topic, count: list[topic] }; })
       .sort(function (a, b) { return b.count - a.count || (a.topic < b.topic ? -1 : 1); })
-      .slice(0, 8);
+      .slice(0, WEBSITE_STATS.gearlyTopicsKept);
   }
   return { asked: top(asked), missed: top(missed) };
 }
 
 /**
  * Decides what to store. A run where every section failed (for example lost
- * Analytics access) keeps the last good summary instead of saving zeros.
+ * Analytics access) keeps the last good summary instead of saving zeros. A summary
+ * that is too long loses the least-asked Gearly topics first, then the last chapters.
  */
 function saveWebsiteStats_(summary, previousText) {
   var anyData = summary.sites.some(function (site) {
@@ -394,12 +398,19 @@ function saveWebsiteStats_(summary, previousText) {
   });
   if (!anyData) return { status: previousText ? 'kept-previous' : 'failed', store: false };
   var text = JSON.stringify(summary);
-  if (text.length > WEBSITE_STATS.maxStoredLength) {
+  [{ topics: 20, chapters: 10 }, { topics: 10, chapters: 10 }, { topics: 10, chapters: 5 }].forEach(function (keep) {
+    if (text.length <= WEBSITE_STATS.maxStoredLength) return;
     summary.sites.forEach(function (site) {
-      if (site.chapters) site.chapters = site.chapters.slice(0, 5);
+      if (site.chapters) site.chapters = site.chapters.slice(0, keep.chapters);
+      if (site.gearlyTopics) {
+        site.gearlyTopics = {
+          asked: site.gearlyTopics.asked.slice(0, keep.topics),
+          missed: site.gearlyTopics.missed.slice(0, keep.topics)
+        };
+      }
     });
     text = JSON.stringify(summary);
-  }
+  });
   if (text.length > WEBSITE_STATS.maxStoredLength) return { status: 'too-large', store: false };
   return { status: 'saved', store: true, text: text };
 }

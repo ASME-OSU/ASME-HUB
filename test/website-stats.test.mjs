@@ -150,11 +150,49 @@ test("a summary with the longest realistic values still fits in one Script Prope
   }
   summary.sites[1].chapters = fill(10, index => ({ name: long(`Chapter ${index} `, 60), views: 12345, reads: 12345 }));
   summary.sites[1].downloads = fill(5, index => ({ file: long(`file-${index}-`, 80), count: 12345 }));
-  const topics = () => fill(8, index => ({ topic: long(`student-topic-${index}-`, 40), count: 12345 }));
+  const topics = () => fill(40, index => ({ topic: long(`student-topic-${index}-`, 32), count: 12345 }));
   summary.sites[0].gearlyTopics = { asked: topics(), missed: topics() };
   const saved = script.saveWebsiteStats_(summary, null);
   assert.equal(saved.status, "saved");
-  assert.equal(JSON.parse(saved.text).sites[1].chapters.length, 10, "nothing had to be trimmed");
+  const [website, packet] = JSON.parse(saved.text).sites;
+  assert.equal(packet.chapters.length, 10, "every chapter is kept");
+  assert.ok(website.gearlyTopics.asked.length >= 10 && website.gearlyTopics.missed.length >= 10, "only the least-asked topics can go");
+});
+
+test("a summary with every list at its limit is shortened and still saved", () => {
+  const summary = build(fakeAnalytics());
+  const long = (text, length) => text.padEnd(length, "x");
+  const fill = (size, make) => Array.from({ length: size }, (_, index) => make(index));
+  for (const site of summary.sites) {
+    site.dailyVisitors = fill(56, () => 1234);
+    site.topPages = fill(5, index => ({ path: long(`/asme/page-${index}/`, 120), views: 12345 }));
+    site.topSources = fill(5, index => ({ sourceMedium: long(`source-${index} / `, 120), sessions: 12345 }));
+  }
+  summary.sites[1].chapters = fill(10, index => ({ name: long(`Chapter ${index} `, 120), views: 12345, reads: 12345 }));
+  summary.sites[1].downloads = fill(5, index => ({ file: long(`file-${index}-`, 120), count: 12345 }));
+  const topics = () => fill(40, index => ({ topic: long(`topic-${index}-`, 60), count: 12345 - index }));
+  summary.sites[0].gearlyTopics = { asked: topics(), missed: topics() };
+  assert.ok(JSON.stringify(summary).length > 8500, "the test summary really is too long");
+  const saved = script.saveWebsiteStats_(summary, null);
+  assert.equal(saved.status, "saved");
+  assert.ok(saved.text.length <= 8500);
+  const [website, packet] = JSON.parse(saved.text).sites;
+  assert.deepEqual(website.gearlyTopics, { asked: topics().slice(0, 10), missed: topics().slice(0, 10) }, "the most-asked topics stay");
+  assert.equal(packet.chapters.length, 5);
+});
+
+test("two IDs for one Gearly topic are added up before the top five is picked", () => {
+  const summary = build(fakeAnalytics());
+  const others = ["events", "trips", "sponsors", "attire", "rsvp", "interview", "size", "office"].map(topic => [topic, 11]);
+  for (const [event, list] of [["gearly_answered", "asked"], ["gearly_missed", "missed"]]) {
+    const rows = [...others, ["join", 6], ["student-join", 6]].map(([topic, count]) => row([topic, event], [count]));
+    summary.sites[0].gearlyTopics = plain(script.readGearlyTopics_({ rows }));
+    const saved = script.saveWebsiteStats_(summary, null);
+    const charts = plain(describe(JSON.parse(saved.text))).sites[0].gearly.charts;
+    const { items } = charts[list === "asked" ? 0 : 1];
+    assert.equal(items.length, 5, list);
+    assert.deepEqual([items[0].label, items[0].value], ["Joining", 12], list);
+  }
 });
 
 test("a run where every section fails keeps the last good summary", () => {
