@@ -49,7 +49,7 @@ async function preview(page, context, baseURL, mode, theme, { missing = false, w
 async function selectMode(page, mode) {
   await page.locator("#transition-year").fill("2027");
   await page.locator("#transition-run-mode").selectOption(mode);
-  await page.getByRole("button", { name: "Continue to access check" }).click();
+  await page.getByRole("button", { name: /^Check access for 2027–2028/ }).click();
   await page.getByRole("button", { name: /^Step 2: Set up files/ }).click();
   await page.locator('[data-annual-setup="connected"]').getByRole("button", { name: "Sign in with chapter Google account" }).click();
 }

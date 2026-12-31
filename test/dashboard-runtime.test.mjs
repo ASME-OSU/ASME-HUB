@@ -35,7 +35,10 @@ function pointFeeds(year, events = [], status = 'LIVE') {
   };
 }
 const sourceFor = year => ({ label: year.replace('-', '–'), attendanceSheetUrl: `https://docs.google.com/spreadsheets/d/points-${year}-123456789012345/edit`, pointsMasterUrl: `https://docs.google.com/spreadsheets/d/master-${year}-123456789012345/edit`, budgetTrackerUrl: `https://docs.google.com/spreadsheets/d/budget-${year}-123456789012345/edit`, engagementGoal: 100 });
-function runtime(feeds = {}, socialFeed = null, Clock = Date, { dashboardFeed, calendarSnapshot } = {}) {
+function runtime(feeds = {}, socialFeed = null, Clock = Date, {
+  dashboardFeed, calendarSnapshot, session = new Map(),
+  dataSources = { '2026-2027': sourceFor('2026-2027'), '2027-2028': sourceFor('2027-2028') },
+} = {}) {
   const fetches = [];
   const nodes = new Map();
   const requests = [];
@@ -56,7 +59,7 @@ function runtime(feeds = {}, socialFeed = null, Clock = Date, { dashboardFeed, c
   const document = { title: 'Fixture', body: element(), getElementById: node, createElement: element, createTextNode(text) { return { textContent: text }; }, createElementNS: (_ns, tag) => element(tag), querySelector(selector) { return selector === ".upcoming-panel .text-link" ? node("calendar-page-link") : null; }, querySelectorAll() { return []; }, addEventListener() {}, dispatchEvent(event) { dispatched.push(event); return true; } };
   const productionConfig = {};
   vm.runInNewContext(readFileSync(new URL('../assets/js/config.js', import.meta.url), 'utf8'), { window: productionConfig });
-  const config = { academicCalendarTitles: productionConfig.ASME_HUB_CONFIG.academicCalendarTitles, currentAcademicYear: '2026-2027', access: {}, dataSources: { '2026-2027': sourceFor('2026-2027'), '2027-2028': sourceFor('2027-2028') }, resources: [{ id: 'budget-tracker', title: '2026–2027 Budget Tracker', label: 'Open budget', category: 'Finance', settingKey: 'budgetTrackerUrl', quickAction: { label: 'Budget tracker', detail: '2026–2027 workbook' } }] };
+  const config = { academicCalendarTitles: productionConfig.ASME_HUB_CONFIG.academicCalendarTitles, currentAcademicYear: '2026-2027', access: {}, dataSources, resources: [{ id: 'budget-tracker', title: '2026–2027 Budget Tracker', label: 'Open budget', category: 'Finance', settingKey: 'budgetTrackerUrl', quickAction: { label: 'Budget tracker', detail: '2026–2027 workbook' } }] };
   if (calendarSnapshot) config.dataSources[config.currentAcademicYear].calendarIcalUrl = calendarSnapshot.calendars[config.currentAcademicYear].feedUrl;
   const storage = { getItem() { return null; }, setItem() {}, removeItem() {} };
   const window = { ASME_HUB_CONFIG: config, location: { protocol: 'https:', hash: '', href:'https://example.test/' }, setTimeout, clearTimeout, matchMedia() { return { matches: false, addEventListener() {} }; }, addEventListener(name, callback) { listeners[name] = callback; }, removeEventListener() {}, requestAnimationFrame(callback) { callback(); }, scrollTo() {} };
@@ -91,7 +94,8 @@ function runtime(feeds = {}, socialFeed = null, Clock = Date, { dashboardFeed, c
     }
     throw new Error("Fixture feed unavailable");
   };
-  const sandbox = { fetch, CustomEvent, Option, window, document, sessionStorage: storage, localStorage: storage, AbortController, DOMException, URL, URLSearchParams, Date: Clock, Intl, Math, Promise, Event, setTimeout, clearTimeout, queueMicrotask, console: { warn(...items) { failures.push(items); }, error(...items) { failures.push(items); }, log() {} } };
+  const sessionStorage = { getItem: key => session.get(key) ?? null, setItem: (key, value) => session.set(key, value), removeItem: key => session.delete(key) };
+  const sandbox = { fetch, CustomEvent, Option, window, document, sessionStorage, localStorage: storage, AbortController, DOMException, URL, URLSearchParams, Date: Clock, Intl, Math, Promise, Event, setTimeout, clearTimeout, queueMicrotask, console: { warn(...items) { failures.push(items); }, error(...items) { failures.push(items); }, log() {} } };
   sandbox.globalThis = sandbox;
   vm.runInNewContext(readFileSync(new URL("../assets/js/social-health.js", import.meta.url), "utf8"), sandbox);
   window.ASME_SOCIAL_HEALTH = sandbox.ASME_SOCIAL_HEALTH;
@@ -117,7 +121,7 @@ test('production empty → configured/attended event → empty and all fourteen 
   await run.api.loadDashboard('2027-2028');
   assert.equal(run.failures.length, 0, run.failures.map(items => items.map(item => item?.stack || String(item)).join(' ')).join('\n'));
   assert.equal(run.node('kpi-events-held').textContent, '0');
-  assert.equal(run.node('kpi-average-turnout').textContent, 'No events yet');
+  assert.equal(run.node('kpi-average-turnout').textContent, 'No check-ins');
   const options = allOptions(run.node('period-filter'));
   assert.equal(options.length, 15);
   assert.deepEqual(options.slice(1, 3).map(item => item.textContent), ['Fall 2027', 'Spring 2028']);
@@ -125,7 +129,7 @@ test('production empty → configured/attended event → empty and all fourteen 
     run.api.setPeriod(option.value);
     run.api.renderSelectedPeriod();
     assert.equal(run.node('kpi-events-held').textContent, '0');
-    assert.equal(run.node('kpi-average-turnout').textContent, 'No events yet');
+    assert.equal(run.node('kpi-average-turnout').textContent, 'No check-ins');
     assert.match(run.node('attendance-chart-desc').textContent, /No recorded attendance/);
     assert.match(run.node('performance-summary').textContent, /No events/);
   }
@@ -148,7 +152,7 @@ test('production empty → configured/attended event → empty and all fourteen 
     run.api.setPeriod(option.value); run.api.renderSelectedPeriod();
     const matches = ['fall', '2027-09'].includes(option.value);
     assert.equal(run.node('kpi-events-held').textContent, matches ? '1' : '0');
-    assert.equal(run.node('kpi-average-turnout').textContent, matches ? '1.0' : 'No events yet');
+    assert.equal(run.node('kpi-average-turnout').textContent, matches ? '1.0' : 'No check-ins');
     assert.match(run.node('attendance-chart-desc').textContent, matches ? /Mock workshop/ : /No recorded attendance/);
   }
   feeds['2027-2028'] = pointFeeds('2027-2028');
@@ -210,9 +214,11 @@ test('year switching refreshes metadata before reads, failed → successful read
   assert.equal(run.node('sidebar-year-label').textContent, '2027–2028');
   assert.equal(run.node('budget-period').textContent, '2027–2028');
   assert.equal(run.node('kpi-total-checkins').textContent, '—');
+  assert.equal(run.node('attendance-empty-guide').hidden, true);
   assert.deepEqual(allOptions(run.node('period-filter')).slice(1, 3).map(option => option.textContent), ['Fall 2027', 'Spring 2028']);
   assert.match(run.node('goal-ring').attributes['aria-label'], /Loading 2027/);
   await failed;
+  assert.equal(run.node('attendance-empty-guide').hidden, true);
   for (const id of ['goal-ring', 'event-type-donut', 'attendance-chart']) {
     assert.match(run.node(id).attributes['aria-label'], /unavailable/);
     assert.doesNotMatch(run.node(id).attributes['aria-label'], /191|Loading/);
@@ -228,10 +234,113 @@ test('year switching refreshes metadata before reads, failed → successful read
   await retry.events.click();
   assert.equal(run.node('period-filter').disabled, false);
   assert.equal(run.node('kpi-total-checkins').textContent, '0');
+  assert.equal(run.node('attendance-empty-guide').hidden, false);
   run.node('academic-year').value = '2026-2027';
   await run.api.loadDashboard('2026-2027');
   assert.deepEqual(allOptions(run.node('period-filter')).slice(1, 3).map(option => option.textContent), ['Fall 2026', 'Spring 2027']);
   assert.equal(run.node('kpi-total-checkins').textContent, '191');
+});
+
+const previewStorageKey = 'asmeHubYearSettingsPreviewV2';
+const submitSettings = run => run.node('year-settings-form').events.submit({ preventDefault() {} });
+
+for (const action of ['hide', 'discard']) {
+  test(`${action} a selected preview-only year loads the shared default and keeps other previews`, async () => {
+    const currentYear = '2026-2027';
+    const previewYear = '2027-2028';
+    const laterYear = '2028-2029';
+    const current = { ...sourceFor(currentYear), attendanceFormUrl: 'https://forms.example/current' };
+    const preview = { ...sourceFor(previewYear), attendanceFormUrl: 'https://forms.example/preview' };
+    const later = { ...sourceFor(laterYear), label: 'Keep this preview' };
+    const session = new Map([[previewStorageKey, JSON.stringify({ [previewYear]: preview, [laterYear]: later })]]);
+    const feeds = { [currentYear]: pointFeeds(currentYear), [previewYear]: pointFeeds(previewYear) };
+    feeds[currentYear].Leaderboard_Public.rows = [row([13, 'Date(2026,9,7)', 0, 0, 0, 13, 0, 0, 0])];
+    const options = { session, dataSources: { [currentYear]: current } };
+    const run = runtime(feeds, null, Date, options);
+    run.config.resources.push(
+      { id: 'attendance-check-in', title: 'Check-in', settingKey: 'attendanceFormUrl', category: 'Attendance' },
+      { id: 'points-master', title: 'Points Master', settingKey: 'pointsMasterUrl', category: 'Attendance' },
+    );
+    const select = run.node('academic-year');
+    select.value = previewYear;
+    await run.api.loadDashboard(previewYear);
+    const period = run.node('period-filter');
+    period.value = 'fall';
+    period.events.change();
+    assert.ok(actionHrefs(run.node('resource-grid')).includes(preview.attendanceFormUrl));
+    assert.equal(run.node('budget-tracker-link').href, preview.budgetTrackerUrl);
+
+    run.node('sidebar-settings').events.click();
+    const discard = run.node('settings-discard-preview');
+    assert.equal(discard.hidden, false);
+    if (action === 'hide') {
+      run.node('settings-is-active').checked = false;
+      await submitSettings(run);
+    } else {
+      await discard.events.click();
+    }
+
+    assert.equal(select.value, currentYear);
+    assert.deepEqual(select.options.map(option => option.value), [laterYear, currentYear]);
+    assert.equal(run.node('sidebar-year-label').textContent, current.label);
+    assert.equal(run.node('kpi-total-checkins').textContent, '13');
+    assert.equal(period.value, 'ytd');
+    assert.equal(period.disabled, false);
+    assert.equal(run.node('budget-tracker-link').href, current.budgetTrackerUrl);
+    const links = actionHrefs(run.node('resource-grid'));
+    assert.ok(links.includes(current.attendanceFormUrl));
+    assert.ok(links.includes(current.pointsMasterUrl));
+    assert.ok(!links.includes(preview.attendanceFormUrl));
+
+    const reloaded = runtime(feeds, null, Date, options);
+    assert.equal(reloaded.api.getYearSource(previewYear), null);
+    assert.equal(reloaded.api.getYearSource(laterYear).label, later.label);
+  });
+}
+
+test('discard restores loaded settings for the preview that opened the form', async () => {
+  const year = '2026-2027';
+  const otherYear = '2027-2028';
+  const overrides = { [year]: { label: 'Preview label', budgetTrackerUrl: 'https://budget.example/preview' }, [otherYear]: { label: 'Other preview' } };
+  const session = new Map([[previewStorageKey, JSON.stringify(overrides)]]);
+  const run = runtime({ [year]: pointFeeds(year) }, null, Date, { session });
+  run.node('academic-year').value = year;
+  await run.api.loadDashboard(year);
+  assert.equal(run.node('budget-tracker-link').href, overrides[year].budgetTrackerUrl);
+
+  run.node('sidebar-settings').events.click();
+  run.node('settings-year-key').value = otherYear;
+  await submitSettings(run);
+  assert.match(run.node('settings-status').textContent, /academic year already exists/);
+  await run.node('settings-discard-preview').events.click();
+
+  const baseline = sourceFor(year);
+  assert.equal(run.node('academic-year').value, year);
+  assert.equal(run.node('sidebar-year-label').textContent, baseline.label);
+  assert.equal(run.node('budget-tracker-link').href, baseline.budgetTrackerUrl);
+  assert.deepEqual(Object.keys(JSON.parse(session.get(previewStorageKey))), [otherYear]);
+  run.node('sidebar-settings').events.click();
+  assert.equal(run.node('settings-discard-preview').hidden, true);
+});
+
+test('hiding or discarding the only visible preview leaves the year and its data in place', async () => {
+  const year = '2026-2027';
+  const savedPreview = JSON.stringify({ [year]: sourceFor(year) });
+  const session = new Map([[previewStorageKey, savedPreview]]);
+  const run = runtime({ [year]: pointFeeds(year) }, null, Date, { session, dataSources: {} });
+  run.node('academic-year').value = year;
+  await run.api.loadDashboard(year);
+  run.node('sidebar-settings').events.click();
+
+  run.node('settings-is-active').checked = false;
+  await submitSettings(run);
+  assert.match(run.node('settings-status').textContent, /at least one academic year visible/);
+  await run.node('settings-discard-preview').events.click();
+  assert.match(run.node('settings-status').textContent, /at least one academic year visible/);
+  assert.equal(run.node('year-settings-dialog').getAttribute('open'), '');
+  assert.equal(run.node('academic-year').value, year);
+  assert.equal(run.node('kpi-total-checkins').textContent, '0');
+  assert.equal(session.get(previewStorageKey), savedPreview);
 });
 
 test('attendance Retry reads the currently selected year rather than the failed year', async () => {
@@ -1023,6 +1132,19 @@ test('published calendar fallback shows STALE and retains upcoming events', asyn
   assert.match(unchanged.detail, /Last calendar sync/);
   assert.match(JSON.stringify(run.node('upcoming-events').children), /Fixture workshop/);
 
+  const points = run.feeds[year];
+  points.Event_Metrics_Public = new Error('restricted');
+  await run.api.loadDashboard(year);
+  assert.equal(run.node('attendance-empty-guide').hidden, true);
+  assert.match(JSON.stringify(run.node('upcoming-events').children), /Fixture workshop/);
+
+  points.System_Status = new Error('restricted');
+  await run.api.loadDashboard(year);
+  assert.equal(run.node('attendance-empty-guide').hidden, true);
+  assert.equal(run.node('last-updated').textContent, 'Data unavailable');
+  assert.match(JSON.stringify(run.node('upcoming-events').children), /Fixture workshop/);
+
+  run.feeds[year] = pointFeeds(year);
   calendar.stale = true;
   calendar.calendars[year].feedUrl = 'https://calendar.example/previous.ics';
   await run.api.loadDashboard(year);

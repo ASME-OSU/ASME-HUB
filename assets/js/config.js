@@ -108,7 +108,7 @@ window.ASME_HUB_CONFIG = {
     // The sheet has no description column; these cover links that exist only there.
     descriptions: {
       "officer-handoff": "Private Drive folder with the files outgoing officers pass on.",
-      "handoff-checklist": "The checklist to follow during the officer handoff.",
+      "handoff-checklist": "Open Transition to New Year to see saved progress for your year and purpose.",
       "website-editor": "Sign in to edit the pages on the chapter website.",
       "calendar-editor": "Add or change events on the chapter’s Google Calendar.",
     },

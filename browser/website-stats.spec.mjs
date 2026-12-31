@@ -113,8 +113,12 @@ test("the calendar moves between the covered months by keyboard, keeps its heigh
   await expect(calendar.getByRole("cell", { name: "February 26: no number" })).toBeVisible();
   const before = await height();
   // The back arrow keeps clear of the drop-down above it.
-  const dropdownBox = await dropdown.boundingBox();
-  expect((await previous.boundingBox()).y - (dropdownBox.y + dropdownBox.height)).toBeGreaterThanOrEqual(16);
+  // Read both positions in one frame while the page scrolls to the focused control.
+  const gap = await previous.evaluate(button => {
+    const summary = button.closest("details").querySelector("summary");
+    return button.getBoundingClientRect().top - summary.getBoundingClientRect().bottom;
+  });
+  expect(gap).toBeGreaterThanOrEqual(16);
 
   await previous.focus();
   await page.keyboard.press("Enter");

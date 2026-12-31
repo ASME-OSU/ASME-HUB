@@ -617,3 +617,72 @@ test("the transition guide waits for a purpose, then walks through switching on 
   await expect(page.getByRole("button", { name: "Handoff recorded" })).toBeDisabled();
   await expect(page.locator("[data-switch-step]").first()).toBeDisabled();
 });
+
+test("typing a year and immediately changing purpose starts the displayed checklist", async ({ page }) => {
+  await unlockTab(page);
+  await page.route("https://accounts.google.com/gsi/client", route => route.fulfill({ contentType: "text/javascript", body: "" }));
+  await page.goto("/#transition");
+  await page.locator("#transition-open").click();
+  const year = page.locator("#transition-year");
+  const purpose = page.locator("#transition-run-mode");
+  await year.fill("2032");
+  await purpose.selectOption("rehearsal");
+  await expect(page.locator("#transition-start-continue")).toHaveText("Check access for 2032–2033 · Practice");
+  await year.clear();
+  await year.pressSequentially("2027");
+  await expect(year).toBeFocused();
+  await expect(page.locator("#transition-guide-year")).toHaveText("2027–2028");
+  await purpose.selectOption("production");
+  await expect(year).toHaveValue("2027");
+  await page.getByRole("button", { name: "Check access for 2027–2028 · Real handoff" }).click();
+  await expect(page.locator("#transition-ready-context")).toHaveText("2027–2028 · Real handoff");
+  const saved = await page.evaluate(() => Object.keys(localStorage).filter(key => key.startsWith("asmeHubTransitionProgressV2:")));
+  expect(saved).toHaveLength(1);
+  expect(saved[0]).toContain(":2027-2028:");
+});
+
+test("hiding or discarding the selected preview restores a filterable previous year", async ({ page, baseURL }) => {
+  await unlockTab(page);
+  await page.route(new URL("/data/demo-dashboard.json", baseURL).href, route => route.fulfill({ json: {
+    ...demoDashboard, monthlyMetrics: [{ monthKey: "2026-10", label: "October 2026", start: "2026-10-01T04:00:00Z",
+      uniqueAttendees: 10, totalCheckIns: 11, eventsHeld: 4, averageTurnout: 2.75 }],
+  } }));
+  await page.goto("/");
+  const year = page.locator("#academic-year");
+  const total = page.locator("#kpi-total-checkins");
+  const period = page.locator("#period-filter");
+  const preview = page.getByRole("button", { name: "Preview and refresh" });
+  await expect(total).toHaveText("214");
+  const next = new URL("/next.json", baseURL);
+  await page.route(next.href, route => route.fulfill({ json: {
+    ...demoDashboard, meta: { ...demoDashboard.meta, academicYear: "2027–2028" },
+    kpis: { ...demoDashboard.kpis, totalCheckIns: 310 }, semesterMetrics: [],
+  } }));
+  for (const discard of [false, true]) {
+    await period.selectOption("fall");
+    await page.locator("#sidebar-settings").click();
+    await page.locator("#settings-new-year").click();
+    await page.locator("#settings-is-active").check();
+    await page.locator("#settings-dashboard-url").fill(next.href);
+    await preview.click();
+    await expect(year).toHaveValue("2027-2028");
+    await expect(total).toHaveText("310");
+    await year.selectOption("2026-2027");
+    await period.selectOption("2026-10");
+    await expect(total).toHaveText("11");
+    await year.selectOption("2027-2028");
+    await expect(period).toHaveValue("ytd");
+    await expect(total).toHaveText("310");
+    await page.locator("#sidebar-settings").click();
+    if (discard) await page.locator("#settings-discard-preview").click();
+    else {
+      await page.locator("#settings-is-active").uncheck();
+      await preview.click();
+    }
+    await expect(year).toHaveValue("2026-2027");
+    await expect(period).toHaveValue("ytd");
+    await expect(total).toHaveText("214");
+    await period.selectOption("fall");
+    await expect(page.locator("#kpi-unique-attendees")).toHaveText("131");
+  }
+});

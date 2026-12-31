@@ -39,10 +39,13 @@ async function simulateGoogle(page, theme) {
     readyScope: "Annual file connections and structural checks only.",
     eventUpdates: {status: "observed", scope: "Chapter setup", triggerUid: "fixture-edit",
       installedAt: "2027-06-01T10:00:00.000Z", lastObservedAt: "2027-06-01T15:00:00.000Z"},
-    checks: ["pointsExport","budgetExport"].flatMap(key => [
-      {id: `${key}_pointer`, label: "Source workbook", status: "passed", detail: "Points to the matching annual file."},
-      {id: `${key}_output`, label: "Export connection", status: "passed", detail: "The export shows its expected values."},
-    ]),
+    checks: [
+      {id: "annual_identity", label: "Annual files", status: "passed", detail: "Saved files and settings match this year."},
+      ...["pointsExport","budgetExport"].flatMap(key => [
+        {id: `${key}_pointer`, label: "Source workbook", status: "passed", detail: "Points to the matching annual file."},
+        {id: `${key}_output`, label: "Export connection", status: "passed", detail: "The export shows its expected values."},
+      ]),
+    ],
     limits: [], nightlyTidyUp,
   });
   await page.addInitScript(({ theme, now }) => {
@@ -126,6 +129,42 @@ async function simulateGoogle(page, theme) {
 }
 
 test.use({timezoneId: "America/Los_Angeles"});
+
+test("saved file verification fits a short laptop screen before and after sign-in", async ({page}) => {
+  await page.setViewportSize({width: 1440, height: 722});
+  const mock = await simulateGoogle(page, "light");
+  await page.goto(hub + hubPath + "#transition");
+  await page.locator("#transition-open").click();
+  await page.locator("#transition-year").fill("2027");
+  await page.locator("#transition-run-mode").selectOption("rehearsal");
+  const start = page.locator("#transition-start-continue");
+  await expect(start).toBeInViewport({ratio: 1});
+  await start.click();
+  const files = page.getByRole("button", {name: /Step 2: Set up files/});
+  await files.click();
+  await page.getByRole("button", {name: "Sign in with chapter Google account", exact: true}).click();
+  await page.getByRole("button", {name: "Create or reopen this year’s files", exact: true}).click();
+  const panel = page.locator(".transition-annual-readiness");
+  await expect(panel).toBeVisible();
+  await page.reload();
+  await page.locator("#transition-open").click();
+  await files.click();
+  const signIn = panel.getByRole("button", {name: "Sign in with chapter Google account"});
+  const check = panel.getByRole("button", {name: "Check connections", exact: true});
+  await expect(signIn).toBeInViewport({ratio: 1});
+  await expect(check).toBeDisabled();
+  await signIn.click();
+  await expect(check).toBeEnabled();
+  await expect(check).toBeInViewport({ratio: 1});
+  for (const key of ["pointsExport", "budgetExport"]) {
+    const link = panel.locator(`[data-connection="${key}"] a`);
+    await expect(link).toHaveAttribute("href", sheetUrl(key));
+    await expect(link).toBeInViewport({ratio: 1});
+  }
+  await check.click();
+  await expect(panel).toContainText("Google found 2027–2028 in the Practice workspace");
+  expect(mock.apiCalls.filter(name => name === "runAnnualSetup")).toHaveLength(1);
+});
 
 for (const {name, theme, width, height} of [
   {name: "light", theme: "light", width: 1440, height: 1000},
