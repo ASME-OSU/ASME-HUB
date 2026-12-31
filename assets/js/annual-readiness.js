@@ -1,5 +1,6 @@
 // Validate remote observations before showing them or using their identities in a write.
 const ID = /^[A-Za-z0-9_-]{20,200}$/;
+export class AnnualWorkspaceMismatch extends Error {}
 export function validAnnualRunKey(value, year, controlCenterId, rootFolderId) {
   const prefix = 'ASME_SIMPLE_ANNUAL_';
   if (typeof value !== 'string' || value.length > 700 || !value.startsWith(prefix)) return false;
@@ -33,19 +34,29 @@ export function annualFileId(value, kind = 'spreadsheets') {
     return match?.[1] || '';
   } catch { return ''; }
 }
+export function validateAnnualWorkspaceFiles(fileIds, context) {
+  const controlCenter = context.mode === 'rehearsal' || context.links?.controlCenterUrl
+    ? annualFileId(context.links?.controlCenterUrl) : context.controlCenterId;
+  if (controlCenter !== context.controlCenterId) throw new AnnualWorkspaceMismatch('The saved Control Center link points to a different workspace or is missing.');
+  if (fileIds === undefined) return;
+  keys(fileIds, ['pointsMaster','attendanceForm','pointsExport','budgetTracker','budgetExport','controlCenter']);
+  const expected = Object.fromEntries(['pointsMaster','pointsExport','budgetTracker','budgetExport'].map(key => [key, annualFileId(context.links?.[key])]));
+  expected.attendanceForm = annualFileId(context.links?.attendanceFormEditor, 'forms');
+  expected.controlCenter = controlCenter;
+  if (Object.keys(expected).some(key => typeof fileIds[key] !== 'string' || !ID.test(fileIds[key]))) throw Error('Google did not confirm all annual file identities. Check connections again.');
+  if (new Set(Object.values(expected)).size !== 6 || Object.entries(expected).some(([key, id]) => fileIds[key] !== id)) throw new AnnualWorkspaceMismatch('The workbook or Form destinations in Google do not match this checklist’s saved files.');
+}
 export function validateAnnualReadiness(value, context) {
   keys(value, ['version','year','runKey','readScope','checkedAt','checks','eventUpdates','nightlyTidyUp','ready','readyScope','limits','fileIds']);
-  if (JSON.stringify(value).length > 100000 || value.version !== 1 || value.year !== context.year || value.runKey !== context.runKey || !validAnnualRunKey(value.runKey, context.year, context.controlCenterId, context.rootFolderId) || !['production','rehearsal'].includes(context.mode) || context.mode !== context.workspaceMode) throw Error('The connection report belongs to a different year or workspace. Reopen this year before continuing.');
+  if (JSON.stringify(value).length > 100000 || value.version !== 1) throw Error('Google returned an unsupported connection report. Check again.');
+  if (value.year !== context.year || value.runKey !== context.runKey || !validAnnualRunKey(value.runKey, context.year, context.controlCenterId, context.rootFolderId) || !['production','rehearsal'].includes(context.mode) || context.mode !== context.workspaceMode) throw new AnnualWorkspaceMismatch('Google’s connection report belongs to a different year or workspace.');
   const scopes = context.action === 'stop' ? ['retirement'] : context.action === 'connect' ? ['staging'] : ['staging','current'];
   if (!scopes.includes(value.readScope)) throw Error('The connection report has the wrong action scope. Check again before continuing.');
   const now = context.now ?? Date.now();
   stamp(value.checkedAt, now);
   if (now - Date.parse(value.checkedAt) > 600000) throw Error('The connection report is old. Check connections again. If this happens right after checking, your computer’s clock may be ahead: turn on “Set time automatically” in its date and time settings.');
-  keys(value.fileIds, ['pointsMaster','attendanceForm','pointsExport','budgetTracker','budgetExport','controlCenter']);
-  const expected = Object.fromEntries(['pointsMaster','pointsExport','budgetTracker','budgetExport'].map(key => [key, annualFileId(context.links?.[key])]));
-  expected.attendanceForm = annualFileId(context.links?.attendanceFormEditor, 'forms'); expected.controlCenter = context.controlCenterId;
-  if (new Set(Object.values(expected)).size !== 6) throw Error('Annual file identities must be distinct. Review the saved links.');
-  for (const [key, id] of Object.entries(expected)) if (!ID.test(id || '') || value.fileIds[key] !== id) throw Error('The connection report does not match this checklist’s saved files. Review the links and reopen the correct year. Check connections again before retrying a change.');
+  if (value.fileIds === undefined) throw Error('Google did not confirm the annual file identities. Check connections again.');
+  validateAnnualWorkspaceFiles(value.fileIds, context);
   if (typeof value.ready !== 'boolean' || !Array.isArray(value.checks) || !value.checks.length || value.checks.length > 40 || !Array.isArray(value.limits) || value.limits.length > 20) throw Error('Google returned an incomplete connection report. Check again.');
   text(value.readyScope, 2000);
   const seen = new Set();
@@ -59,6 +70,9 @@ export function validateAnnualReadiness(value, context) {
       if (!annualFileId(check.url) || !Object.values(value.fileIds).includes(annualFileId(check.url))) throw Error('Google returned an unexpected file link. Check connections again before retrying a change.');
     }
   }
+  const annualIdentity = value.checks.find(check => check.id === 'annual_identity');
+  if (!annualIdentity) throw Error('Google did not confirm the selected year in this workspace. Check connections again.');
+  if (annualIdentity.status !== 'passed') throw new AnnualWorkspaceMismatch('Google did not confirm the selected year and matching file destinations in this workspace.');
   if (value.ready && value.checks.some(check => check.required !== false && check.status !== 'passed')) throw Error('Google returned conflicting connection results. Check again.');
   keys(value.eventUpdates, ['status','triggerUid','installedAt','lastObservedAt','scope','detail','stopPending']);
   const updates = value.eventUpdates;

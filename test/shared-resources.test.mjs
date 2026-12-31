@@ -13,3 +13,12 @@ test('exact headers, blank physical rows, empty feed valid',()=>{const cols=api.
 test('strict URL schemes, credentials, duplicates, flags, order, roles, years and fields',()=>{for(const patch of [{url:'javascript:alert(1)'},{url:'data:text/html,test'},{url:'file:///tmp/a'},{url:'//example.test'},{url:'https://user:pass@example.test'},{url:''},{roles:'unknown'},{roles:'all,all'},{roles:''},{enabled:''},{enabled:'yes'},{sort_order:''},{sort_order:-1},{sort_order:1.5},{academic_year:'2026-2028'},{resource_id:'Bad ID'},{label:'=formula'},{category:''},{unexpected:1}]) assert.throws(()=>api.validate([record(patch)]),JSON.stringify(patch));assert.throws(()=>api.validate([record(),record()]));assert.equal(api.validate([record({enabled:false,url:''})])[0].enabled,false)});
 test('cache preserves tombstones; malformed, different source and future cache rejected',()=>{const cache={version:1,sourceKey:'a:tab',checkedAt:Date.now()-3600000,records:api.validate([record({enabled:false})])};assert.equal(api.readCache(JSON.stringify(cache),'a:tab').records[0].enabled,false);assert.equal(api.readCache(JSON.stringify(cache),'b:tab'),null);assert.equal(api.readCache('bad','a:tab'),null);assert.equal(api.readCache(JSON.stringify({...cache,checkedAt:Date.now()+10000}),'a:tab'),null);assert.equal(api.readCache(JSON.stringify({...cache,records:[record({url:'javascript:x'})]}),'a:tab'),null)});
 test('a sheet-only link uses its bundled description, and unknown ones a plain fallback',()=>{const rows=api.resolve([],api.validate([record({resource_id:'website-editor'}),record({resource_id:'new-link'})]),'2026-2027',{}, {'website-editor':'Edit pages.'});assert.deepEqual(rows.map(r=>r.description).sort(),['Edit pages.','Shared chapter resource'])});
+
+test('the general handoff page is distinct from a year-specific checklist', () => {
+  const general = record({ resource_id: 'handoff-checklist', label: 'Current handoff checklist' });
+  const lookup = row => resolve([row]).find(item => item.id === general.resource_id);
+  assert.equal(lookup(general).title, 'Handoff instructions');
+  assert.equal(lookup(general).url, general.url);
+  assert.equal(lookup({...general, academic_year:'2026-2027'}).title, general.label);
+  assert.equal(lookup({...general, label:'Officer guide'}).title, 'Officer guide');
+});

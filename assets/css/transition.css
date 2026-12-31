@@ -278,9 +278,11 @@ body[data-theme="dark"] .transition-dialog {
 .transition-status[data-working="true"]::before { content: ""; flex: 0 0 18px; width: 18px; height: 18px; margin-top: 2px; border: 2px solid var(--flow-border); border-top-color: var(--flow-info-fg); border-radius: 50%; animation: transition-working 0.9s linear infinite; }
 @keyframes transition-working { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .transition-status[data-working="true"]::before { animation: none; } }
+.transition-annual-readiness { margin-top: 6px; padding-top: 12px; }
+.transition-annual-readiness > .transition-control-help { margin: 6px 0; }
 .transition-import-help { margin: 14px 0; padding: 12px 14px; border-radius: 10px; background: var(--flow-info-bg); color: var(--flow-info-copy); line-height: 1.5; }
 .transition-import-help p { margin: 6px 0 0; }
-.transition-connection-cards { display: grid; gap: 12px; margin: 16px 0; }
+.transition-connection-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); gap: 12px; margin: 16px 0; }
 .transition-connection-card { min-width: 0; padding-top: 12px; border-top: 1px solid var(--flow-border); }
 .transition-connection-card > h5 { margin: 0 0 6px; font-size: 14px; }
 .transition-connection-card > p { margin: 8px 0; }
@@ -293,6 +295,10 @@ body[data-theme="dark"] .transition-dialog {
 /* Closed help rows retain their tap target without accumulated empty gutters. */
 .transition-tools > summary { display: list-item; align-content: center; margin: 0; }
 .transition-tools[open] > summary { margin-bottom: 10px; }
+#transition-start-continue { white-space: normal; max-width: 100%; }
+.transition-review-files { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr)); gap: 16px; }
+.transition-review-files > div { min-width: 0; }
+.transition-review-files .transition-control-help { margin-top: 6px; overflow-wrap: anywhere; }
 .transition-step2-files { margin-top: 18px; }
 .transition-step2-files h4 { margin-bottom: 8px; }
 .transition-step2-help { margin-top: 16px; }
@@ -355,6 +361,14 @@ body[data-theme="dark"] .transition-dialog {
 .transition-start-here h4 { margin: 0 0 6px; color: var(--flow-text); font-size: 16px; }
 .transition-start-here p { margin: 0 0 8px; color: var(--flow-text); line-height: 1.55; }
 .transition-start-here ul { display: grid; gap: 6px; margin: 0; padding-left: 20px; color: var(--flow-secondary); line-height: 1.5; }
+
+@media (min-width: 1000px) {
+  .transition-setup-choices { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); align-items: start; gap: 28px; margin-top: 10px; }
+  .transition-setup-choices .transition-checklist-options { min-width: 0; margin-top: 4px; }
+  .transition-setup-choices #transition-dialog-description { margin-top: 0; }
+  .transition-setup-choices #transition-run-form > label { min-width: min(100%, 230px); }
+}
+.transition-self-test-scope button { margin-top: 10px; }
 
 /* One card per question: the question, how to check it, and three big answers. */
 .transition-answer-card { margin-top: 14px; padding: 14px 16px; border: 1px solid var(--flow-border); border-radius: 12px; background: var(--flow-surface); }
@@ -431,6 +445,8 @@ body[data-theme="dark"] .transition-dialog {
 .transition-self-test-checks li[data-result="failed"] strong { color: var(--flow-warning-fg); }
 .transition-self-test-record { margin-top: 14px; display: grid; gap: 6px; justify-items: start; }
 .transition-self-test-record small { color: var(--flow-secondary); }
+.transition-self-test-scope { margin-top: 10px; padding: 12px 14px; border-left: 3px solid var(--flow-accent); background: var(--flow-elevated); color: var(--flow-text); }
+.transition-self-test-scope p { margin: 4px 0 0; font-size: 14px; line-height: 1.55; }
 .transition-self-test-next { margin-top: 14px; padding: 12px 14px; border-radius: 10px; background: var(--flow-info-bg); display: grid; gap: 10px; justify-items: start; }
 .transition-self-test-next p { margin: 0; color: var(--flow-info-fg); font-weight: 600; }
 .transition-self-test-recheck { margin: 12px 0 0; padding: 10px 12px; border-radius: 10px; background: var(--flow-warning-bg); color: var(--flow-warning-fg); line-height: 1.5; }

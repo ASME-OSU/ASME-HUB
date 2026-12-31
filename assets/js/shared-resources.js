@@ -50,9 +50,12 @@
     for (const [id, row] of effective) {
       if (!row.enabled) { merged.delete(id); continue; }
       const fallback = merged.get(id) || {};
-      merged.set(id, { ...fallback, id, title: row.label, label: `Open ${row.label}`, url: row.url,
+      // The original shared link points to instructions. Keep year-specific titles intact.
+      const title = id === "handoff-checklist" && !row.academic_year && row.label === "Current handoff checklist"
+        ? "Handoff instructions" : row.label;
+      merged.set(id, { ...fallback, id, title, label: `Open ${title}`, url: row.url,
         category: row.category, roles: row.roles.split(","), order: row.sort_order,
-        description: fallback.description || descriptions[id] || "Shared chapter resource", quickAction: fallback.quickAction ? { ...fallback.quickAction, label: row.label } : undefined });
+        description: fallback.description || descriptions[id] || "Shared chapter resource", quickAction: fallback.quickAction ? { ...fallback.quickAction, label: title } : undefined });
     }
     return [...merged.values()].map(item => {
       if (!item.settingKey) return item;

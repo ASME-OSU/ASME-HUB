@@ -6,7 +6,7 @@ import * as state from "../assets/js/transition-state.js";
 import * as definitions from "../assets/js/transition-steps.js";
 import * as links from "../assets/js/annual-link-draft.js";
 import * as backups from "../assets/js/transition-backups.js";
-import {validateAnnualReadiness, validAnnualRunKey, annualEventControlsUrl} from "../assets/js/annual-readiness.js";
+import * as readiness from "../assets/js/annual-readiness.js";
 import "../assets/js/shared-resources.js";
 const html = readFileSync(new URL("../index.html", import.meta.url), "utf8");
 const source = readFileSync(new URL("../assets/js/transition.js", import.meta.url), "utf8").replace(/^import .*;\n/gm, "");
@@ -54,7 +54,7 @@ function browser(existing = new Map(), resourceSnapshot = [], failSelection = fa
   const document = { getElementById: $, createElement: tag => new Element(tag), createElementNS: (_ns, tag) => new Element(tag), activeElement: null, body: new Element(), addEventListener(name, callback) { documentListeners.set(name, callback); }, dispatchEvent(event) { dispatched.push(event); documentListeners.get(event.type)?.(event); } };
   const window = { ASME_SHARED_RESOURCES: globalThis.ASME_SHARED_RESOURCES, ASME_TRANSITION_RESOURCE_SNAPSHOT: !Array.isArray(resourceSnapshot) ? resourceSnapshot : null, location: {hash:""}, ASME_TRANSITION_RESOURCES: Array.isArray(resourceSnapshot) ? resourceSnapshot : resourceSnapshot.resources, ASME_HUB_CONFIG: { currentAcademicYear: "2026-2027" }, addEventListener(name, callback) { windowListeners.set(name, callback); }, print() {} };
   if (setupClient) window.ASME_HUB_CONFIG.annualProvisioner = { api: { clientId: "fixture", deploymentId: "fixture", scopes: [] } };
-  const context = { ...state, ...definitions, ...links, ...backups, TextEncoder, validateAnnualReadiness, validAnnualRunKey, annualEventControlsUrl, runEmbeddedAnnualAction: options => faults.runEmbeddedAnnualAction ? faults.runEmbeddedAnnualAction(options) : Promise.reject(Error("Embedded bridge was not stubbed")), openPracticeSelfTest: options => faults.openPracticeSelfTest ? faults.openPracticeSelfTest(options) : (() => { throw Error("The automatic check runs on the live Officer Hub."); })(), createAnnualSetupClient: () => setupClient, document, window, localStorage, Option: function(text, value) { const node = new Element("option"); node.textContent = text; node.value = value; return node; }, Date, URL, Blob, setTimeout: faults.setTimeout || (() => {}), clearTimeout: faults.clearTimeout || (() => {}), setInterval: faults.setInterval || (() => 0), clearInterval: faults.clearInterval || (() => {}), CustomEvent: function(type, options) { this.type=type; this.detail=options?.detail; } };
+  const context = { ...state, ...definitions, ...links, ...backups, TextEncoder, ...readiness, runEmbeddedAnnualAction: options => faults.runEmbeddedAnnualAction ? faults.runEmbeddedAnnualAction(options) : Promise.reject(Error("Embedded bridge was not stubbed")), openPracticeSelfTest: options => faults.openPracticeSelfTest ? faults.openPracticeSelfTest(options) : (() => { throw Error("The automatic check runs on the live Officer Hub."); })(), createAnnualSetupClient: () => setupClient, document, window, localStorage, Option: function(text, value) { const node = new Element("option"); node.textContent = text; node.value = value; return node; }, Date, URL, Blob, setTimeout: faults.setTimeout || (() => {}), clearTimeout: faults.clearTimeout || (() => {}), setInterval: faults.setInterval || (() => 0), clearInterval: faults.clearInterval || (() => {}), CustomEvent: function(type, options) { this.type=type; this.detail=options?.detail; } };
   vm.runInNewContext(source, context, { filename: "transition.js" });
   const control = id => $("transition-steps").querySelector(`[data-transition-control="${id}"]`);
   const go = async id => { $("transition-step-picker").value = id; await $("transition-step-picker").emit("change"); };
@@ -575,6 +575,21 @@ test('changing typed year lists its saved checklists and Continue loads them wit
  ui.$('transition-year').value='2027';await ui.$('transition-run-continue').click();assert.equal(ui.$('transition-run').value,a.run.id);assert.equal(existing.size,count);
 });
 
+test("typing a year then changing purpose never restores a different year",async()=>{
+ const ui=browser();await ui.go("T01");
+ const year=ui.$("transition-year"),mode=ui.$("transition-run-mode");
+ year.value="2032";await year.emit("input");
+ assert.equal(ui.$("transition-guide-year").textContent,"2032–2033");
+ mode.value="rehearsal";await mode.emit("change");
+ year.value="2027";mode.value="production";await mode.emit("change");
+ assert.equal(year.value,"2027");
+ assert.equal(ui.$("transition-start-continue").textContent,"Check access for 2027–2028 · Real handoff");
+ year.value="2098";await year.emit("input");await mode.emit("change");
+ assert.equal(year.value,"2098");
+ assert.match(ui.$("transition-start-context").textContent,/reserved/);
+ assert.equal(ui.$("transition-run").value,"");
+});
+
 test('choose Practice before changing the year preserves the intended new-checklist purpose',async()=>{
  const ui=browser();await ui.go('T01');ui.$('transition-run-mode').value='rehearsal';ui.$('transition-year').value='2028';await ui.$('transition-year').emit('change');
  assert.equal(ui.$('transition-run-mode').value,'rehearsal');await startRun(ui);
@@ -756,7 +771,7 @@ test('slow create notice keeps controls locked until success without retrying or
  assert.equal(setupButton(ui,'Create or reopen this year’s files').disabled,true);
  await runSetup(ui);assert.equal(fixture.calls.filter(c=>c.name==='runAnnualSetup').length,1);
  pending.resolve(fixture.result);await running;
- assert.equal(timers.pending.size,0);assert.match(connectedPanel(ui).textContent,/Files ready/);assert.deepEqual(ui.saved().checks,{});
+ assert.equal(timers.pending.size,0);assert.match(connectedPanel(ui).textContent,/links are saved on this device/);assert.deepEqual(ui.saved().checks,{});
  const completed=connectedPanel(ui).textContent;stale();assert.equal(connectedPanel(ui).textContent,completed);
 });
 
@@ -949,7 +964,7 @@ test('short action copy supports every mode without replacing detailed instructi
 
 test("Step 1 starts with only setup choices and reveals access after Start", async () => {
  const ui=browser();await ui.go("T01");
- assert.equal(ui.$("transition-start-continue").textContent,"Continue to access check");
+ assert.equal(ui.$("transition-start-continue").textContent,"Check access for 2027–2028 · Real handoff");
  assert.equal(ui.$("transition-run").children.length,0);
  assert.equal(ui.$("transition-other-progress").hidden,true);
  assert.equal(ui.$("transition-setup-fields").hidden,false);
@@ -992,7 +1007,7 @@ test("primary Continue resumes the same attempt with notes and private links wit
  const privateKey=links.annualLinkStorageKey(before.year)+":"+before.run.id;
  ui.existing.set(privateKey,JSON.stringify({...mockHandoff(),mock:undefined}));
  await ui.$("transition-edit-setup").click();
- assert.equal(ui.$("transition-start-continue").textContent,"Continue to access check");
+ assert.equal(ui.$("transition-start-continue").textContent,"Check access for 2027–2028 · Real handoff");
  await ui.$("transition-run-form").emit("submit");
  assert.equal(ui.saved().run.id,before.run.id);assert.equal(ui.saved().notes.V20,before.notes.V20);
  assert.equal(ui.existing.get(state.storageKey(before.year,before.run.id)),raw);
@@ -1003,10 +1018,10 @@ test("primary Continue resumes the same attempt with notes and private links wit
 test("year and purpose select matching progress and never relabel another attempt", async () => {
  const ui=browser();await ui.$("transition-run-form").emit("submit");const real=ui.saved();
  ui.$("transition-run-mode").value="rehearsal";await ui.$("transition-run-mode").emit("change");
- assert.equal(ui.$("transition-start-continue").textContent,"Continue to access check");
+ assert.equal(ui.$("transition-start-continue").textContent,"Check access for 2027–2028 · Practice");
  await ui.$("transition-run-form").emit("submit");const practice=ui.saved();assert.notEqual(practice.run.id,real.run.id);
  ui.$("transition-run-mode").value="production";await ui.$("transition-run-mode").emit("change");
- assert.equal(ui.$("transition-start-continue").textContent,"Continue to access check");
+ assert.equal(ui.$("transition-start-continue").textContent,"Check access for 2027–2028 · Real handoff");
  await ui.$("transition-run-form").emit("submit");assert.equal(ui.saved().run.id,real.run.id);
  assert.equal(JSON.parse(ui.existing.get(state.storageKey(practice.year,practice.run.id))).run.mode,"rehearsal");
 });
@@ -1022,7 +1037,7 @@ test("separate attempts require the explicit action and last selected matching a
 
 test("automatic matching ignores unreadable progress and preserves its bytes", async () => {
  const key=state.storageKey("2027-2028","broken"),raw='{broken';
- const ui=browser(new Map([[key,raw]]));assert.equal(ui.$("transition-start-continue").textContent,"Continue to access check");
+ const ui=browser(new Map([[key,raw]]));assert.equal(ui.$("transition-start-continue").textContent,"Check access for 2027–2028 · Real handoff");
  await ui.$("transition-run-form").emit("submit");assert.equal(ui.existing.get(key),raw);assert.notEqual(ui.saved().run.id,"broken");
 });
 
@@ -1200,18 +1215,35 @@ const switchBox=(ui,id)=>ui.$("transition-steps").find(n=>n.dataset.switchStep==
 async function tickSwitchOn(ui){for(const {id} of definitions.TRANSITION_SWITCH_STEPS){const box=switchBox(ui,id);box.checked=true;await box.emit("change");}}
 
 test("switch-on steps follow the launch order, wait for every answer and survive reopening",async()=>{
- assert.deepEqual(definitions.TRANSITION_SWITCH_STEPS.map(item=>item.id),["new-year","old-year","share-points","share-budget","hub","points","check","check-in"]);
+ assert.deepEqual(definitions.TRANSITION_SWITCH_STEPS.map(item=>item.id),["new-year","old-year","share-points","share-budget","hub","points","check","history","check-in"]);
  const pending=completedReviews("production");delete pending.checks.V14;const early=readyBrowser(pending);await early.go("T05");
  assert.equal(switchBox(early,"new-year").disabled,true);
  const ui=readyBrowser(completedReviews("production"));await ui.go("T05");
  const text=ui.$("transition-steps").textContent;assert.match(text,/set is_current to FALSE on the 2026–2027 row/);assert.match(text,/find the 2027–2028 row/);
  assert.match(text,/Share the 2027–2028 Points Export[^]*Anyone with the link and Viewer/);assert.match(text,/exports back to Restricted/);
+ assert.match(text,/choose 2026–2027 under Academic year/);
+ assert.match(text,/Review period[^]*Switch back to 2027–2028/);
  const box=switchBox(ui,"new-year");assert.equal(box.disabled,false);box.checked=true;await box.emit("change");
- assert.match(ui.$("transition-steps").textContent,/7 switch-on steps left/);
+ assert.match(ui.$("transition-steps").textContent,/8 switch-on steps left/);
  const again=browser(ui.existing);await again.go("T05");assert.equal(switchBox(again,"new-year").checked,true);assert.equal(switchBox(again,"points").checked,false);
  await again.choose("T05","complete");assert.notEqual(again.saved().steps.T05,"complete");
  assert.equal([...ui.existing.keys()].filter(key=>key.endsWith(":switch-on")).length,1);
  const practice=readyBrowser(completedReviews("rehearsal"));await practice.go("T05");assert.equal(switchBox(practice,"new-year"),null);
+});
+
+test("old switch-on ticks cannot stand in for checking history",async()=>{
+ const value=completedReviews("production");
+ const key=state.storageKey(value.year,value.run.id);
+ const ticks=definitions.TRANSITION_SWITCH_STEPS.map(item=>item.id).filter(id=>id!=="history");
+ const saved=new Map([[key,JSON.stringify(value)],[key+":switch-on",JSON.stringify(ticks)]]);
+ const ui=browser(saved);await ui.go("T05");
+ assert.equal(finishAction(ui).disabled,true);
+ assert.match(ui.$("transition-steps").textContent,/1 switch-on step left/);
+ value.steps.T05="complete";saved.set(key,JSON.stringify(value));
+ const restored=browser(saved);await restored.go("T05");
+ assert.equal(restored.saved().steps.T05,"complete");
+ assert.equal(switchBox(restored,"history").checked,false);
+ assert.match(restored.$("transition-steps").textContent,/no separate record on this device/);
 });
 
 test("a new guide asks for Practice or Real handoff before anything is started",async()=>{
@@ -1558,6 +1590,26 @@ for(const mode of ['production','rehearsal']) test('Guide 13 '+mode+' view prese
 
 
 const eventLink=ui=>readinessPanel(ui).find(n=>n.tagName==='a'&&n.dataset.eventControls==='true');
+test("a known workspace mismatch blocks launch even when earlier reviews are saved",async()=>{
+ const fixture=managedFixture(),first=browser(new Map(),[],false,fixture.client);
+ await readyManaged(first);
+ const value={...completedReviews("production"),run:first.saved().run};
+ first.existing.set(state.storageKey(value.year,value.run.id),JSON.stringify(value));
+ const ui=browser(first.existing,[],false,fixture.client);
+ await ui.go("T02");
+ await readinessButton(ui,"Sign in with chapter Google account").click();
+ fixture.action=()=>({...fixture.report(),year:"2036-2037"});
+ await readinessButton(ui,"Check connections").click();
+ await ui.go("T05");
+ assert.equal(ui.saved().steps.T02,"complete");
+ assert.match(ui.$("transition-steps").textContent,/Verify the saved files before launch/);
+ assert.equal(switchBox(ui,"history").disabled,true);
+ assert.equal(finishAction(ui).disabled,true);
+ await ui.go("T02");fixture.action=()=>fixture.report();
+ await readinessButton(ui,"Check connections").click();
+ await ui.go("T05");assert.equal(switchBox(ui,"history").disabled,false);
+});
+
 test('Hub exposes an in-place connection button only after a verified bound report',async()=>{
  const fixture=managedFixture(),ui=browser(new Map(),[],false,fixture.client);await readyManaged(ui);assert.equal(eventLink(ui),null);
  await readinessButton(ui,'Check connections').click();const url=new URL(eventLink(ui).href);
@@ -1686,7 +1738,7 @@ test('three connection actions are visible before checks without claiming a relo
  const fixture=managedFixture(),ui=browser(new Map(),[],false,fixture.client);await readyManaged(ui);
  for(const key of ['pointsExport','budgetExport','eventUpdates'])assert.equal(connectionState(ui,key),'unchecked');
  assert.match(connectionCard(ui,'eventUpdates').textContent,/Required once for each new year.*Not checked yet.*Check connections/s);
- assert.equal(eventLink(ui),null);assert.equal(readinessButton(ui,'Connect automatic event updates').disabled,true);assert.match(readinessPanel(ui).textContent,/Click a cell showing #REF!.*click Allow access/s);
+ assert.equal(eventLink(ui),null);assert.equal(readinessButton(ui,'Connect automatic event updates').disabled,true);assert.match(readinessPanel(ui).textContent,/click a cell showing #REF!.*click Allow access/is);
 });
 test('connection badges reflect matching outputs, suppress old green summaries while pending and clear after error',async()=>{
  const fixture=managedFixture(),ui=browser(new Map(),[],false,fixture.client);await readyManaged(ui);
@@ -2009,6 +2061,13 @@ test("Practice Step 3 records only its watched run, shows all checks and starts 
 
  const summary = ui.panel().querySelector(".transition-self-test-summary");
  assert.match(summary.textContent, /^Last automatic check: passed, 15 of 15 checks passed · .* · took 13 min 55 s$/);
+ const panelText = ui.panel().textContent;
+ assert.match(panelText, /temporary files[^]*didn’t verify the 2027–2028 exports/);
+ assert.ok(panelText.indexOf("Allow access") < panelText.indexOf("✓ Passed"));
+ assert.match(panelText, /Find this year’s files in Step 2/);
+ assert.match(panelText, /Temporary file connections/);
+ assert.doesNotMatch(panelText, /Annual connections are ready/);
+ assert.ok(panelText.indexOf("Recorded in the checklist.") < panelText.indexOf("✓ Passed"));
  const results = ui.panel().querySelector("ul").children;
  assert.equal(results.length, 15);
  assert.ok(results.every(item => item.dataset.result === "passed"));
@@ -2115,4 +2174,88 @@ test("Check again is explained in the panel, and only questions marked before th
  assert.equal(reopened.saved().checks.V26, "passed");
  assert.equal(reopened.saved().checks.V04, "needs_recheck", "marked after the run started, so it stays");
  assert.equal(reopened.saved().checks.V03, "passed");
+});
+
+test('a saved Practice checklist with a stale Control Center cannot confirm files or enable event updates', async () => {
+ const fixture = managedFixture();
+ fixture.config.workspaceMode = 'rehearsal';
+ fixture.result.hubHandoff = JSON.stringify(mockHandoff());
+ const ui = browser(new Map(), [], false, fixture.client);
+ ui.$('transition-run-mode').value = 'rehearsal'; await startRun(ui);
+ await readyManaged(ui);
+ await ui.choose('V21', 'passed');
+ await ui.reason('V21', 'Earlier check was recorded in the chapter profile.');
+ const before = ui.saved();
+ await readinessButton(ui, 'Check connections').click();
+ assert.match(readinessPanel(ui).textContent, /different workspace.*Reopen setup/s);
+ assert.equal(fixture.calls.some(call => call.name === 'checkAnnualReadiness'), false);
+ assert.equal(readinessButton(ui, 'Connect automatic event updates').disabled, true);
+ assert.equal(eventLink(ui), null);
+ const reloaded = browser(new Map(ui.existing), [], false, fixture.client); await reloaded.go('T02');
+ assert.match(readinessPanel(reloaded).textContent, /different workspace.*Reopen setup/s);
+ assert.equal(reloaded.$('transition-steps').find(node => node.dataset.reviewConfirmation === 'V01').disabled, true);
+ await reloaded.choose('V01', 'passed');
+ assert.deepEqual(reloaded.saved(), before);
+ await reloaded.$('transition-reset').click(); await reloaded.$('transition-reset-confirm').click();
+ await reloaded.go('T02');
+ assert.notEqual(reloaded.saved().run.id, before.run.id);
+ assert.doesNotMatch(readinessPanel(reloaded).textContent, /different workspace.*Reopen setup/s);
+});
+
+test('a missing annual registry blocks the file review until a matching Google report is received', async () => {
+ const fixture = managedFixture(), first = browser(new Map(), [], false, fixture.client);
+ await readyManaged(first);
+ for (const id of ['V01', 'V02', 'V07', 'V21']) await first.choose(id, 'passed');
+ const runKey = fixture.config.runKey;
+ fixture.config.runKey = '';
+ const ui = browser(new Map(first.existing), [], false, fixture.client); await ui.go('T02');
+ const finish = () => ui.$('transition-steps').find(node => node.className.includes('transition-finish-step'));
+ const signIn = readinessButton(ui, 'Sign in with chapter Google account');
+ const panel = readinessPanel(ui);
+ const descendants = element => element.children.flatMap(child => [child, ...descendants(child)]);
+ const order = descendants(panel);
+ assert.ok(order.indexOf(signIn) < order.indexOf(panel.querySelector('.transition-import-help')));
+ assert.ok(order.indexOf(readinessButton(ui, 'Check connections')) < order.indexOf(connectionCard(ui, 'eventUpdates')));
+ await signIn.click();
+ assert.match(readinessPanel(ui).textContent, /couldn’t find a completed 2027–2028 run/);
+ assert.equal(finish().disabled, true);
+ await ui.choose('T02', 'complete');
+ assert.deepEqual(ui.saved(), first.saved());
+ fixture.config.runKey = runKey;
+ await readinessButton(ui, 'Sign in again').click();
+ assert.equal(finish().disabled, true);
+ await readinessButton(ui, 'Check connections').click();
+ assert.match(readinessPanel(ui).textContent, /Google found 2027–2028.*matched its saved file destinations/);
+ assert.equal(finish().disabled, false);
+});
+
+test('the connected check rejects a missing Practice row even when the reported registry and workbook IDs match', async () => {
+ const fixture = managedFixture();
+ fixture.config.workspaceMode = 'rehearsal';
+ fixture.config.fileIds = fixture.report().fileIds;
+ const handoff = mockHandoff();
+ handoff.mock.controlCenterUrl = `https://docs.google.com/spreadsheets/d/${fixture.config.controlCenterId}/edit`;
+ fixture.result.hubHandoff = JSON.stringify(handoff);
+ fixture.result.fileIds = fixture.config.fileIds;
+ fixture.action = () => { throw Error('Readiness setup requires this run’s unchanged inactive, noncurrent annual row. Review the settings sheet; no flags were changed.'); };
+ const ui = browser(new Map(), [], false, fixture.client);
+ ui.$('transition-run-mode').value = 'rehearsal'; await startRun(ui); await readyManaged(ui);
+ await readinessButton(ui, 'Check connections').click();
+ assert.match(readinessPanel(ui).textContent, /couldn’t verify 2027–2028 and its saved files/);
+ assert.equal(eventLink(ui), null);
+ assert.equal(readinessButton(ui, 'Connect automatic event updates').disabled, true);
+ assert.equal(ui.$('transition-steps').find(node => node.dataset.reviewConfirmation === 'V01').disabled, true);
+});
+
+test('an unavailable connection check leaves the manual file review open without enabling event controls', async () => {
+ const fixture = managedFixture(), ui = browser(new Map(), [], false, fixture.client);
+ fixture.action = () => { throw Error('Annual Setup could not be reached.'); };
+ await readyManaged(ui);
+ await readinessButton(ui, 'Check connections').click();
+ assert.match(readinessPanel(ui).textContent, /Annual Setup could not be reached/);
+ assert.doesNotMatch(readinessPanel(ui).textContent, /Google found/);
+ assert.equal(eventLink(ui), null);
+ assert.equal(readinessButton(ui, 'Connect automatic event updates').disabled, true);
+ await ui.choose('V01', 'passed');
+ assert.equal(ui.saved().checks.V01, 'passed');
 });

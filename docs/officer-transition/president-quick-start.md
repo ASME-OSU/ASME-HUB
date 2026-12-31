@@ -6,19 +6,22 @@ Use the Hub to get next year’s files ready and hand them to new officers. It w
 
 Use a laptop. Ask the outgoing President for the Hub password and handoff folder. Use Chrome’s **ASME** profile. Sign in only as [asmeohiostate@gmail.com](mailto:asmeohiostate@gmail.com). Try **Practice** first. [Open the Officer Hub](https://asme-osu.github.io/ASME-HUB/)
 
-In Step 3, choose **Run the automatic check**. It tests check-ins, the response tab, points, connections, auto-close and the sample budget in about 20 minutes, then shows every result in the Hub. Use Chrome’s ASME profile.
+In Step 3, choose **Run the automatic check**. It tests check-ins, the response tab, points, connections, auto-close and the sample budget in about 20 minutes, then shows every result in the Hub. This result applies to temporary files. In your own Practice copies, verify the exports, check access and try an event rename. Different Chrome profiles have separate progress.
 
 ## 1. Choose your year
 
-Choose **Transition to New Year → Open transition guide**. Below **Start here**, enter **2027** for **2027–2028**. Pick **Practice** or **Real handoff** (neither is chosen for you), then **Continue to access check**. Open your folder in Google Drive (for Practice, search for **Practice workspace**). Tick the access box and choose **Continue to file setup**. Step 2 opens. Ask for help if access fails.
+Choose **Transition to New Year → Open transition guide**. In **Which year are you preparing?**, enter **2027** for **2027–2028**. Pick **Practice** or **Real handoff** (check the purpose if resuming), then **Check access**. Open your folder in Google Drive (for Practice, search for **Practice workspace**). Tick the access box and choose **Continue to file setup**. Step 2 opens. Ask for help if access fails.
 
-![Step 1 shows the year, purpose and Continue to access check button.](screenshots/president-quick-start/step-1.png)
+![Step 1 shows the year, purpose and Check access button.](screenshots/president-quick-start/step-1.png)
 
 ## 2. Set up this year’s files
 
-Choose **Sign in with chapter Google account**. If Google says it hasn’t verified the app, check the account and choose **Continue**. Then choose **Select all** and **Continue**. Check the member goal. Choose **Create or reopen this year’s files**. Under **Open files for review**, check the year on each file. Choose **Check connections**. If offered, choose **Allow access** in each export and **Connect automatic event updates** in the Hub. Check again for **✓ Connections checked**. Tick what you checked, then **Save and continue**. Still stuck? Open **Help and recovery**.
+1. Choose **Sign in with chapter Google account**. Confirm you’re using the ASME profile and the chapter account. If the files already appear, go straight to **Check connections**. For a new setup, confirm the member goal and choose **Create or reopen this year’s files**.
+2. Choose **Check connections** before approving imports. If the year or links differ, stop. Ask the President to confirm the workspace, then use **Help and recovery → Reopen setup** for the same year and purpose.
+3. Confirm each export’s source, choose **Allow access** if prompted and compare the totals. Under **Open files for review**, follow the tab names beside the links.
+4. Choose **Connect automatic event updates** when prompted. Check again for **✓ Connections checked**. Tick what you checked, then **Save and continue**.
 
-![Step 2 shows the Practice file setup.](screenshots/president-quick-start/step-2.png)
+![Step 2 shows how to verify saved Practice files and open both exports.](screenshots/president-quick-start/step-2.png)
 
 ## 3. Check attendance and money
 
@@ -50,7 +53,7 @@ After the green tick from **Check connections** in Step 2, choose **Turn on auto
 
 **Auto-close past events** means: every night around 2 a.m. Eastern, Google closes check-in for any event whose date has passed and refreshes the check-in form’s event list. It never changes points or opens new events. You can turn it off from the same card.
 
-## Your answers are safe
+## Find your saved answers
 
 Answers save on your laptop. Sign in under **Google backups**. Look for **Backed up to Google**. On another laptop, pick the same year and purpose, then **Restore from Google**. **Start fresh checklist** keeps **Earlier attempts**.
 
@@ -65,6 +68,7 @@ Answers save on your laptop. Sign in under **Google backups**. Look for **Backed
 
 - Agree when to switch and who can undo it.
 - In Step 5, follow **Switch on the new year** from top to bottom. It makes the new year current, shares the two export files so the Hub and website can read them, sets points live and opens check-in last.
+- Before opening check-in, choose last year under **Academic year**. In **Chapter pulse → Review period**, check a known month. Confirm the old Points Master and Budget Tracker. Return to the new year and check its totals and links.
 - Tick each item as you go. Your ticks stay on that laptop.
 - If something looks wrong, keep check-in closed and open **If something looks wrong** in the same step.
 

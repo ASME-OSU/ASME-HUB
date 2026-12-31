@@ -13,13 +13,13 @@ export const TRANSITION_STEPS = [
     "quickStart": "Start this Practice checklist, then sign in with the chapter account and confirm the private Practice workspace.",
     "productionQuickStart": "Start this Real handoff checklist, then use the chapter account and officer workspace.",
     "instructions": [
-      "Choose your year and Practice, then Continue to access check. Confirm the chapter account and private Practice folder, then Continue to file setup. Help, notes and saved progress contains other saved attempts. Practice keeps your results separate from the real handoff.",
+      "Choose your year and Practice, then Check access. Confirm the chapter account and private Practice folder, then Continue to file setup. Help, notes and saved progress contains other saved attempts. Practice keeps your results separate from the real handoff.",
       "Use the chapter account and separate private Practice folder and copied Control Center shown for this workspace. Record who is running Practice and where its backups will be kept.",
       "Open the approved private workspace with that account. Missing workspace approval or permission stays Blocked; give the President the URL and access problem.",
       "Annual Setup access is checked in Step 2, where its link and account warning appear. Step 2 creates or reopens the practice files; Step 3 checks that the saved links open with the chapter account."
     ],
     "productionInstructions": [
-      "Choose your year and Real handoff, then Continue to access check. Confirm the chapter account and officer folder, then Continue to file setup. Help, notes and saved progress contains other saved attempts.",
+      "Choose your year and Real handoff, then Check access. Confirm the chapter account and officer folder, then Continue to file setup. Help, notes and saved progress contains other saved attempts.",
       "Use asmeohiostate@gmail.com for the chapter-owned Google files and your approved OSU login for Microsoft/shared university resources where needed. Keep the handoff responsibilities and backup locations in the private checklist. Check routine access by signing in with that account and opening the required links.",
       "Open the shared officer workspace using the approved account. Missing workspace approval or permission stays Blocked; give the President the URL and access problem. Annual Setup access is checked in Step 2, where its link and account warning appear.",
       "Step 2 creates or reopens the annual files; Step 3 checks access to them. Keep outgoing officers’ access until the incoming team accepts the handoff."
@@ -567,7 +567,7 @@ export const TRANSITION_OFFICER_QUESTIONS = {
 // A string applies to both modes; {production, rehearsal} gives a mode-specific hint.
 export const TRANSITION_HOW_TO_CHECK = {
   V20: "Sign in as asmeohiostate@gmail.com and open the officer folder. If anything won’t open, choose Need help and note which link.",
-  V21: "Open each file from “Open files for review”. The year in each file’s name and Config tab should be this year, not last year.",
+  V21: "Use “Open files for review” above. Check the year in Points Master → Config and both dates in Budget Tracker → Setup & Lists.",
   V01: {
     production: "Open the Points Master and Budget Tracker. Look for leftover rows from last year or test entries, then open both Export files and check no cell shows #REF! or an error.",
     rehearsal: "Open the copied Points Master and Budget Tracker. They should have no member or transaction rows yet, and both Export files should load without #REF! errors."
@@ -608,7 +608,7 @@ export const TRANSITION_HOW_TO_CHECK = {
   V12: "Ask the Treasurer for this year’s approved funding and note who approved it and when.",
   V13: "Compare the Budget Tracker’s balance with the latest bank statement. Note any difference.",
   V25: "In Newsletter Builder → Plan → Calendar → More filters & tools, choose “Load fictional Fall/Spring”. Choose “Import Event” on one and preview it on phone and computer. Then choose “Remove fictional events” and “Upcoming”; the real events should come back. In Write → Events, remove the one you imported. Then open the public calendar and check it shows real chapter events.",
-  V08: "Pick two or three upcoming events. Refresh the Hub, the public website calendar and the newsletter, then compare each event’s name, description, date, time and location.",
+  V08: "Compare the title, date, time and location of two upcoming events in the Hub, public calendar and newsletter. Compare descriptions in Google Calendar and the newsletter before importing.",
   V14: "Have a new officer sign in to each account below on their own device. Don’t write passwords or codes in the Hub.",
   V09: "Open the public website pages and their links on a phone and a computer. Everything should load and look right.",
   V15: "Check the newsletter’s subject, sender, footer address and links are approved before anything is sent.",
@@ -653,12 +653,13 @@ export const TRANSITION_ACCOUNTS = [
 // {year} and {previous} are filled in from the checklist’s own year.
 export const TRANSITION_SWITCH_STEPS = [
   { id: "new-year", text: "Make {year} current. In the Control Center’s Hub_Settings_Public tab, find the {year} row (it may be far down, below blank rows) and set is_active and is_current to TRUE.", link: "controlCenterUrl", label: "Open Control Center" },
-  { id: "old-year", text: "In the same tab, set is_current to FALSE on the {previous} row. Keep the row and leave its is_active alone." },
+  { id: "old-year", text: "In the same tab, set is_current to FALSE on the {previous} row. Keep is_active TRUE so officers can still select {previous}." },
   { id: "share-points", text: "Share the {year} Points Export so the Hub and website can read it: choose Share, then under General access choose Anyone with the link and Viewer. Share only the export. Keep the Points Master private.", link: "pointsExport", label: "Open Points Export" },
   { id: "share-budget", text: "Share the {year} Budget Export the same way: Anyone with the link, Viewer. Keep the Budget Tracker private.", link: "budgetExport", label: "Open Budget Export" },
   { id: "hub", text: "Reload the Hub in a new window and check it opens on {year}. Budget totals should appear. Attendance waits for the next step, and upcoming events can take an hour or two." },
   { id: "points", text: "In the Points Master’s Config tab, set cell B5 to LIVE.", link: "pointsMaster", label: "Open Points Master" },
   { id: "check", text: "Check that the Hub, website, check-in form and newsletter show {year}. The website updates about once an hour." },
+  { id: "history", text: "In the Hub, choose {previous} under Academic year. In Chapter pulse → Review period, select a month with known check-ins. Verify the totals, Points Master and Budget Tracker for {previous}. Switch back to {year} and check its totals and links again." },
   { id: "check-in", text: "Last, turn on Accepting responses in the attendance form, then open the check-in link to confirm it works.", link: "attendanceFormEditor", label: "Open attendance form editor" }
 ];
 export const TRANSITION_SWITCH_UNDO = "To undo: turn off Accepting responses and set Points Config B5 back to TESTING. Then set {year} is_active and is_current to FALSE, and {previous} is_current to TRUE. Set both {year} exports back to Restricted under Share. Don’t delete any files, rows or responses.";

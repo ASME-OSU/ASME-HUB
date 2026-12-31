@@ -1,10 +1,10 @@
-import { TRANSITION_OFFICER_COPY, TRANSITION_OFFICER_QUESTIONS, TRANSITION_HOW_TO_CHECK, TRANSITION_CHECKS, TRANSITION_CHECK_OWNERS, TRANSITION_ACCOUNTS, TRANSITION_SWITCH_STEPS, TRANSITION_SWITCH_UNDO, TRANSITION_STEPS, TRANSITION_TEST_CASES, TRANSITION_TEST_IDENTITIES } from "./transition-steps.js?v=20261224share";
+import { TRANSITION_OFFICER_COPY, TRANSITION_OFFICER_QUESTIONS, TRANSITION_HOW_TO_CHECK, TRANSITION_CHECKS, TRANSITION_CHECK_OWNERS, TRANSITION_ACCOUNTS, TRANSITION_SWITCH_STEPS, TRANSITION_SWITCH_UNDO, TRANSITION_STEPS, TRANSITION_TEST_CASES, TRANSITION_TEST_IDENTITIES } from "./transition-steps.js?v=20261230handoff";
 import { RESERVED_TRANSITION_START_YEAR, MAX_TRANSITION_PROGRESS_BYTES, checkApplies, createTransitionRun, progressSummary, launchEligibility, parseProgress, TRANSITION_LEGACY_STORAGE_PREFIX, emptyProgress, exportProgress, importProgress, migrateProgress, reconcileProgress, storageKey, transitionYear, transitionYearChoices, TRANSITION_STORAGE_PREFIX, TRANSITION_PREVIOUS_GUIDE_VERSIONS, validTransitionYear, TRANSITION_CHECK_STATUSES, TRANSITION_STATUSES } from "./transition-state.js?v=20261224share";
 import { ANNUAL_HANDOFF_TYPE, PRIVATE_RECORD_FIELDS, ANNUAL_LINK_FIELDS, MOCK_ANNUAL_FIELDS, annualLinkStorageKey, importAnnualLinkDraft, validateAnnualLinkDraft, reopenAnnualChecks, reviewAnnualLinkImport } from "./annual-link-draft.js?v=20261224share";
 
-import { validateAnnualReadiness, validAnnualRunKey, annualEventControlsUrl } from "./annual-readiness.js?v=20261202a1";
+import { AnnualWorkspaceMismatch, validateAnnualWorkspaceFiles, validateAnnualReadiness, validAnnualRunKey, annualEventControlsUrl } from "./annual-readiness.js?v=20261230handoff";
 
-import { runEmbeddedAnnualAction, openPracticeSelfTest, validatePracticeRemoval } from "./annual-controls-bridge.js?v=20261224remove";
+import { runEmbeddedAnnualAction, openPracticeSelfTest, validatePracticeRemoval } from "./annual-controls-bridge.js?v=20261230handoff";
 
 import { createAnnualSetupClient } from "./annual-setup-api.js?v=20261224share";
 
@@ -169,6 +169,7 @@ if (section) {
   let observedLegacyAnnualRaw = null;
   let corruptAnnualRaw = null;
   let savedAnnualLinks = {};
+  const workspaceLinkFields = ["pointsMaster", "attendanceFormEditor", "pointsExport", "budgetTracker", "budgetExport", "controlCenterUrl"];
   const annualDrafts = new Map();
   let observedAnnualFields = "";
   const annualTools = node("details", "transition-tools");
@@ -342,6 +343,7 @@ if (section) {
     if (corruptAnnualRaw !== null) localStorage.setItem(`${annualRunKey()}:corrupt-backup-${Date.now()}`, corruptAnnualRaw);
     const savedRaw = JSON.stringify(draft);
     localStorage.setItem(annualRunKey(), savedRaw);
+    if (changedKeys.some(key => workspaceLinkFields.includes(key))) setAnnualWorkspaceIssue(annualWorkspaceScope(), "");
     observedAnnualRaw = savedRaw;
     observedLegacyAnnualRaw = null;
     corruptAnnualRaw = null;
@@ -397,6 +399,7 @@ if (section) {
       localStorage.setItem(annualRunKey(), clearedRaw);
       observedAnnualRaw = clearedRaw;
     } else { localStorage.removeItem(annualRunKey()); observedAnnualRaw = null; }
+    setAnnualWorkspaceIssue(annualWorkspaceScope(), "");
     observedLegacyAnnualRaw = null;
     corruptAnnualRaw = null;
     fillAnnualLinks(null);
@@ -833,15 +836,16 @@ if (section) {
   }
   function appendSwitchOn(card) {
     const complete = statusOf("T05") === "complete";
-    const ready = complete || launchEligibility(progress, TRANSITION_STEPS, TRANSITION_CHECKS).eligible;
+    const issue = annualWorkspaceIssue();
+    const ready = complete || (!issue && launchEligibility(progress, TRANSITION_STEPS, TRANSITION_CHECKS).eligible);
     const ticks = switchTicks();
     const section = node("section", "transition-switch-on");
-    section.append(node("h4", "", "Switch on the new year"), node("p", "", complete ? "Done. The new year is switched on." : ready ? "Do these in order at the time you agreed. You can close the guide and come back; your ticks stay on this laptop." : "Read ahead if you like. You can tick these once every question in all five steps is done."));
+    section.append(node("h4", "", "Switch on the new year"), node("p", "", complete ? "The handoff was recorded." : issue ? "Return to Step 2 to resolve the workspace mismatch before switching on the year." : ready ? "Do these in order at the time you agreed. You can close the guide and come back; your ticks stay on this laptop." : "Read ahead if you like. You can tick these once every question in all five steps is done."));
     const steps = node("ol", "transition-switch-steps");
     for (const item of TRANSITION_SWITCH_STEPS) {
       const row = node("li");
       const label = node("label", "transition-start-confirmation", switchText(item.text));
-      const box = node("input"); box.type = "checkbox"; box.checked = complete || ticks.has(item.id); box.disabled = complete || !ready;
+      const box = node("input"); box.type = "checkbox"; box.checked = ticks.has(item.id); box.disabled = complete || !ready;
       box.dataset.switchStep = item.id;
       box.addEventListener("change", () => {
         const next = switchTicks();
@@ -857,6 +861,9 @@ if (section) {
       steps.append(row);
     }
     section.append(steps);
+    if (complete && ticks.size < TRANSITION_SWITCH_STEPS.length) {
+      section.append(node("p", "transition-control-help", "This handoff was recorded. Unchecked items have no separate record on this device. Earlier checklists may have had fewer steps."));
+    }
     const undo = disclosure("If something looks wrong", "transition-tools", "switch-undo");
     undo.append(node("p", "", switchText(TRANSITION_SWITCH_UNDO)));
     section.append(undo);
@@ -945,9 +952,9 @@ if (section) {
   }
   function choosePurpose(mode) {
     const match = matchingRun(mode);
-    readYear(match?.id || "", mode);
+    readYear(match?.id || "", mode, true);
   }
-  function readYear(preferredRunId = "", requestedMode = "") {
+  function readYear(preferredRunId = "", requestedMode = "", choosing = false) {
     pendingSkipId = null;
     observedProgressRaw = null;
     observedLegacyRaw = null;
@@ -985,7 +992,7 @@ if (section) {
       say(`Local progress could not be loaded: ${error.message} Existing saved data was not changed. Create an isolated run to continue.`, true);
     }
     purposeChosen = Boolean(requestedMode || observedProgressRaw || observedLegacyRaw || unreadableProgress);
-    currentIndex = firstIncomplete();
+    currentIndex = choosing ? 0 : firstIncomplete();
     readAnnualLinks();
     render();
     void refreshBackups();
@@ -1161,7 +1168,7 @@ if (section) {
       throw error;
     }
     render();
-    say("Your seven links are saved. Open them below, check the year, then record what you verified. Saving links does not pass a review.");
+    say("All seven links are saved on this device. Choose Check connections to verify the year and file destinations before recording your review.");
   }
   function setupFieldsSnapshot() {
     return JSON.stringify([...annualInputs, ...mockInputs, ...recordInputs].map(([key, input]) => [key, input.value]));
@@ -1203,7 +1210,7 @@ if (section) {
   }
   function showAnnualSetupStage(session, context, message, slowMessage = "", panelSelector = ".transition-connected-setup") {
     clearAnnualSetupStage();
-    const stage = {};
+    const stage = {panelSelector};
     annualSetupStage = stage;
     session.message = message;
     if (slowMessage) stage.timer = setTimeout(() => {
@@ -1232,11 +1239,12 @@ if (section) {
   function appendConnectedSetup(card) {
     const client = googleClient();
     const key = `${selectedYear}:${selectedRunId}:${progress.run.mode}`;
-    if (!annualSetupSessions.has(key)) annualSetupSessions.set(key, { config: null, message: "Sign in with the chapter Google account, asmeohiostate@gmail.com.", error: false, receipt: "" });
+    if (!annualSetupSessions.has(key)) annualSetupSessions.set(key, { config: null, message: "", error: false, receipt: "" });
     const session = annualSetupSessions.get(key);
     const panel = node("section", "transition-connected-setup");
     panel.dataset.annualSetup = "connected";
     panel.append(node("h4", "", "Connect your Google account"), node("p", "", `${selectedYear.replace("-", "–")} · ${runModeLabel(progress.run.mode)}`));
+    if (!session.config || session.error) panel.append(node("p", "transition-control-help", "Use Chrome’s ASME profile with only asmeohiostate@gmail.com signed in. Other profiles have separate saved progress."));
     const connect = node("button", "secondary-button", session.error ? "Sign in again" : "Sign in with chapter Google account"); connect.type = "button";
     connect.disabled = annualSetupPending || !client?.ready;
     const goalLabel = node("label", "transition-check-control", "Member goal for this year");
@@ -1333,10 +1341,10 @@ if (section) {
         if (!result || result.success !== true || result.targetYear !== context.year) throw new Error("Google did not confirm setup for the selected year. Reconnect and reopen the same year before retrying.");
         saveSetupResults(result.hubHandoff);
         session.receipt = typeof result.readableReceipt === "string" ? result.readableReceipt : "";
-        session.config = { ...approved, runKey: result.runKey || "", existing: true, engagementGoal: approvedGoal, goalSource: "This year’s saved setup" }; session.goal = approvedGoal;
-        session.message = context.mode === "rehearsal"
-          ? "Practice files ready — all seven links are saved. Open the files below; Help and recovery holds the full link list. These private copies stay inactive. The main dashboard still shows the chapter’s active year."
-          : "Files ready — all seven links are saved. Open the files below; Help and recovery holds the full link list. The year stays inactive until approved.";
+        session.report = null;
+        session.config = { ...approved, runKey: result.runKey || "", fileIds: result.fileIds, existing: true, engagementGoal: approvedGoal, goalSource: "This year’s saved setup" }; session.goal = approvedGoal;
+        session.message = "All seven links are saved on this device. Choose Check connections to verify the year and file destinations.";
+        if (context.mode === "rehearsal") session.message += " These private copies stay inactive. The main dashboard still shows the chapter’s active year.";
         say(session.message);
       } catch (error) { session.error = true; const deleted = progress.run.mode === "rehearsal" && /No item with the given ID could be found/i.test(error.message || "");
         session.message = deleted ? "Some of this year’s earlier practice files were permanently deleted. To start this practice year over, open Finish practice and choose Remove this practice run. Then set up the files again." : `${error.message || "Setup could not finish."} Setup may have created files: keep the same year and workspace when retrying. Sign in again if Google authorization expired.`; say(session.message, true); }
@@ -1344,27 +1352,61 @@ if (section) {
     });
     card.append(panel);
   }
+  function annualWorkspaceScope() {
+    return {
+      sessionKey: `${selectedYear}:${selectedRunId}:${progress.run.mode}`,
+      storageKey: `${annualRunKey()}:workspace-issue:${progress.run.mode}`,
+      bundle: JSON.stringify(workspaceLinkFields.map(key => savedAnnualLinks[key] || ""))
+    };
+  }
+  function annualWorkspaceIssue(scope = annualWorkspaceScope()) {
+    const cached = annualSetupSessions.get(scope.sessionKey)?.workspaceIssue;
+    if (cached?.bundle === scope.bundle) return cached.message;
+    try {
+      const saved = JSON.parse(localStorage.getItem(scope.storageKey));
+      if (saved?.bundle === scope.bundle && typeof saved.message === "string" && saved.message.length <= 3500) return saved.message;
+    } catch { /* Connection checks remain usable when browser storage is unavailable. */ }
+    return "";
+  }
+  function setAnnualWorkspaceIssue(scope, message) {
+    const session = annualSetupSessions.get(scope.sessionKey);
+    const issue = {bundle: scope.bundle, message: message.slice(0, 3500)};
+    try {
+      if (message) localStorage.setItem(scope.storageKey, JSON.stringify(issue));
+      else localStorage.removeItem(scope.storageKey);
+      if (session) delete session.workspaceIssue;
+    } catch { if (session) session.workspaceIssue = issue; }
+  }
   function appendAnnualReadiness(card, step) {
-    const client = googleClient(), key = `${selectedYear}:${selectedRunId}:${progress.run.mode}`;
-    if (!annualSetupSessions.has(key)) annualSetupSessions.set(key, {config: null, message: "Sign in with the chapter account to check this year’s connections.", error: false, receipt: ""});
+    const client = googleClient(), scope = annualWorkspaceScope(), key = scope.sessionKey;
+    if (!annualSetupSessions.has(key)) annualSetupSessions.set(key, {config: null, message: "", error: false, receipt: ""});
     const session = annualSetupSessions.get(key);
     if (step.id === "T02" && !savedAnnualLinks.pointsMaster) return;
     const panel = node("section", "transition-connected-setup transition-annual-readiness");
     panel.dataset.annualReadiness = "connections";
-    let visibleReport = null;
+    let visibleReport = null, staleReport = "";
     if (session.report && session.reportContext) {
       try { assertSetupContext(session.reportContext); visibleReport = validateAnnualReadiness(session.report, {...readinessContext(session.config), ...(session.report.readScope === "retirement" ? {action: "stop"} : {})}); }
-      catch { /* A changed checklist or old report is never displayed as a current observation. */ }
+      catch {
+        staleReport = "Check connections again to verify the current saved files.";
+        if (statusLine.textContent === session.message) statusLine.textContent = "";
+      }
     }
     const retired = visibleReport?.readScope === "retirement";
     const current = visibleReport?.readScope === "current";
     const nightly = visibleReport?.nightlyTidyUp;
     const nightlyControls = ["T02", "T03"].includes(step.id);
-    panel.append(node("h4", "", retired ? "Review this closed year" : current ? "Current-year event connections" : "Connect this year’s files"), node("p", "", retired ? "Use asmeohiostate@gmail.com. Review this year’s recorded event connection; no export reconnection is needed for retirement." : current ? "Review automatic event updates and auto-close past events for the current year." : "Use asmeohiostate@gmail.com. Complete the connections below, then choose Check connections."));
+    const year = selectedYear.replace("-", "–"), purpose = runModeLabel(progress.run.mode);
+    const heading = retired ? "Review this closed year" : current ? "Current-year event connections" : "Verify saved files";
+    panel.append(node("h4", "", `${heading} · ${year} · ${purpose}`));
+    const signedIn = client?.signedIn?.() ?? Boolean(session.config);
+    const signIn = node("button", "primary-button", session.error && !signedIn ? "Sign in again" : "Sign in with chapter Google account"); signIn.type = "button";
+    signIn.disabled = annualSetupPending || !client?.ready;
+    signIn.hidden = signedIn && Boolean(session.config?.runKey) && !session.error;
+    panel.append(node("p", "transition-control-help", signIn.hidden ? "Chapter Google account connected." : "Use Chrome’s ASME profile and sign in with asmeohiostate@gmail.com. Saved progress can differ by browser profile."));
     const importHelp = node("div", "transition-import-help");
-    importHelp.append(node("strong", "", "Inside each export sheet"), node("p", "", "Click a cell showing #REF! or another import error, then click Allow access if offered. Wait for calculation. If the sheet already shows values without errors, skip this approval."));
-    if (!retired && !current) panel.append(importHelp);
-    const connectionCards = node("div", "transition-connection-cards"); panel.append(connectionCards);
+    importHelp.append(node("strong", "", "Review each export"), node("p", "", "Check connections first. Confirm each export points to the correct source. Click a cell showing #REF! or another import error, then click Allow access if offered. Wait for the totals and check again. If the error remains, record Google’s message and ask the President for help."));
+    const connectionCards = node("div", "transition-connection-cards");
     function result(card, passed, message) {
       const result = node("p", "transition-connection-result", annualSetupPending ? "Checking…" : message);
       result.dataset.state = annualSetupPending ? "pending" : passed ? "passed" : "unchecked";
@@ -1373,14 +1415,26 @@ if (section) {
     }
     for (const [label, field] of [["Open Points Export", "pointsExport"], ["Open Budget Export", "budgetExport"]]) if (!retired && !current && savedAnnualLinks[field]) {
       const item = node("section", "transition-connection-card"); item.dataset.connection = field;
-      item.append(resourceRow(savedAnnualLinks[field], label, "Approve its matching source inside Google Sheets if asked.", "sheet"));
+      item.append(resourceRow(savedAnnualLinks[field], label, visibleReport ? "Review the matching source and its output in Google Sheets." : "Saved link. Check the file destination before approving imports.", "sheet"));
       const checks = ["pointer", "output"].map(part => visibleReport?.checks.find(check => check.id === `${field}_${part}`));
       const passed = checks.every(check => check?.status === "passed");
       result(item, passed, passed ? "Connected — source and import output checked." : checks.some(check => check && check.status !== "passed") ? "Needs attention — open this export and review the cell’s error message." : "Not checked yet.");
       connectionCards.append(item);
     }
+    const check = node("button", signIn.hidden ? "primary-button" : "secondary-button", "Check connections");
+    check.type = "button";
+    check.disabled = annualSetupPending || !client?.ready || !signedIn || !session.config?.runKey;
+    const actionsRow = node("div", "transition-work-actions"); actionsRow.dataset.connectionActions = "true"; actionsRow.append(signIn, check); panel.append(actionsRow);
+    const status = node("p", "transition-status", !client?.ready ? "Connected checks are unavailable. Use the manual setup fallback and compare the exact year and file destinations in Google before recording results." : staleReport || session.message);
+    status.dataset.working = String(annualSetupPending);
+    status.setAttribute("role", "status"); status.setAttribute("aria-live", "polite"); status.classList.toggle("is-error", session.error); panel.append(status);
+    const workspaceIssue = annualWorkspaceIssue(scope);
+    if (!annualSetupPending && workspaceIssue && status.textContent !== workspaceIssue) panel.append(node("p", "transition-warning", workspaceIssue));
+    if (visibleReport && !retired && !current && !annualSetupPending) panel.append(node("p", "", `Google found ${year} in the ${purpose} workspace and matched its saved file destinations.`));
+    panel.append(connectionCards);
+    if (!retired && !current) panel.append(importHelp);
     const eventCard = node("section", "transition-connection-card"); eventCard.dataset.connection = "eventUpdates";
-    eventCard.append(node("h5", "", "Automatic event updates"), node("p", "", retired ? "Review the recorded connection for this closed year." : current ? "Keeps the attendance Form’s event choices up to date when Events changes." : "Required once for each new year. Keeps the attendance Form’s event choices up to date when Events changes. Use the Hub in Chrome’s ASME profile, signed in only to asmeohiostate@gmail.com."));
+    eventCard.append(node("h5", "", "Automatic event updates"), node("p", "", retired ? "Review the recorded connection for this closed year." : current ? "Keeps the attendance Form’s event choices up to date when Events changes." : "Required once for each new year. Keeps the attendance Form’s event choices up to date when Events changes."));
     const eventPassed = retired ? visibleReport.eventUpdates.status === "not_connected" && !visibleReport.eventUpdates.triggerUid && !visibleReport.eventUpdates.stopPending && visibleReport.checks.find(check => check.id === "event_updates")?.status === "passed" : ["installed", "observed"].includes(visibleReport?.eventUpdates.status);
     result(eventCard, eventPassed, eventPassed ? retired ? "Stopped for this retired year." : "Connected" : retired ? "Retirement needs attention — open controls to finish stopping updates." : visibleReport?.eventUpdates.status === "error" ? "Needs attention — review the Google event controls." : visibleReport ? "Not connected yet." : "Not checked yet.");
     // Keeps the button with its own status, above the auto-close section.
@@ -1388,7 +1442,7 @@ if (section) {
     if (!visibleReport || annualSetupPending || annualDrafts.has(annualRunKey())) {
       const pendingControls = node("button", "secondary-button", retired ? "Stop automatic event updates" : "Connect automatic event updates");
       pendingControls.type = "button"; pendingControls.disabled = true; eventCard.append(pendingControls);
-      eventCard.append(node("p", "transition-control-help", annualSetupPending ? "Wait for the current check to finish." : annualDrafts.has(annualRunKey()) ? "Save or discard unsaved link edits, then check connections." : !session.config?.runKey ? "Sign in below, then choose Check connections to enable this button." : "Choose Check connections below to enable this button."));
+      eventCard.append(node("p", "transition-control-help", annualSetupPending ? "Wait for the current check to finish." : annualDrafts.has(annualRunKey()) ? "Save or discard unsaved link edits, then check connections." : "Verify this year’s saved files with Check connections to enable event updates."));
     }
     const practice = progress.run.mode === "rehearsal", nightlyMode = practice ? "Practice" : "Real handoff";
     const nightlyHelp = `Every night around 2 AM Eastern, Google closes check-in for any event whose date has passed and refreshes the check-in form’s event list (${practice ? "saved Practice drafts" : "saved Real handoff drafts and the chapter’s current year"}). It never changes points or opens new events. Turn it on once for ${nightlyMode}.`;
@@ -1402,17 +1456,7 @@ if (section) {
         eventCard.append(setUpNightly);
       }
     }
-    connectionCards.append(eventCard);
-    const signIn = node("button", "secondary-button", session.error ? "Sign in again" : "Sign in with chapter Google account"); signIn.type = "button";
-    signIn.disabled = annualSetupPending || !client?.ready;
-    signIn.hidden = Boolean(session.config?.runKey) && !session.error;
-    const actionsRow = node("div", "transition-work-actions"); actionsRow.dataset.connectionActions = "true"; actionsRow.append(signIn); panel.append(actionsRow);
-    const check = node("button", "secondary-button", "Check connections");
-    check.type = "button"; check.disabled = annualSetupPending || !client?.ready || !session.config?.runKey; actionsRow.append(check);
-    panel.append(node("p", "transition-control-help", retired ? "After reviewing or stopping updates, choose Check retired-year connection again." : "After allowing imports in Google Sheets, choose Check connections again. Connect automatic event updates here in the Hub."));
-    const status = node("p", "transition-status", !client?.ready ? "Connected checks are unavailable. Keep the current files and use the manual setup fallback if needed." : session.config && !session.config.runKey ? "This setup response has no saved connection identity. Sign in and reopen the same year in Step 2. Preserve the files if the updated chapter setup is unavailable." : session.message);
-    status.dataset.working = String(annualSetupPending);
-    status.setAttribute("role", "status"); status.setAttribute("aria-live", "polite"); status.classList.toggle("is-error", session.error); panel.append(status);
+    panel.append(eventCard);
     if (visibleReport && !annualSetupPending) {
       panel.append(node("h5", visibleReport.ready && !annualSetupPending ? "transition-connection-summary is-passed" : "transition-connection-summary", visibleReport.readScope === "retirement" ? "Retired-year connection status" : current ? "Current-year connection status" : visibleReport.ready ? "✓ Connections checked" : "Connections need attention"), node("p", "", `Checked ${reportTime(visibleReport.checkedAt)}. This does not approve launch or pass checklist reviews.`));
       const updates = visibleReport.eventUpdates;
@@ -1470,7 +1514,12 @@ if (section) {
         controlsLink.href = href; controlsLink.target = "_blank"; controlsLink.rel = "noopener noreferrer";
         controlsLink.setAttribute("aria-label", "Open event update controls"); controlsLink.dataset.eventControls = "true";
         controlsLink.addEventListener("click", event => {
-          try { assertSetupContext(session.reportContext); validateAnnualReadiness(session.report, {...readinessContext(session.config), ...(retired ? {action: "stop"} : {})}); if (annualDrafts.has(annualRunKey())) throw Error("Save or discard your link edits first."); }
+          try {
+            assertSetupContext(session.reportContext);
+            if (!retired && annualWorkspaceIssue(scope)) throw Error("Check connections again before opening event controls.");
+            validateAnnualReadiness(session.report, {...readinessContext(session.config), ...(retired ? {action: "stop"} : {})});
+            if (annualDrafts.has(annualRunKey())) throw Error("Save or discard your link edits first.");
+          }
           catch (error) { event.preventDefault(); say(error.message, true); session.report = null; render(); }
         });
         fallback.append(node("p", "", "If Google blocks embedded sign-in, open the fallback in Chrome’s ASME profile with only asmeohiostate@gmail.com signed in. Required Google permissions and import approvals remain in Google."), controlsLink);
@@ -1481,7 +1530,7 @@ if (section) {
     if (step.id === "T05") {
       const retire = node("details", "transition-tools"); retire.append(node("summary", "", "Check a retired year’s event connection"), node("p", "", "For a closed, noncurrent year, check retirement status here, then explicitly confirm stopping its automatic updates. The Hub preserves annual records and launch settings."));
       const checkRetired = node("button", "secondary-button", "Check retired-year connection"); checkRetired.type = "button";
-      checkRetired.disabled = annualSetupPending || !client?.ready || !session.config?.runKey;
+      checkRetired.disabled = check.disabled;
       checkRetired.addEventListener("click", () => operate(true));
       retire.append(checkRetired); panel.append(retire);
     }
@@ -1498,6 +1547,22 @@ if (section) {
     function readinessContext(config) {
       return {year: selectedYear, mode: progress.run.mode, workspaceMode: config?.workspaceMode, runKey: config?.runKey, controlCenterId: config?.controlCenterId, rootFolderId: config?.rootFolderId, links: savedAnnualLinks};
     }
+    function connectionFailure(error, retirement = false) {
+      const reason = error.message || "Google could not verify the saved connections.";
+      const missingRun = reason === "Google has no matching saved run for this workspace." || /Complete or reopen this year’s setup in the matching workspace first/.test(reason);
+      // Ordinary reads on a retired Real handoff can require a different scope.
+      const changedDraft = (step.id === "T02" || practice) && /Readiness setup requires this run’s unchanged inactive, noncurrent annual row|Completed annual (Config|Form binding|export pointer|budget dates) changed/.test(reason);
+      const workspaceMismatch = !retirement && (error instanceof AnnualWorkspaceMismatch || missingRun || changedDraft);
+      session.message = reason;
+      if (workspaceMismatch) {
+        const issue = missingRun ? `We couldn’t find a completed ${year} run in this ${purpose} workspace.` : `We couldn’t verify ${year} and its saved files in this ${purpose} workspace. ${reason}`;
+        session.message = `${issue} Ask the President to confirm the workspace, then use Help and recovery → Reopen setup in Step 2 to reopen the correct year. Check connections again before continuing. Your answers stay in this checklist.`;
+        setAnnualWorkspaceIssue(scope, session.message);
+      }
+      session.error = true;
+      session.report = null;
+      say(session.message, true);
+    }
     const finish = () => { clearAnnualSetupStage(); annualSetupPending = false; renderAnnualConnections(); };
     signIn.addEventListener("click", async () => {
       if (annualSetupPending || !client?.ready) return;
@@ -1508,9 +1573,13 @@ if (section) {
         void refreshBackups();
         const config = await client.call("getAnnualSetupConfig", [context.year, context.mode]); assertSetupContext(context);
         if (config?.workspaceMode === "" && config.rootFolderId === "" && config.controlCenterId === "") throw Error(`The President needs to set up the ${runModeLabel(context.mode)} workspace once. Return to Step 2 and open Annual Setup.`);
-        if (!config || config.workspaceMode !== context.mode || !/^[A-Za-z0-9_-]{20,200}$/.test(config.rootFolderId || "") || !/^[A-Za-z0-9_-]{20,200}$/.test(config.controlCenterId || "") || typeof config.configRevision !== "string" || !config.configRevision || !validAnnualRunKey(config.runKey, context.year, config.controlCenterId, config.rootFolderId)) throw Error("No matching completed annual run was loaded. Reopen this year’s files in Step 2; sign-in alone cannot match different saved links.");
-        session.config = config; session.message = "Chapter sign-in complete. Check connections to verify these files, then connect automatic event updates here.";
-      } catch (error) { session.error = true; session.message = error.message || "Could not load connections. Sign in again if authorization expired."; say(session.message, true); }
+        if (["production", "rehearsal"].includes(config?.workspaceMode) && config.workspaceMode !== context.mode) throw new AnnualWorkspaceMismatch("Google loaded a workspace for a different checklist purpose.");
+        if (!config || config.workspaceMode !== context.mode || !/^[A-Za-z0-9_-]{20,200}$/.test(config.rootFolderId || "") || !/^[A-Za-z0-9_-]{20,200}$/.test(config.controlCenterId || "") || typeof config.configRevision !== "string" || !config.configRevision) throw Error(`Google did not load the approved ${purpose} workspace. Ask the President to confirm its settings, then sign in again.`);
+        if (!validAnnualRunKey(config.runKey, context.year, config.controlCenterId, config.rootFolderId)) throw new AnnualWorkspaceMismatch("Google has no matching saved run for this workspace.");
+        session.config = config;
+        validateAnnualWorkspaceFiles(config.fileIds, readinessContext(config));
+        session.message = "Choose Check connections to verify the year and saved file destinations in Google.";
+      } catch (error) { connectionFailure(error); }
       finally { finish(); }
     });
     async function operate(retirement = false) {
@@ -1518,16 +1587,17 @@ if (section) {
       try {
         if (annualDrafts.has(annualRunKey())) throw Error("Save or discard your unsaved link edits before checking connections. Your draft is preserved.");
         const context = captureSetupContext(), approved = {...session.config}, expected = {...readinessContext(approved), ...(retirement ? {action: "stop"} : {})};
-        if (context.mode === "rehearsal" && annualFileContextMismatch(approved)) throw Error("The copied Control Center does not match this saved Practice checklist. Review the links before continuing.");
-        const input = {year: context.year, mode: context.mode, expectedConfigRevision: approved.configRevision, expectedRunKey: approved.runKey, ...(retirement ? {action: "stop"} : {})};
         annualSetupPending = true; session.error = false; session.report = null;
+        validateAnnualWorkspaceFiles(approved.fileIds, expected);
+        const input = {year: context.year, mode: context.mode, expectedConfigRevision: approved.configRevision, expectedRunKey: approved.runKey, ...(retirement ? {action: "stop"} : {})};
         showAnnualSetupStage(session, context, "Checking the saved annual files and connections…", "Still checking these annual connections. Keep this checklist open and wait for the current request to finish.", ".transition-annual-readiness");
         const result = await client.call("checkAnnualReadiness", [input]); assertSetupContext(context);
         const report = validateAnnualReadiness(result, expected);
         session.report = report; session.reportContext = context;
-        session.message = report.readScope === "current" ? "Current-year event connections checked." : report.ready ? "Connections checked. Record your own observations and required approvals separately." : "Connections need attention. Follow the reported Google action, then check again.";
+        if (!retirement) setAnnualWorkspaceIssue(scope, "");
+        session.message = report.readScope === "current" ? "Current-year event connections checked." : report.ready ? "Connections checked. Record your observations in the file review." : "Some connections need attention. Follow the reported Google action, then check again.";
         say(session.message);
-      } catch (error) { session.error = true; session.report = null; session.message = error.message || "Connection check could not finish. Sign in again if authorization expired."; say(session.message, true); }
+      } catch (error) { connectionFailure(error, retirement); }
       finally { finish(); }
     }
     async function changeUpdates(action, confirmed = false) {
@@ -1540,7 +1610,11 @@ if (section) {
           if (annualDrafts.has(annualRunKey())) throw Error("Save or discard your unsaved link edits before changing the connection.");
           if (session.config !== config && (session.config?.configRevision !== config.configRevision || session.config?.runKey !== config.runKey)) throw Error("The workspace changed. Check connections again.");
         };
-        const assertFreshReport = () => { assertCurrent(); validateAnnualReadiness(visibleReport, expected); };
+        const assertFreshReport = () => {
+          assertCurrent();
+          if (action !== "stop" && annualWorkspaceIssue(scope)) throw Error("Check connections again before changing event updates.");
+          validateAnnualReadiness(visibleReport, expected);
+        };
         assertFreshReport();
         annualSetupPending = true; session.error = false;
         const messages = {stop: "Stopping this closed year’s automatic event updates…", connect: "Connecting automatic event updates…", nightly_enable: "Turning on auto-close past events…", nightly_stop: "Turning off auto-close past events…"};
@@ -1552,12 +1626,8 @@ if (section) {
         const nightlyStatus = report.nightlyTidyUp?.status;
         session.message = action === "nightly_enable" && ["scheduled", "ran", "failed"].includes(nightlyStatus) ? "Auto-close past events is on. Check connections after the next overnight run." : action === "nightly_stop" && nightlyStatus === "not_set_up" ? `Auto-close past events is off for ${nightlyMode}.` : action === "stop" && stopped ? "Automatic updates stopped for this closed year. Annual records were preserved." : action === "connect" && ["installed", "observed"].includes(report.eventUpdates.status) ? "Automatic event updates connected. Check delivery after your next approved Events edit." : "Google returned a result that still needs attention. Review the connection report.";
         say(session.message);
-      } catch (error) { session.error = true; session.report = null; session.message = error.message || "Google could not confirm the action. Check connections before retrying."; say(session.message, true); }
+      } catch (error) { connectionFailure(error, action === "stop"); }
       finally { finish(); }
-    }
-    function annualFileContextMismatch(config) {
-      const url = savedAnnualLinks.controlCenterUrl;
-      return !url || !url.includes(`/spreadsheets/d/${config.controlCenterId}/edit`);
     }
     check.addEventListener("click", () => operate());
     if (step.id === "T02") card.append(panel);
@@ -1819,13 +1889,22 @@ if (section) {
     const when = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }).format(new Date(last.at));
     const summary = node("p", "transition-self-test-summary", `Last automatic check: ${last.pass ? "passed" : "failed"}, ${passed} of ${last.checks.length} checks passed · ${when} · took ${selfTestTime(last.elapsedSeconds)}`);
     summary.dataset.result = last.pass ? "passed" : "failed";
-    body.append(summary, selfTestList(last.checks));
-    if (last.exportImports) body.append(node("p", "transition-control-help", last.exportImports));
+    body.append(summary);
+    const scope = node("div", "transition-self-test-scope");
+    scope.append(node("strong", "", "This test used temporary files."),
+      node("p", "", `It didn’t verify the ${selectedYear.replace("-", "–")} exports. Open your Points and Budget exports in Step 2. If Sheets shows #REF!, confirm the source and choose Allow access, then check the totals.`));
+    if (!ANNUAL_LINK_FIELDS.every(([key]) => savedAnnualLinks[key])) {
+      const setup = node("button", "secondary-button", "Find this year’s files in Step 2");
+      setup.type = "button";
+      setup.addEventListener("click", () => go(1));
+      scope.append(setup);
+    }
+    body.append(scope);
     const mine = selfTestRunFor(), ours = Boolean(mine && last.runId && mine.runId === last.runId);
     if (ours && mine.recorded && selfTestRecordable(last)) {
       const left = unchecked(TRANSITION_STEPS[currentIndex]);
       const next = node("div", "transition-self-test-next");
-      next.append(node("p", "", `Recorded in the checklist. ${left.length ? `${left.length} more Step 3 ${left.length === 1 ? "question" : "questions"} to answer.` : "All Step 3 questions are answered. Choose Save and continue when you’re ready."}`));
+      next.append(node("p", "", `Recorded in the checklist. ${left.length ? `${left.length} more Step 3 ${left.length === 1 ? "question" : "questions"} to answer.` : "All Step 3 questions are answered. Confirm the exports before continuing."}`));
       if (left.length) {
         const go = node("button", "secondary-button", "Go to the next question"); go.type = "button";
         go.addEventListener("click", () => { const ids = new Set(left.map(check => check.id)); goToQuestion([...answerFocus.keys()].find(id => ids.has(id)) || left[0].id); });
@@ -1835,13 +1914,15 @@ if (section) {
     } else if (last.pass && !ours) {
       body.append(node("p", "transition-control-help", "This result came from a run started outside this checklist, so it isn’t recorded here. Run the check from this checklist to record it."));
     }
+    body.append(selfTestList(last.checks));
   }
   function selfTestList(checks) {
     const list = node("ul", "transition-self-test-checks");
     for (const check of checks) {
       const item = node("li", "");
       item.dataset.result = check.pass ? "passed" : "failed";
-      item.append(node("strong", "", `${check.pass ? "✓ Passed" : "✗ Failed"}: ${check.label}.`), node("span", "", ` ${check.detail}`));
+      const label = check.id === "readiness" ? "Temporary file connections" : check.label;
+      item.append(node("strong", "", `${check.pass ? "✓ Passed" : "✗ Failed"}: ${label}.`), node("span", "", ` ${check.detail}`));
       list.append(item);
     }
     return list;
@@ -1938,12 +2019,12 @@ if (section) {
     resources.replaceChildren();
     const references = resolvedGuideResources();
     for (const id of guideResourceIds[step.id] || []) {
-      if (step.id === "T01" && savedAnnualLinks.checklistUrl && savedAnnualLinks.handoffUrl) continue;
+      if (step.id === "T01" && savedAnnualLinks[id === "handoff-checklist" ? "checklistUrl" : "handoffUrl"]) continue;
       const reference = references.find(item => item.id === id);
       if (!reference || typeof reference.url !== "string") continue;
       try {
         const url = new URL(reference.url);
-        if (url.protocol === "https:" && !url.username && !url.password) resources.append(resourceRow(url.href, id === "handoff-checklist" ? "Shared start page — request this year’s checklist" : reference.title || id, step.id === "T01" ? "Ask the President for your year’s filled checklist here." : "Open the normal chapter editor with your authorized account."));
+        if (url.protocol === "https:" && !url.username && !url.password) resources.append(resourceRow(url.href, id === "handoff-checklist" ? "Handoff instructions" : reference.title || id, step.id === "T01" ? "Ask the President for your year’s filled checklist here." : "Open the normal chapter editor with your authorized account."));
       } catch { /* Malformed references never become guide links. */ }
     }
     const help = node("details", "transition-maintainer-resources");
@@ -2014,9 +2095,11 @@ if (section) {
     $("transition-setup-ready").hidden = !started;
     $("transition-ready-context").textContent = `${selectedYear.replace("-", "–")} · ${runModeLabel(progress.run.mode)}`;
     const resume = matchingRun(progress.run.mode) || (observedLegacyRaw ? progress.run : null);
-    $("transition-start-continue").textContent = resume && statusOf("T01") === "complete" ? "Resume saved progress" : "Continue to access check";
-    $("transition-start-context").textContent = resume ? `Your ${selectedYear.replace("-", "–")} ${runModeLabel(progress.run.mode)} progress is saved on this device.` : "Progress will be saved on this device.";
-    $("transition-readiness").textContent = progress.run.mode === "rehearsal" ? summary.rehearsal.reason : summary.launch.eligible ? "The required handoff reviews are recorded. Obtain the President’s launch approval before switching the year." : `Officer handoff: ${summary.launch.missing.length} setup steps and ${summary.launch.unchecked.length} reviews remain. Follow the steps below; record any access problem or error and ask the President for help.`;
+    const choice = `${selectedYear.replace("-", "–")} · ${runModeLabel(progress.run.mode)}`;
+    const action = resume && statusOf("T01") === "complete" ? "Resume saved progress" : "Check access";
+    $("transition-start-continue").textContent = purposeChosen ? `${action} for ${choice}` : "Check access";
+    $("transition-start-context").textContent = resume ? `Saved in this Chrome profile for ${choice}.` : "Progress will be saved in this browser profile.";
+    $("transition-readiness").textContent = annualWorkspaceIssue() || (progress.run.mode === "rehearsal" ? summary.rehearsal.reason : summary.launch.eligible ? "The required handoff reviews are recorded. Obtain the President’s launch approval before switching the year." : `Officer handoff: ${summary.launch.missing.length} setup steps and ${summary.launch.unchecked.length} reviews remain. Follow the steps below; record any access problem or error and ask the President for help.`);
     $("transition-step-picker").replaceChildren(...TRANSITION_STEPS.map(entry => new Option(`${entry.id} · ${stepTitle(entry)} · ${statusLabels[statusOf(entry.id)]}`, entry.id)));
     $("transition-step-picker").value = step.id;
     const current = window.ASME_HUB_CONFIG?.currentAcademicYear || "2026-2027";
@@ -2026,7 +2109,7 @@ if (section) {
     $("transition-active-year").textContent = current.replace("-", "–");
     $("transition-guide-year").textContent = selectedYear.replace("-", "–");
     const modeBadge = $("transition-guide-mode");
-    if (modeBadge) { modeBadge.hidden = !progress.run || (currentIndex === 0 && activeSetupRunId !== selectedRunId); modeBadge.textContent = runModeLabel(progress.run?.mode); modeBadge.dataset.mode = progress.run?.mode || ""; }
+    if (modeBadge) { modeBadge.hidden = !purposeChosen; modeBadge.textContent = runModeLabel(progress.run?.mode); modeBadge.dataset.mode = progress.run?.mode || ""; }
     $("transition-change-year").hidden = currentIndex === 0;
     $("transition-saved-at").textContent = progress.savedAt ? new Date(progress.savedAt).toLocaleString() : "Never";
     $("transition-position").textContent = `Step ${currentIndex + 1} of ${TRANSITION_STEPS.length} · ${stepTitle(TRANSITION_STEPS[currentIndex])}`;
@@ -2119,21 +2202,22 @@ if (section) {
       start.append(guideLine);
       const points = node("ul");
       for (const text of [
-        "You’ll need: a laptop and the chapter Google account (asmeohiostate@gmail.com).",
-        "New to this? Choose Practice first. It uses separate test copies, so nothing real can break.",
-        "Your answers save on this laptop as you go. You can close the guide and come back any time.",
+        "Use Chrome’s ASME profile on a laptop. Sign in only as asmeohiostate@gmail.com.",
+        "New to this? Choose Practice first. It uses separate test copies.",
+        "Progress saves in this browser profile. In a different profile, choose the same year and purpose and restore your Google backup.",
         "Each question tells you how to check it. If you’re stuck, choose Need help and add a note.",
       ]) points.append(node("li", "", text));
       start.append(points);
-      card.append(start);
-    }
-    if (step.id === "T01") card.append(setupOptions);
+      const choices = node("div", "transition-setup-choices");
+      choices.append(start, setupOptions);
+      card.append(choices);
+    } else if (step.id === "T01") card.append(setupOptions);
     const preparing = step.id === "T01" && activeSetupRunId !== selectedRunId;
     $("transition-navigation").hidden = step.id === "T01";
     $("transition-saved-tools").hidden = step.id === "T01";
     const hasAnnualFiles = ANNUAL_LINK_FIELDS.every(([key]) => savedAnnualLinks[key]);
     const officerCopy = TRANSITION_OFFICER_COPY[step.id];
-    const intro = node("p", "transition-step-intro", step.id === "T02" && hasAnnualFiles ? "Your links are saved. Open your files, then confirm the results." : progress.run.mode === "rehearsal" ? officerCopy.practiceIntro || officerCopy.intro : officerCopy.intro); intro.hidden = preparing; card.append(intro);
+    const intro = node("p", "transition-step-intro", progress.run.mode === "rehearsal" ? officerCopy.practiceIntro || officerCopy.intro : officerCopy.intro); intro.hidden = preparing || (step.id === "T02" && hasAnnualFiles); card.append(intro);
 
     const shortActions = progress.run.mode === "rehearsal" ? officerCopy.practice || officerCopy.actions : officerCopy.actions;
     if (shortActions.length && !["T03", "T04"].includes(step.id)) {
@@ -2158,8 +2242,9 @@ if (section) {
       if (remainingChecks.length) remainingGroups.push(`${remainingChecks.length} ${remainingChecks.length === 1 ? "check" : "checks"}`);
       const remainingMessage = `${remainingGroups.join(" and ")} ${remainingSteps.length + remainingChecks.length === 1 ? "remains" : "remain"}.`;
       const ready = node("section", "transition-final-summary");
-      ready.append(node("h4", "", summary.finished ? (progress.run.mode === "rehearsal" ? "Practice complete" : "Handoff recorded") : remainingSteps.length || remainingChecks.length ? "Finish remaining items" : progress.run.mode === "rehearsal" ? "Ready for final confirmation" : "Ready to switch on the new year"));
-      ready.append(node("p", "", summary.finished ? "Your results are saved on this device." : remainingGroups.length ? remainingMessage : progress.run.mode === "rehearsal" ? "Finish practice below. No real year will be started." : "When the time you agreed comes, follow “Switch on the new year” below."));
+      const blocked = !summary.finished && progress.run.mode === "production" && annualWorkspaceIssue();
+      ready.append(node("h4", "", blocked ? "Verify the saved files before launch" : summary.finished ? (progress.run.mode === "rehearsal" ? "Practice complete" : "Handoff recorded") : remainingSteps.length || remainingChecks.length ? "Finish remaining items" : progress.run.mode === "rehearsal" ? "Ready for final confirmation" : "Ready to switch on the new year"));
+      ready.append(node("p", "", blocked || (summary.finished ? "Your results are saved on this device." : remainingGroups.length ? remainingMessage : progress.run.mode === "rehearsal" ? "Finish practice below. No real year will be started." : "When the time you agreed comes, follow “Switch on the new year” below.")));
       if (remainingSteps.length) {
         const next = node("button", "secondary-button", "Go to next unfinished step"); next.type = "button";
         next.addEventListener("click", () => go(TRANSITION_STEPS.indexOf(remainingSteps[0]))); ready.append(next);
@@ -2186,7 +2271,7 @@ if (section) {
       if (remainingSteps.length || remainingChecks.length) card.append(outstanding);
     }
     if (step.id === "T02") {
-      if (hasAnnualFiles && !annualSetupPending) {
+      if (hasAnnualFiles && annualSetupStage?.panelSelector !== ".transition-connected-setup") {
         const again = disclosure("Reopen setup", "transition-tools", "reopen-setup");
         appendConnectedSetup(again); step2Help.append(again);
       } else appendConnectedSetup(card);
@@ -2216,9 +2301,22 @@ if (section) {
     if (step.id === "T02") {
       const files = node("section", "transition-step2-files"); files.hidden = !hasAnnualFiles;
       files.append(node("h4", "", "Open files for review"));
-      const fileLinks = node("div", "transition-work-actions");
-      for (const [key, title] of [["pointsMaster", "Points Master"], ["attendanceFormEditor", "Attendance Form"], ["budgetTracker", "Budget Tracker"], ["controlCenterUrl", "Control Center"]]) if (savedAnnualLinks[key]) {
-        const link = node("a", "secondary-button", `${title} ↗`); link.href = savedAnnualLinks[key]; link.target = "_blank"; link.rel = "noopener noreferrer"; fileLinks.append(link);
+      const fileLinks = node("div", "transition-review-files");
+      const [start, end] = selectedYear.split("-");
+      const destinations = [
+        ["pointsMaster", "Points Master", `Config → B3 should show ${start}-${end.slice(-2)}. B7 names the response tab.`],
+        ["attendanceFormEditor", "Attendance Form", `Responses → View in Sheets should open the ${start}–${end} Points Master.`],
+        ["budgetTracker", "Budget Tracker", `Setup & Lists → B4 and B5 should show August 1, ${start} and July 31, ${end}.`],
+        ["controlCenterUrl", "Control Center", `Hub_Settings_Public → find ${selectedYear} in column A. Check the goal and file links on that row.`],
+      ];
+      for (const [key, title, instruction] of destinations) {
+        const href = savedAnnualLinks[key] || (key === "controlCenterUrl" && progress.run.mode === "production" && $("transition-control-center")?.href);
+        if (!href) continue;
+        const row = node("div");
+        const link = node("a", "secondary-button", `${title} ↗`);
+        link.href = href; link.target = "_blank"; link.rel = "noopener noreferrer";
+        row.append(link, node("p", "transition-control-help", instruction));
+        fileLinks.append(row);
       }
       files.append(fileLinks); card.append(files);
       const allFiles = disclosure("All saved files and reference links", "transition-tools transition-files", "files");
@@ -2259,6 +2357,8 @@ if (section) {
     confirmation.hidden = preparing || (step.id === "T02" && !hasAnnualFiles);
     card.append(confirmation);
     confirmation.append(node("h4", "", step.id === "T01" ? "Confirm access before setting up files" : step.id === "T02" ? "Confirm your file review" : checksFor(step).some(check => checkApplies(check, progress.run.mode) && !workTargets.has(check.id)) ? "Did this work?" : "Finish this step"));
+    const fileReviewBlocked = step.id === "T02" && Boolean(annualWorkspaceIssue());
+    if (fileReviewBlocked) confirmation.append(node("p", "transition-warning", "Reopen the correct year in the approved workspace and check connections again before confirming this file review."));
     const teamChecks = step.id === "T02" ? node("div", "transition-team-checks transition-step2-checks") : disclosure("", "transition-tools transition-team-checks", "team", true);
     if (step.id === "T02") { const counter = node("span"); counter.hidden = true; teamChecks.append(counter); }
     const teamIds = new Set(["V01", "V02", "V03", "V05", "V07", "V11", "V12", "V13", "V15", "V19", "V22", "V23"]);
@@ -2287,6 +2387,11 @@ if (section) {
       select.value = checkOf(check.id);
       const recordCheck = () => {
         const value = select.value;
+        if (value === "passed" && step.id === "T02" && annualWorkspaceIssue()) {
+          select.value = checkOf(check.id);
+          say(annualWorkspaceIssue(), true);
+          return;
+        }
         if (value !== "skipped" && pendingSkipId === check.id) pendingSkipId = null;
         const missing = unmet(step);
         if (value === "passed" && missing.length) {
@@ -2334,6 +2439,7 @@ if (section) {
       if (step2Help) {
         const review = node("label", "transition-review-confirmation", questionFor(check));
         const checked = node("input"); checked.type = "checkbox"; checked.checked = checkOf(check.id) === "passed";
+        checked.disabled = fileReviewBlocked && !checked.checked;
         checked.dataset.reviewConfirmation = check.id; checked.setAttribute("aria-label", questionFor(check));
         checked.addEventListener("change", () => { select.value = checked.checked ? "passed" : "not_checked"; recordCheck(); checked.checked = checkOf(check.id) === "passed"; list.querySelector(`[data-review-confirmation="${check.id}"]`)?.focus(); });
         review.prepend(checked);
@@ -2384,6 +2490,11 @@ if (section) {
       const value = select.value;
       if (value !== "skipped" && pendingSkipId === step.id) pendingSkipId = null;
       if (value === "complete") {
+        if ((step.id === "T02" || step.launch) && annualWorkspaceIssue()) {
+          select.value = statusOf(step.id);
+          say(annualWorkspaceIssue(), true);
+          return false;
+        }
         const missing = unmet(step);
         const pending = unchecked(step);
         if (pending.length || (step.launch && !launchEligibility(progress, TRANSITION_STEPS, TRANSITION_CHECKS).eligible)) {
@@ -2407,8 +2518,10 @@ if (section) {
     const finish = node("button", "primary-button transition-finish-step", step.id === "T01" ? "Continue to file setup" : practiceEnd ? summary.rehearsal.eligible ? "Practice finished" : "Finish practice" : step.launch ? statusOf(step.id) === "complete" ? "Handoff recorded" : "Finish handoff" : statusOf(step.id) === "complete" ? "Continue" : "Save and continue");
     finish.type = "button";
     finish.disabled = practiceEnd ? summary.rehearsal.eligible || summary.rehearsal.missing.length > 0 || summary.rehearsal.unchecked.length > 0 : unchecked(step).length > 0 || Boolean(step.launch && (statusOf(step.id) === "complete" || !launchEligibility(progress, TRANSITION_STEPS, TRANSITION_CHECKS).eligible || switchRemaining() > 0));
+    if (fileReviewBlocked || (step.launch && !practiceEnd && annualWorkspaceIssue())) finish.disabled = true;
     if (step.launch && !practiceEnd) appendSwitchOn(confirmation);
     finish.addEventListener("click", () => {
+      if (step.id === "T02" && annualWorkspaceIssue()) { say(annualWorkspaceIssue(), true); return; }
       if (practiceEnd) {
         const current = progressSummary(progress, TRANSITION_STEPS, TRANSITION_CHECKS).rehearsal;
         if (current.missing.length || current.unchecked.length) { say("Finish the practice steps and checks before finishing.", true); return; }
@@ -2455,7 +2568,7 @@ if (section) {
     const reason = blockingReason(step);
     list.append(card);
     $("transition-back").disabled = currentIndex === 0;
-    $("transition-next").textContent = "Read ahead";
+    $("transition-next").textContent = "Preview next step";
     const mockMode = progress.run.mode === "rehearsal";
     dialog.dataset.mockMode = String(mockMode);
     $("transition-next").hidden = step.id === "T01" || step.launch;
@@ -2506,7 +2619,32 @@ if (section) {
   function editSetup() { activeSetupRunId = ""; go(0); yearInput.focus(); }
   $("transition-change-year").addEventListener("click", editSetup);
   $("transition-edit-setup").addEventListener("click", editSetup);
-  $("transition-run-mode").addEventListener("change", event => { activeSetupRunId = ""; choosePurpose(event.target.value); go(0); });
+  // Read both fields before rendering. Changing purpose used to replace a typed
+  // year with the previous checklist's year if the year field hadn't blurred.
+  function syncSetupChoice(event) {
+    const mode = $("transition-run-mode").value;
+    const editingYear = event.target === yearInput;
+    yearInput.setCustomValidity("");
+    let year;
+    try { year = transitionYear(yearInput.value); }
+    catch (error) {
+      yearInput.setCustomValidity(error.message);
+      $("transition-guide-year").textContent = "Choose a year";
+      $("transition-start-context").textContent = error.message;
+      $("transition-start-continue").textContent = "Check access";
+      if (!editingYear || event.type === "change") say(error.message, true);
+      return;
+    }
+    if (editingYear && event.type === "change" && year === selectedYear &&
+        mode === (purposeChosen ? progress.run.mode : "")) return;
+    const focused = document.activeElement === event.target;
+    if (year !== selectedYear) populateTransitionYears(year);
+    activeSetupRunId = "";
+    choosePurpose(mode);
+    // The setup form is reattached to the new checklist during render.
+    if (focused) event.target.focus({ preventScroll: true });
+  }
+  $("transition-run-mode").addEventListener("change", syncSetupChoice);
   $("transition-step-picker").addEventListener("change", event => go(TRANSITION_STEPS.findIndex(step => step.id === event.target.value)));
   $("transition-run-reload").addEventListener("click", () => readYear(selectedRunId));
   function freshChecklistDescription() {
@@ -2542,7 +2680,7 @@ if (section) {
       pendingSkipId = null;
       readYear(candidate.run.id);
       go(0);
-      say("Started a fresh checklist. Find previous results and notes under More options or in Earlier attempts if backed up. Your saved links are ready to review.");
+      say("Started a fresh checklist with your saved links. Check connections before confirming its file review. Find previous results and notes under More options or in Earlier attempts if backed up.");
     } catch (error) { say(`Could not reset progress: ${error.message} Your previous checklist is preserved.`, true); }
   }
   $("transition-reset-confirm").addEventListener("click", startFreshChecklist);
@@ -2611,25 +2749,13 @@ if (section) {
     else {
       const summary = progressSummary(progress, TRANSITION_STEPS, TRANSITION_CHECKS);
       const practice = summary.rehearsal;
+      if (annualWorkspaceIssue()) { say(annualWorkspaceIssue(), true); return; }
       say(progress.run.mode === "rehearsal" && !practice.eligible ? `Practice incomplete: ${practice.missing.length} prerequisite steps and ${practice.unchecked.length} reviews remain. Use Reviews still needed below.${practice.closed ? "" : " Record activation as skipped with a reason after practice reviews pass."} Practice never authorizes production launch.` : progress.run.mode === "rehearsal" ? practice.reason : summary.launch.reason);
     }
   });
   $("transition-next-reason").tabIndex = -1;
-  yearInput.addEventListener("input", () => yearInput.setCustomValidity(""));
-  yearInput.addEventListener("change", () => {
-    try {
-      const year = transitionYear(yearInput.value);
-      if (year !== selectedYear) { const purpose = $("transition-run-mode").value; populateTransitionYears(year); activeSetupRunId = ""; choosePurpose(purpose); go(0); }
-    } catch (error) { yearInput.setCustomValidity(error.message); say(error.message, true); }
-  });
-  $("transition-year-form").addEventListener("submit", (event) => {
-    event.preventDefault();
-    try {
-      const year = transitionYear(yearInput.value);
-      populateTransitionYears(year);
-      readYear();
-    } catch (error) { yearInput.setCustomValidity(error.message); yearInput.reportValidity(); say(error.message, true); }
-  });
+  yearInput.addEventListener("input", syncSetupChoice);
+  yearInput.addEventListener("change", syncSetupChoice);
   const hasCurrentEvidenceDrafts = () => [...evidenceDrafts.values()].some(draft => draft.year === selectedYear && draft.runId === selectedRunId);
   $("transition-export").addEventListener("click", () => {
     if (hasCurrentEvidenceDrafts()) { say("Save or discard your notes before exporting progress. The backup includes saved results and notes.", true); return; }
@@ -2691,7 +2817,7 @@ if (section) {
     const sheet = $("transition-print-sheet");
     sheet.replaceChildren(node("h1", "", `Officer transition checklist · ${selectedYear.replace("-", "–")} · ${progress.run.name} · ${progress.run.mode}`));
     const summary = progressSummary(progress, TRANSITION_STEPS, TRANSITION_CHECKS);
-    sheet.append(node("p", "", progress.run.mode === "rehearsal" ? summary.rehearsal.reason : summary.launch.reason), node("p", "", `Activation: ${statusLabels[statusOf("T05")]}; cleanup: ${checkLabels[checkOf("V16")]}; incoming acceptance: ${checkLabels[checkOf("V17")]}. Private links backup is separate from this record.`));
+    sheet.append(node("p", "", annualWorkspaceIssue() || (progress.run.mode === "rehearsal" ? summary.rehearsal.reason : summary.launch.reason)), node("p", "", `Activation: ${statusLabels[statusOf("T05")]}; cleanup: ${checkLabels[checkOf("V16")]}; incoming acceptance: ${checkLabels[checkOf("V17")]}. Private links backup is separate from this record.`));
     for (const step of TRANSITION_STEPS) {
       const card = node("article", "transition-print-step");
       card.append(node("h2", "", `${step.id} · ${stepTitle(step)} — ${statusLabels[statusOf(step.id)]}`));
@@ -2712,7 +2838,7 @@ if (section) {
       if (step.launch && progress.run.mode === "production") {
         for (const account of TRANSITION_ACCOUNTS) card.append(node("p", "", `Account: ${account}`));
         const ticks = switchTicks();
-        TRANSITION_SWITCH_STEPS.forEach((item, index) => card.append(node("p", "", `Switch on ${index + 1}: ${switchText(item.text)} ${statusOf("T05") === "complete" || ticks.has(item.id) ? "Done" : "Not done"}`)));
+        TRANSITION_SWITCH_STEPS.forEach((item, index) => card.append(node("p", "", `Switch on ${index + 1}: ${switchText(item.text)} ${ticks.has(item.id) ? "Done" : statusOf("T05") === "complete" ? "No separate record on this device" : "Not done"}`)));
         card.append(node("p", "", switchText(TRANSITION_SWITCH_UNDO)));
       }
       for (const id of [step.id, ...checksFor(step).map(check => check.id)]) {

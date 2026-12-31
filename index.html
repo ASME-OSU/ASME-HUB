@@ -30,7 +30,7 @@
   <link rel="apple-touch-icon" sizes="180x180" href="assets/icons/apple-touch-icon.png?v=20260919b">
   <link rel="stylesheet" href="assets/css/styles.css?v=20261226dropdown">
   <link rel="stylesheet" href="assets/css/meeting.css?v=20261226dropdown">
-  <link rel="stylesheet" href="assets/css/transition.css?v=20261224visual">
+  <link rel="stylesheet" href="assets/css/transition.css?v=20261230handoff">
   <link rel="stylesheet" href="assets/css/dark-readability.css?v=20261224visual">
 </head>
 <body>
@@ -357,11 +357,11 @@
           </article>
           <article class="kpi-card">
             <div class="kpi-topline">
-              <span>Events held</span>
+              <span>Events with check-ins</span>
               <span class="metric-icon" aria-hidden="true"><svg class="ui-icon"><use href="#icon-calendar"></use></svg></span>
             </div>
             <strong class="kpi-value" id="kpi-events-held">—</strong>
-            <p id="kpi-events-held-context">Approved events this year</p>
+            <p id="kpi-events-held-context">Year to date</p>
           </article>
           <article class="kpi-card">
             <div class="kpi-topline">
@@ -425,7 +425,7 @@
               <section class="command-card command-card-upcoming" aria-labelledby="briefing-upcoming-title">
                 <div class="command-card-heading">
                   <div>
-                    <h4 id="briefing-upcoming-title">Upcoming events</h4>
+                    <h4 id="briefing-upcoming-title">Live chapter calendar</h4>
                   </div>
                   <a href="#events">View events <svg class="ui-icon" aria-hidden="true"><use href="#icon-arrow-right"></use></svg></a>
                 </div>
@@ -584,7 +584,7 @@
           <section class="panel upcoming-panel">
             <div class="panel-heading">
               <div>
-                <p class="eyebrow">Coming up</p>
+                <p class="eyebrow">Live chapter calendar</p>
                 <h2>Upcoming chapter events</h2>
               </div>
               <a class="text-link" href="https://org.osu.edu/asme/calendar/" target="_blank" rel="noopener">Calendar <svg class="ui-icon" aria-hidden="true"><use href="#icon-external"></use></svg></a>
@@ -814,7 +814,7 @@
           <div class="section-heading">
             <div><p class="eyebrow">Officer handoff</p><h2 id="transition-title">Transition to New Year</h2></div>
           </div>
-          <p>Work through the annual handoff one step at a time. Your answers save on this device. Sign in with the chapter Google account to back them up.</p>
+          <p>Prepare a handoff or resume a saved checklist in Chrome’s ASME profile. To review past attendance, use Academic year at the top of the dashboard, then Chapter pulse → Review period.</p>
           <div class="transition-launch-progress">
             <p id="transition-launch-summary" class="transition-summary"></p>
             <progress id="transition-launch-progress" aria-labelledby="transition-launch-summary" value="0" max="1"></progress>
@@ -853,12 +853,12 @@
                 <div class="transition-controls">
                   <div id="transition-year-form"><label>Which year are you preparing? <input id="transition-year" form="transition-run-form" type="text" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" list="transition-year-options" required placeholder="2027" aria-describedby="transition-year-help"></label><datalist id="transition-year-options"></datalist></div>
                 </div>
-                <p id="transition-year-help">Enter the first year: 2027 means 2027–2028. This does not switch the live Hub.</p>
+                <p id="transition-year-help">Enter the starting year. For example, 2027 means 2027–2028. This changes the checklist only.</p>
               </section>
               <section class="transition-run-controls" aria-label="Start or continue a checklist">
                 <form id="transition-run-form">
                   <label>What are you doing? <select id="transition-run-mode" required aria-describedby="transition-mode-help"><option value="" disabled selected>Choose Practice or Real handoff</option><option value="rehearsal">Practice</option><option value="production">Real handoff</option></select></label>
-                  <button id="transition-start-continue" class="primary-button" type="submit">Continue to access check</button>
+                  <button id="transition-start-continue" class="primary-button" type="submit">Check access</button>
                   <p id="transition-mode-help" class="transition-control-help">Practice uses separate test files, so start there if you’re new. Real handoff prepares next year’s files.</p>
                 </form>
                 <p id="transition-start-context" class="transition-control-help"></p>
@@ -910,7 +910,7 @@
             </div>
             <footer id="transition-navigation" class="transition-step-actions">
               <button class="secondary-button" type="button" id="transition-back">Back</button>
-              <button class="secondary-button" type="button" id="transition-next">Read ahead</button>
+              <button class="secondary-button" type="button" id="transition-next">Preview next step</button>
             </footer>
           </div>
         </dialog>
@@ -1011,7 +1011,7 @@
           <label>
             <span>Full dashboard JSON URL</span>
             <input id="settings-dashboard-url" name="dashboardUrl" type="text" inputmode="url" placeholder="Optional aggregate JSON endpoint">
-            <small>Optional richer data feed for events held, trends, and upcoming events.</small>
+            <small>Optional aggregate attendance feed for event counts and trends.</small>
           </label>
         </div>
         <p class="settings-note">If both sources are entered, the full dashboard JSON URL takes priority.</p>
@@ -1100,7 +1100,7 @@
       <div class="settings-actions">
         <div>
           <button class="secondary-button" id="settings-new-year" type="button">Add next year</button>
-          <button class="text-button" id="settings-reset" type="button">Reset this year</button>
+          <button class="text-button" id="settings-discard-preview" type="button" hidden>Discard preview</button>
         </div>
         <div>
           <a class="secondary-button settings-sheet-button" id="settings-shared-action" href="https://docs.google.com/spreadsheets/d/156HoZkWmqjUghT3dXHRhepi7QahsqDvDgcQVs705oRM/edit#gid=1830416343" target="_blank" rel="noopener">Edit shared settings</a>
@@ -1180,13 +1180,13 @@
     </div>
   </dialog>
 
-  <script src="assets/js/config.js?v=20261224audit"></script>
-  <script src="assets/js/shared-resources.js?v=20261224audit"></script>
+  <script src="assets/js/config.js?v=20261230handoff"></script>
+  <script src="assets/js/shared-resources.js?v=20261230handoff"></script>
   <script src="assets/js/settings-readback.js?v=20261002a"></script>
   <script src="assets/js/social-health.js?v=20261205windows"></script>
   <script src="assets/js/website-stats.js?v=20261226dropdown"></script>
-  <script src="assets/js/app.js?v=20261224visual"></script>
-  <script type="module" src="assets/js/transition.js?v=20261224remove2"></script>
+  <script src="assets/js/app.js?v=20261230handoff"></script>
+  <script type="module" src="assets/js/transition.js?v=20261230handoff"></script>
   <script src="assets/js/pwa.js?v=20261027a"></script>
 </body>
 </html>

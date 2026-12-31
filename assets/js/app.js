@@ -265,7 +265,7 @@
     settingsClose: document.getElementById("settings-close"),
     settingsCancel: document.getElementById("settings-cancel"),
     settingsNewYear: document.getElementById("settings-new-year"),
-    settingsReset: document.getElementById("settings-reset"),
+    settingsDiscard: document.getElementById("settings-discard-preview"),
     settingsStatus: document.getElementById("settings-status"),
     settingsYearKey: document.getElementById("settings-year-key"),
     settingsYearLabel: document.getElementById("settings-year-label"),
@@ -1198,9 +1198,9 @@
     return defaults;
   }
 
-  function saveYearSources() {
+  function saveYearSources(sources) {
     const previews = {};
-    Object.entries(yearSources).forEach(([year, source]) => {
+    Object.entries(sources).forEach(([year, source]) => {
       const shared = sharedYearSources[year];
       if (!shared || JSON.stringify(source) !== JSON.stringify(shared)) {
         previews[year] = source;
@@ -1291,8 +1291,7 @@
     elements.settingsIsActive.checked = source.isActive !== false;
     elements.settingsIsCurrent.checked = source.isCurrent === true;
     elements.settingsStatus.textContent = "";
-    elements.settingsReset.hidden =
-      isNew || !sharedYearSources || !sharedYearSources[yearKey];
+    elements.settingsDiscard.hidden = isNew || getYearSource(yearKey)?.settingsProvenance !== "tab preview";
   }
 
   function openSettings(year = elements.academicYear.value) {
@@ -1497,7 +1496,7 @@
     if (elements.briefingRoleTitle) elements.briefingRoleTitle.textContent = isLoading ? "Dashboard loading" : "Attendance data unavailable";
     if (elements.briefingPriorityCount) elements.briefingPriorityCount.textContent = "—";
     const emptyGuide = document.getElementById("attendance-empty-guide");
-    if (emptyGuide) emptyGuide.hidden = false;
+    if (emptyGuide) emptyGuide.hidden = true;
     document.body.classList.add("attendance-data-empty");
     clearAttendanceChartDetails();
     document.getElementById("attendance-chart")?.replaceChildren();
@@ -1558,40 +1557,27 @@
   }
 
   function populateYears(preferredYear) {
-    const previousYear =
-      preferredYear || elements.academicYear.value || config.currentAcademicYear;
     const years = Object.entries(yearSources).filter(([, source]) => source?.isActive !== false).sort(([a], [b]) =>
       b.localeCompare(a),
     );
+    const selectedYear = [preferredYear, elements.academicYear.value, config.currentAcademicYear]
+      .find((candidate) => years.some(([year]) => year === candidate)) || years[0]?.[0] || "";
 
     elements.academicYear.replaceChildren(
       ...years.map(([value, source]) => {
         const option = document.createElement("option");
         option.value = value;
         option.textContent = source.label || value;
-        option.selected = value === previousYear;
         return option;
       }),
     );
-
-    if (!elements.academicYear.value && years.length) {
-      elements.academicYear.value = yearSources[config.currentAcademicYear]
-        ? config.currentAcademicYear
-        : years[0][0];
-    }
-
-    if (!years.length) {
-      elements.academicYear.replaceChildren();
-      elements.sidebarYear.textContent = "No active year configured";
-      return;
-    }
-
+    elements.academicYear.value = selectedYear;
     updateYearLabel();
   }
 
   function updateYearLabel() {
     const source = getYearSource();
-    const label = (source && source.label) || elements.academicYear.value;
+    const label = source?.label || elements.academicYear.value || "No active year configured";
     elements.sidebarYear.textContent = label;
   }
 
@@ -3446,8 +3432,8 @@
     const view = periodView(data);
     const { period, previous, kind, unit, label, events } = view;
 
+    renderAttendanceEmptyState(data);
     if (!period) {
-      renderAttendanceEmptyState(data.kpis || {});
       renderFreshness(data.meta || {});
       renderKpis(data.kpis || {}, data.meta || {});
       renderAttendanceChart(data.attendanceTrend || [], "", data.kpis?.averageTurnout);
@@ -3482,7 +3468,6 @@
       highlyEngagedAttendees: period.highlyEngagedAttendees,
       engagementGoal: data.kpis?.engagementGoal,
     };
-    renderAttendanceEmptyState(data.kpis || {});
     const periodMeta = {
       ...(data.meta || {}),
       lastUpdated: period.updated
@@ -3537,13 +3522,15 @@
     document.getElementById("event-performance-body")?.replaceChildren();
   }
 
-  function renderAttendanceEmptyState(kpis = {}) {
+  function renderAttendanceEmptyState({ kpis = {}, meta }) {
     const hasAttendance =
       Number(kpis.totalCheckIns || 0) > 0 ||
       Number(kpis.uniqueAttendees || 0) > 0 ||
       Number(kpis.eventsHeld || 0) > 0;
     const guide = document.getElementById("attendance-empty-guide");
-    if (guide) guide.hidden = hasAttendance;
+    if (guide) {
+      guide.hidden = hasAttendance || metricNumber(kpis.totalCheckIns) !== 0 || meta?.eventMetricsAvailable === false;
+    }
     document.body.classList.toggle("attendance-data-empty", !hasAttendance);
   }
 
@@ -3587,7 +3574,7 @@
     setText(
       "kpi-average-turnout",
       hasMetric(kpis.averageTurnout)
-        ? Number(kpis.eventsHeld) === 0 ? "No events yet" : Number(kpis.averageTurnout).toFixed(1)
+        ? Number(kpis.eventsHeld) === 0 ? "No check-ins" : Number(kpis.averageTurnout).toFixed(1)
         : "—",
     );
     setText(
@@ -3657,7 +3644,7 @@
     } else {
       setText("kpi-unique-attendees-context", "Across all recorded events");
       setText("kpi-total-checkins-context", "All attendance submissions");
-      setText("kpi-events-held-context", "Events with recorded attendance");
+      setText("kpi-events-held-context", "Year to date");
       setText("kpi-average-turnout-context", "Check-ins per event");
       setText(
         "kpi-repeat-rate-context",
@@ -5438,17 +5425,25 @@
   elements.settingsForm.addEventListener("change", invalidateSettingsReadback);
   elements.settingsDialog.addEventListener("close", invalidateSettingsReadback);
 
-  elements.settingsReset.addEventListener("click", () => {
-    const year = normalizeYearKey(elements.settingsYearKey.value);
-    const defaults = sharedYearSources && sharedYearSources[year];
-    if (!defaults) return;
-    yearSources[year] = { ...defaults };
-    saveYearSources();
-    fillSettingsForm(year, yearSources[year], false);
-    populateYears(year);
-    loadDashboard(year);
-    elements.settingsStatus.textContent =
-      "This form uses the last loaded settings (which may be deployed defaults). Compare with Google for fresh readback.";
+  function applyYearPreview(sources, preferredYear) {
+    if (!Object.values(sources).some((source) => source.isActive !== false)) {
+      elements.settingsStatus.textContent = "Keep at least one academic year visible in this tab.";
+      return;
+    }
+    saveYearSources(sources);
+    yearSources = sources;
+    populateYears(preferredYear);
+    closeSettings();
+    return loadDashboard(elements.academicYear.value);
+  }
+
+  elements.settingsDiscard.addEventListener("click", () => {
+    const year = elements.settingsForm.dataset.originalYear;
+    if (getYearSource(year)?.settingsProvenance !== "tab preview") return;
+    const sources = { ...yearSources };
+    if (sharedYearSources[year]) sources[year] = { ...sharedYearSources[year] };
+    else delete sources[year];
+    return applyYearPreview(sources, elements.academicYear.value);
   });
 
   elements.settingsForm.addEventListener("submit", (event) => {
@@ -5463,26 +5458,21 @@
     const originalYear = normalizeYearKey(
       elements.settingsForm.dataset.originalYear,
     );
-    if (
-      !originalYear &&
-      yearSources[settings.yearKey] &&
-      settings.yearKey !== elements.academicYear.value
-    ) {
+    if (originalYear !== settings.yearKey && yearSources[settings.yearKey]) {
       elements.settingsStatus.textContent =
         "That academic year already exists. Select it from the dashboard to edit it.";
       return;
     }
 
-    if (originalYear && originalYear !== settings.yearKey) {
-      delete yearSources[originalYear];
-    }
+    const sources = { ...yearSources };
     const { yearKey, ...source } = settings;
-    if (source.isActive === false) delete yearSources[yearKey];
-    else yearSources[yearKey] = { ...source, settingsProvenance: "tab preview" };
-    saveYearSources();
-    populateYears(yearKey);
-    closeSettings();
-    loadDashboard(yearKey);
+    if (originalYear && originalYear !== yearKey) {
+      if (sharedYearSources[originalYear]) sources[originalYear] = { ...sharedYearSources[originalYear] };
+      else delete sources[originalYear];
+    }
+    if (source.isActive === false) delete sources[yearKey];
+    else sources[yearKey] = { ...source, settingsProvenance: "tab preview" };
+    return applyYearPreview(sources, yearKey);
   });
 
   elements.accessForm.addEventListener("submit", async (event) => {

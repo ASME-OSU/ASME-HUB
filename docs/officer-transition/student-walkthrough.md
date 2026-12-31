@@ -6,7 +6,7 @@ Open the [Officer Hub](https://asme-osu.github.io/ASME-HUB/) → **Transition to
 
 ## 1. Choose your year
 
-Enter the first year, such as **2027** for 2027–2028, choose **Practice** or **Real handoff** (neither is preselected), then **Continue to access check**. Confirm the chapter account and correct officer or Practice folder using the checkbox, then **Continue to file setup**. A completed saved checklist can be reopened with **Resume saved progress**. Other attempts, notes and troubleshooting are under **Help, notes and saved progress**. Your progress and the private **Officer checklist document** are separate records.
+Enter the first year, such as **2027** for 2027–2028, choose **Practice** or **Real handoff** (check the purpose if resuming), then **Check access**. Confirm the chapter account and correct officer or Practice folder using the checkbox, then **Continue to file setup**. A completed saved checklist can be reopened with **Resume saved progress**. Other attempts, notes and troubleshooting are under **Help, notes and saved progress**. Your progress and the private **Officer checklist document** are separate records.
 
 No standard tool links need to be pasted in Step 1. Annual Setup saves the new Points Master, check-in form and budget connections; the Hub uses that year's settings automatically when the approved year becomes current. Shared tools such as Newsletter Builder, Social Hub and the officer workspace keep their existing links. Additional resources are optional and managed separately in Resources.
 
@@ -139,7 +139,7 @@ Real activation requires incoming acceptance, required reviews, actual funding/r
 
 Before switching, have the new officers sign in to every account listed in Step 5, including the chapter Google account’s recovery phone and email. Keep passwords and codes out of the Hub.
 
-At the approved time, the authorized settings owner follows **Switch on the new year** in Step 5, in order. Set the verified new row **is_active = TRUE**, **is_current = TRUE**. Set the previous year’s **is_current = FALSE**, preserving its records. Then share the new **Points Export** and **Budget Export** as **Anyone with the link · Viewer**; until you do, the Hub shows no attendance or budget and the website stays on the old year. Do not share them earlier, because setup checks expect private files, and never share the Points Master or Budget Tracker this way. Check the Hub, then set Points **Config!B5 = LIVE**. Open check-in last. Do not clear its active flag unless the approved plan requires that. Check the intended intake state and recheck **Hub, website, Form and newsletter**. An unresolved review means no launch; record the missing item, owner and next action.
+At the approved time, the authorized settings owner follows **Switch on the new year** in Step 5, in order. Set the verified new row **is_active = TRUE**, **is_current = TRUE**. Set the previous year’s **is_current = FALSE**, preserving its records. Then share the new **Points Export** and **Budget Export** as **Anyone with the link · Viewer**; until you do, the Hub shows no attendance or budget and the website stays on the old year. Do not share them earlier, because setup checks expect private files, and never share the Points Master or Budget Tracker this way. Check the Hub, then set Points **Config!B5 = LIVE**. Keep the previous year visible with **is_active = TRUE**. Choose it in **Academic year** and verify a known month in **Chapter pulse → Review period** plus the old Points Master and Budget Tracker. Switch back to the new year and check its totals and links. Open check-in last. Check the intended intake state and recheck **Hub, website, Form and newsletter**. An unresolved review means no launch; record the missing item, owner and next action.
 
 ### Practice only — Close and review your practice run
 
@@ -151,7 +151,7 @@ For MOCK attendance cleanup, use **ASME Tools → Clear Test Data** only after t
 
 ## Progress and starting again
 
-The progress bar counts passed reviews and completed steps. Select **✓ Done** only for things you actually checked. When tasks and applicable reviews are done, **Save and continue** saves the step and opens the next one. **Read ahead** opens the next step without completing work. Failed saves stay on the current step.
+The progress bar counts passed reviews and completed steps. Select **✓ Done** only for things you actually checked. When tasks and applicable reviews are done, **Save and continue** saves the step and opens the next one. **Preview next step** opens the next step without completing work. Failed saves stay on the current step.
 
 Step 4 groups **Check events**, **Preview newsletter** and **Save backups**. **Open backup tools** expands progress and private-link backups; the editable newsletter draft is backed up separately in Newsletter Builder.
 
